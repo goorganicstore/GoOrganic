@@ -2,9 +2,13 @@
   "name": "goorganic-frontend",
   "private": true,
   "type": "module",
-  "description": "GoOrganic storefront — vanilla HTML, CSS, and JavaScript with Vercel serverless stubs.",
+  "description": "GoOrganic storefront — vanilla HTML, CSS, and JavaScript with Node API handlers.",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
+    "start": "node scripts/dev-server.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "build": "node scripts/build.mjs"
   }

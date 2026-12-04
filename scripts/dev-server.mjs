@@ -3,8 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const staticRoot = process.env.NODE_ENV === 'production'
+  ? path.join(sourceRoot, 'dist')
+  : sourceRoot;
 const port = Number(process.env.PORT) || 3000;
+
+if (process.env.NODE_ENV === 'production' && !fs.existsSync(staticRoot)) {
+  throw new Error('Production build is missing. Run "npm run build" before starting the server.');
+}
 
 const rewrites = new Map([
   ['/', '/index.html'],
@@ -72,9 +79,9 @@ function safeFile(urlPath, isAdminSubdomain = false) {
     ? (adminSubdomainRewrites.get(decoded) || rewrites.get(decoded) || decoded)
     : (rewrites.get(decoded) || decoded);
   const relative = rewriteTarget.replace(/^\/+/, '');
-  const filePath = path.resolve(root, relative);
-  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
-  if (filePath !== root && !filePath.startsWith(rootPrefix)) return null;
+  const filePath = path.resolve(staticRoot, relative);
+  const rootPrefix = staticRoot.endsWith(path.sep) ? staticRoot : staticRoot + path.sep;
+  if (filePath !== staticRoot && !filePath.startsWith(rootPrefix)) return null;
   if (path.basename(filePath).startsWith('.env')) return null;
   return filePath;
 }
@@ -83,11 +90,19 @@ const server = http.createServer(async (req, res) => {
   const hostHeader = req.headers.host || `127.0.0.1:${port}`;
   const adminSubdomain = isAdminSubdomainHost(req.headers['x-forwarded-host'] || hostHeader);
   const url = new URL(req.url || '/', `http://${hostHeader}`);
-  applyHeaders(res, url.pathname.includes('/assets/') ? path.join(root, 'assets', 'x') : '');
+  applyHeaders(res, url.pathname.includes('/assets/') ? path.join(staticRoot, 'assets', 'x') : '');
 
   if (apiRoutes.has(url.pathname)) {
     const mod = await import(apiRoutes.get(url.pathname));
     return mod.default(req, res);
+  }
+
+  if (url.pathname === '/healthz') {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end('ok');
+    return;
   }
 
   const filePath = safeFile(url.pathname, adminSubdomain);
@@ -108,6 +123,6 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(port, () => {
-  console.log(`GoOrganic dev server http://127.0.0.1:${port}`);
+server.listen(port, '0.0.0.0', () => {
+  console.log(`GoOrganic server listening on port ${port}`);
 });

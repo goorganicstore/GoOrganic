@@ -12,7 +12,7 @@ Vanilla HTML5 / CSS3 / JavaScript. Intro + auth on `index.html`; full post-login
 npm run dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Feature ownership, API keys, and the Vercel checklist are in `ARCHITECTURE.md`.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Feature ownership and deployment configuration are in `ARCHITECTURE.md`.
 
 1. Browse the intro experience on `index.html`
 2. Sign in / sign up (client-side demo auth)
@@ -31,7 +31,7 @@ goorganic-frontend/
 ├── checkout.html              # Payments teammate entry (/checkout)
 ├── admin.html                 # Admin teammate entry (/admin)
 ├── delivery.html              # Porter teammate entry (/delivery)
-├── api/                       # Vercel serverless stubs
+├── api/                       # Node API handlers for Vercel and Render
 ├── server/                    # Price book + request validation
 ├── assets/images/
 └── src/
@@ -151,6 +151,31 @@ Wire these inside `ShopApp` / `shop-app.js` service helpers. Keep pricing and st
 - [ ] Profile save, addresses, logout
 - [ ] Newsletter validation
 - [ ] Mobile: sticky header + nav, no horizontal overflow
+
+---
+
+## Deploy on Render
+
+Create a **New Web Service** in Render and connect this repository. Use these settings:
+
+| Render setting | Value |
+| --- | --- |
+| Name | `goorganicstore` (or another available name) |
+| Branch | `main` |
+| Root Directory | Leave blank |
+| Language | Node |
+| Region | Oregon |
+| Instance Type | Free |
+| Build Command | `npm run build` |
+| Start Command | `npm start` |
+
+Add `NODE_ENV=production` under Environment Variables. The server listens on Render's `PORT`, serves the production build from `dist/`, and routes the existing checkout, Porter, and site-config API endpoints to their Node handlers.
+
+In the service's **Settings**, enable **Auto-Deploy: On Commit** for `main`. That setting belongs to the Render service dashboard; this repo does not include a Render Blueprint file. Render requires this one-time dashboard setup before it can deploy commits.
+
+Set server-only integration variables in the Render service's **Environment** settings when needed: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `PORTER_API_KEY`, and `PORTER_API_BASE_URL`. Never put secret values in frontend code or commit them. Without these values, the corresponding integration endpoints report that the service is not configured.
+
+The free web service can spin down when idle, so the first request after inactivity may be slow. Its filesystem is ephemeral: customizer settings written to `server/site-config.json` are not durable and can be lost when the service restarts or redeploys. Use an external database or object store before relying on persistent admin edits or order data.
 
 ---
 

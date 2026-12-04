@@ -18,7 +18,7 @@ Vanilla HTML, CSS, and JavaScript. There is no React or Next.js app to rewrite. 
 | `src/checkout-payment/` | Payments teammate | `/checkout` page and `createPaymentOrder()` |
 | `src/delivery-porter/` | Porter teammate | `/delivery` tracker and quote/dispatch client |
 | `src/admin/` | Admin teammate | `/admin`, loaded only after `role === 'admin'` |
-| `api/`, `server/` | Backend | Serverless handlers and the price book |
+| `api/`, `server/` | Backend | Node API handlers and the price book |
 
 `/admin` and `/checkout` are separate documents. Their scripts are loaded with dynamic `import()`, so the landing page does not download them.
 
@@ -32,9 +32,9 @@ An `Order` is that priced cart plus `deliveryAddress`, `paymentStatus`, and an o
 
 `User` is `localStorage['goorganic-user']` (`name`, `email`, `phone`). Admin additionally requires `role: "admin"`. Customer login does not grant that role.
 
-## Vercel environment variables
+## Deployment environment variables
 
-In the Vercel project, set these for Production (and Preview if you test payments). Leave them empty in the browser bundle. This repo has no `VITE_*` or `NEXT_PUBLIC_*` keys.
+Set server-side integration variables in the Render service's Environment settings (or the equivalent serverless deployment settings). Leave secrets out of the browser bundle. This repo has no `VITE_*` or `NEXT_PUBLIC_*` keys.
 
 | Name | Where it is used |
 | --- | --- |
@@ -58,10 +58,16 @@ npm run dev        # http://127.0.0.1:3000  (/login, /checkout, /admin rewrite l
 npm run build      # checks scripts and server pricing, then creates dist/ for deployment
 ```
 
-## Deploy checklist
+## Deploy on Render
 
-1. Import the repo on Vercel. Framework preset: Other. Build command: `npm run build`. Set the output directory to `dist`; Vercel serves the static site there and deploys the `/api` functions from the project root.
-2. Add the environment variables above. Do not mark the secret keys as exposed to the browser.
-3. Confirm `/`, `/login`, `/home`, `/checkout`, and `/admin` load without a 404 on refresh.
-4. `/assets/*` is cached as immutable. Replace an image by using a new filename.
-5. Keep intro and storefront edits inside `src/intro`, `src/auth`, and `src/storefront`. Payments, Porter, and admin stay in their own folders.
+Create a **New Web Service** in Render and connect this repository. Set the branch to `main`, leave Root Directory blank, select Node and the Free instance type, and use Oregon if desired. Set Build Command to `npm run build` and Start Command to `npm start`. Add `NODE_ENV=production`, then enable **Auto-Deploy: On Commit** for `main` in the service settings. This web-service workflow is configured in the Render dashboard; there is no Blueprint file for it in this repository.
+
+Add any required Razorpay or Porter values from the table above in the Render dashboard. Do not expose secret keys to the browser. Confirm `/`, `/login`, `/home`, `/checkout`, and `/admin` load after refresh. `/assets/*` is cached as immutable; use a new filename when replacing an image.
+
+Free services can spin down while idle, and their local filesystem is ephemeral. `server/site-config.json` edits are not durable across restarts or redeploys; use external persistent storage for production data.
+
+## Deploy on Vercel
+
+Set the framework preset to Other, build command to `npm run build`, and output directory to `dist`. Vercel serves the static output and deploys the `/api` functions from the project root. Add any required environment variables above as server-side values, then confirm the routes listed in the Render checklist load correctly.
+
+Keep intro and storefront edits inside `src/intro`, `src/auth`, and `src/storefront`. Payments, Porter, and admin stay in their own folders.

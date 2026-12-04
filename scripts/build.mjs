@@ -18,4 +18,4 @@ for (const directory of ['assets', 'src']) {
   fs.cpSync(path.join(root, directory), path.join(output, directory), { recursive: true });
 }
 
-console.log('Prepared Vercel static output in dist.');
+console.log('Prepared static output in dist.');
