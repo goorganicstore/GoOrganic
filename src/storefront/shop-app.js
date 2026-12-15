@@ -298,6 +298,9 @@ function navigate(viewName, opts) {
   $$('.fnav-item[data-view]').forEach(item => {
     item.classList.toggle('active', item.getAttribute('data-view') === view);
   });
+  $$('.side-nav-item[data-view]').forEach(item => {
+    item.classList.toggle('active', item.getAttribute('data-view') === view);
+  });
   const navCatBtn = document.getElementById('navCategoriesBtn');
   if (navCatBtn) navCatBtn.classList.toggle('active', view === 'category');
 
@@ -321,6 +324,7 @@ function navigate(viewName, opts) {
   }
 
   closeCatDropdown();
+  closeSideNav();
 
   switch (view) {
     case 'home':
@@ -916,6 +920,119 @@ function populateCatDropdown(filterTerm = '') {
       '</button>'
     );
   }).join('');
+
+  const sideCatList = document.getElementById('sideNavCategoriesList');
+  if (sideCatList && !clean) {
+    sideCatList.innerHTML =
+      '<button type="button" class="side-nav-cat-link" data-all-products-cat="1">All Products (' + GOORGANIC_PRODUCTS.length + ')</button>' +
+      GOORGANIC_CATEGORIES.map(c => {
+        const n = counts[c.id] || 0;
+        return '<button type="button" class="side-nav-cat-link" data-cat-id="' + esc(c.id) + '"><span>' + esc(c.name) + '</span><span>' + n + '</span></button>';
+      }).join('');
+  }
+}
+
+function openSideNav() {
+  const drawer = document.getElementById('sideNavDrawer');
+  const backdrop = document.getElementById('sideNavBackdrop');
+  const btn = document.getElementById('sideNavToggleBtn');
+  if (!drawer) return;
+  closeCatDropdown();
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden', 'false');
+  if (backdrop) {
+    backdrop.hidden = false;
+    backdrop.classList.add('open');
+  }
+  if (btn) btn.setAttribute('aria-expanded', 'true');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeSideNav() {
+  const drawer = document.getElementById('sideNavDrawer');
+  const backdrop = document.getElementById('sideNavBackdrop');
+  const btn = document.getElementById('sideNavToggleBtn');
+  if (drawer) {
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+  }
+  if (backdrop) {
+    backdrop.classList.remove('open');
+    backdrop.hidden = true;
+  }
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+  unlockScrollIfNoModal();
+}
+
+function initResponsiveSideNav() {
+  const nav = document.getElementById('floatingNav');
+  const inner = nav ? nav.querySelector('.floating-nav-inner') : null;
+  if (!nav || !inner) return;
+
+  let cachedIntrinsicWidth = 0;
+
+  const measureAndSync = () => {
+    const wasCollapsed = document.body.classList.contains('nav-collapsed-mode');
+    if (wasCollapsed) {
+      nav.style.visibility = 'hidden';
+      nav.style.display = 'block';
+    }
+
+    const left = inner.querySelector('.fnav-left');
+    const right = inner.querySelector('.fnav-right');
+    const childrenWidth = (left ? left.scrollWidth : 0) + (right ? right.scrollWidth : 0) + 32;
+    if (childrenWidth > 120) cachedIntrinsicWidth = childrenWidth;
+    const availableWidth = nav.clientWidth || window.innerWidth;
+
+    if (wasCollapsed) {
+      nav.style.display = '';
+      nav.style.visibility = '';
+    }
+
+    const requiredWidth = cachedIntrinsicWidth || inner.scrollWidth;
+    const shouldCollapse = requiredWidth > availableWidth - 8 || window.innerWidth <= 768;
+    document.body.classList.toggle('nav-collapsed-mode', shouldCollapse);
+    if (!shouldCollapse) closeSideNav();
+  };
+
+  const toggleBtn = document.getElementById('sideNavToggleBtn');
+  const closeBtn = document.getElementById('sideNavCloseBtn');
+  const backdrop = document.getElementById('sideNavBackdrop');
+  const catsToggle = document.getElementById('sideNavCatsToggle');
+  const catsList = document.getElementById('sideNavCategoriesList');
+
+  if (toggleBtn && !toggleBtn.dataset.bound) {
+    toggleBtn.dataset.bound = '1';
+    toggleBtn.addEventListener('click', () => {
+      const drawer = document.getElementById('sideNavDrawer');
+      if (drawer && drawer.classList.contains('open')) closeSideNav();
+      else openSideNav();
+    });
+  }
+  if (closeBtn && !closeBtn.dataset.bound) {
+    closeBtn.dataset.bound = '1';
+    closeBtn.addEventListener('click', closeSideNav);
+  }
+  if (backdrop && !backdrop.dataset.bound) {
+    backdrop.dataset.bound = '1';
+    backdrop.addEventListener('click', closeSideNav);
+  }
+  if (catsToggle && catsList && !catsToggle.dataset.bound) {
+    catsToggle.dataset.bound = '1';
+    catsToggle.addEventListener('click', () => {
+      const nextHidden = !catsList.hidden;
+      catsList.hidden = nextHidden;
+      catsToggle.setAttribute('aria-expanded', String(!nextHidden));
+    });
+  }
+
+  measureAndSync();
+  window.addEventListener('resize', measureAndSync);
+  window.addEventListener('orientationchange', () => setTimeout(measureAndSync, 80));
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(measureAndSync);
+    ro.observe(document.documentElement);
+  }
 }
 
 function openCatDropdown() {
@@ -3392,6 +3509,7 @@ function syncCartButtonStates() {
 function bindGlobalEvents() {
   if (UI.eventsBound) return;
   UI.eventsBound = true;
+  initResponsiveSideNav();
   window.addEventListener('goorganic:cart-updated', syncCartButtonStates);
 
   // Delegated clicks
@@ -3428,8 +3546,8 @@ function bindGlobalEvents() {
       return;
     }
 
-    // Floating nav items
-    const fnav = t.closest('.fnav-item[data-view]');
+    // Floating nav & side-panel items
+    const fnav = t.closest('.fnav-item[data-view], .side-nav-item[data-view]');
     if (fnav && !t.closest('#navCategoriesBtn')) {
       e.preventDefault();
       e.stopPropagation();
@@ -4378,7 +4496,7 @@ function bindGlobalEvents() {
     });
   }
 
-  // Escape closes modals / drawer / dropdown
+  // Escape closes modals / drawer / dropdown / side nav
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     closeProductModal();
@@ -4386,6 +4504,7 @@ function bindGlobalEvents() {
     closeOrderConfirm();
     closeFilterDrawer();
     closeCatDropdown();
+    closeSideNav();
   });
 
   window.addEventListener('hashchange', () => routeFromHash());

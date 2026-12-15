@@ -6875,6 +6875,608 @@ body.shop-app-page {
 @media (max-width: 640px) {
   #homeFeaturedGrid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+}
+
+/* =============================================================
+   PHONE & SMALL-SCREEN OPTIMIZATIONS (<=768px, <=640px, <=420px)
+   ============================================================= */
+@media (max-width: 768px) {
+  html, body {
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Prevent iOS Safari auto-zoom when focusing inputs/selects/textareas */
+  body.shop-app-page input,
+  body.shop-app-page select,
+  body.shop-app-page textarea {
+    font-size: 16px;
+  }
+
+  /* Allow nav to scroll cleanly beneath sticky header without overlap */
+  body.shop-app-page .floating-nav {
+    position: static;
+    padding: 0 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .fnav-item {
+    min-height: 42px;
+    padding: 9px 11px;
+    font-size: 0.84rem;
+  }
+
+  /* Keep category mega-dropdown comfortably inside phone viewport */
+  .cat-dropdown {
+    position: fixed !important;
+    top: 64px !important;
+    left: 10px !important;
+    right: 10px !important;
+    bottom: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 80px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    z-index: 1200;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Two-row mobile app header: Brand + Actions on row 1, full-width Search on row 2 */
+  body.shop-app-page .app-header {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px 10px;
+  }
+
+  body.shop-app-page .app-header .brand-logo-img {
+    height: 36px;
+    max-width: 148px;
+  }
+
+  body.shop-app-page .app-header-actions {
+    gap: 8px;
+  }
+
+  body.shop-app-page .profile-avatar-btn,
+  body.shop-app-page .cart-header-btn {
+    height: 40px;
+    min-width: 40px;
+  }
+
+  body.shop-app-page .app-search-wrap {
+    order: 3;
+    flex: 1 0 100%;
+    max-width: 100%;
+    position: relative;
+  }
+
+  body.shop-app-page .app-search-bar {
+    height: 42px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  body.shop-app-page .search-suggestions {
+    left: 0;
+    right: 0;
+    max-height: 62dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 1150;
+  }
+
+  .search-suggestion-item {
+    min-height: 46px;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .search-suggest-quick-add {
+    min-height: 34px;
+    padding: 6px 10px;
+  }
+
+  /* Compact home hero so categories and products appear near top of phone screen */
+  body.shop-app-page .home-store-hero {
+    min-height: 240px !important;
+    height: 34svh !important;
+    max-height: 330px !important;
+    padding: 14px 12px !important;
+  }
+
+  .home-store-hero .hero-bottom-bar {
+    bottom: 14px;
+  }
+
+  .home-categories-section {
+    padding: 28px 0 24px;
+  }
+
+  .home-categories-scroll {
+    padding: 6px 12px 16px;
+    gap: 10px;
+  }
+
+  .home-cat-card {
+    width: 126px;
+    padding: 11px 9px 13px;
+    border-radius: 14px;
+  }
+
+  .cat-nav-btn,
+  .prod-nav-btn {
+    display: none;
+  }
+
+  .product-track {
     gap: 12px;
+    padding: 4px 12px 16px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .product-track .product-card-app {
+    flex: 0 0 168px;
+    scroll-snap-align: start;
+  }
+
+  .home-featured-section,
+  .home-bestsellers-section {
+    padding: 28px 12px;
+  }
+
+  .products-glass-box {
+    padding: 18px 12px;
+    border-radius: 14px;
+  }
+
+  /* Shop & Category toolbars stack cleanly */
+  .shop-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .toolbar-right {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+
+  .shop-search-wrap {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .shop-search-wrap input,
+  .sort-select {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+  }
+
+  .filter-mobile-btn {
+    min-height: 42px;
+  }
+
+  /* 2-column product card & stepper ergonomics on small phones */
+  .products-grid,
+  .products-container .products-grid,
+  .product-similar-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .product-card-app__img-wrap {
+    height: 146px;
+  }
+
+  .product-card-app__body {
+    padding: 10px;
+  }
+
+  .product-card-app__name {
+    font-size: 0.86rem;
+    line-height: 1.3;
+  }
+
+  .product-card-app__add-btn {
+    padding: 9px 8px;
+    font-size: 0.8rem;
+    min-height: 38px;
+  }
+
+  .cart-btn-stepper {
+    grid-template-columns: 32px 1fr 32px;
+    min-height: 38px;
+  }
+
+  .cart-btn-stepper__label {
+    font-size: 0.74rem;
+    padding: 0 4px;
+    gap: 3px;
+  }
+
+  /* List view cards cleanly adapt on phones instead of squishing columns */
+  .product-list-item {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 12px;
+    align-items: start;
+  }
+
+  .product-list-item__img {
+    width: 76px;
+    height: 76px;
+  }
+
+  .product-list-item__price-col {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .product-list-item__actions {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .cart-btn-stepper.is-list {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Dedicated Product & Category pages */
+  .category-page-wrap,
+  .product-page-wrap {
+    padding: 14px 12px 64px;
+  }
+
+  .product-page-bar {
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    gap: 8px;
+  }
+
+  .product-page-hero {
+    padding: 14px;
+    gap: 16px;
+    border-radius: 14px;
+  }
+
+  .product-page-img-frame {
+    padding: 12px;
+    max-height: 240px;
+  }
+
+  .product-page-img {
+    max-height: 210px;
+  }
+
+  .product-page-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .product-page-actions .btn-primary,
+  .product-page-actions .btn-outline {
+    width: 100%;
+    justify-content: center;
+    min-height: 46px;
+  }
+
+  /* Bottom-sheet Checkout & Order Outcome modals for phone thumbs */
+  .modal-overlay {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .product-modal-wrap,
+  #checkoutModalOverlay .modal-box,
+  #orderConfirmOverlay .modal-box {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+  }
+
+  .checkout-modal-body,
+  .order-confirm-body,
+  .product-modal-body {
+    padding: 20px 16px calc(22px + env(safe-area-inset-bottom));
+  }
+
+  .gps-locate-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .gps-locate-btn {
+    min-height: 38px;
+    padding: 7px 12px;
+  }
+
+  /* Cart, History, Track & Help mobile polish */
+  .cart-summary-col {
+    position: static;
+  }
+
+  .order-filter-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .order-filter-tab {
+    flex-shrink: 0;
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 390px) {
+  .products-grid,
+  .products-container .products-grid,
+  #homeFeaturedGrid,
+  .product-similar-grid {
+    gap: 8px;
+  }
+
+  .product-card-app__img-wrap {
+    height: 128px;
+  }
+}
+
+/* =============================================================
+   OVERFLOW-AWARE SIDE NAVIGATION PANEL + DYNAMIC ASPECT RATIOS
+   ============================================================= */
+.side-nav-toggle-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid #dce1d6;
+  background: #ffffff;
+  color: #173f2b;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.side-nav-toggle-btn:hover {
+  background: #f2f5ee;
+  border-color: #173f2b;
+}
+
+body.nav-collapsed-mode .floating-nav {
+  display: none !important;
+}
+
+body.nav-collapsed-mode .side-nav-toggle-btn {
+  display: inline-flex;
+}
+
+.side-nav-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 47, 32, 0.48);
+  z-index: 1280;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.side-nav-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.side-nav-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(310px, 84vw);
+  background: #fcfbf7;
+  border-right: 1.5px solid #e2dccb;
+  box-shadow: 12px 0 40px rgba(16, 47, 32, 0.2);
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-104%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.side-nav-drawer.open {
+  transform: translateX(0);
+}
+
+.side-nav-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e7e2d3;
+  background: #f7f5ed;
+}
+
+.side-nav-head .brand-logo-img {
+  height: 36px;
+  max-width: 170px;
+}
+
+.side-nav-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #dce1d6;
+  background: #fff;
+  color: #173f2b;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.side-nav-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
+}
+
+.side-nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.side-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: #1c2c22;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.96rem;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.side-nav-item:hover {
+  background: #eef2e7;
+  color: #173f2b;
+}
+
+.side-nav-item.active {
+  background: #173f2b;
+  color: #ffffff;
+}
+
+.side-nav-cats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 8px 10px;
+  padding-left: 10px;
+  border-left: 2px solid #dce5d3;
+  max-height: 44dvh;
+  overflow-y: auto;
+}
+
+.side-nav-cat-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #465347;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.side-nav-cat-link:hover {
+  background: #f2f4ec;
+  color: #173f2b;
+}
+
+/* Dynamic aspect-ratio & container fluidity */
+.app-views-wrap {
+  width: 100%;
+}
+
+@media (min-aspect-ratio: 16/9) {
+  body.shop-app-page .home-store-hero {
+    aspect-ratio: auto !important;
+    min-height: 300px;
+    height: clamp(300px, 64svh, 660px);
+    max-height: 660px;
+  }
+}
+
+@media (min-aspect-ratio: 2/1) {
+  .home-categories-section .section-inner,
+  .home-featured-section,
+  .home-bestsellers-section,
+  .category-page-wrap,
+  .product-page-wrap,
+  .cart-page,
+  .history-page,
+  .help-page,
+  .track-page,
+  .profile-page {
+    max-width: 1440px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (max-aspect-ratio: 3/4) {
+  body.shop-app-page .home-store-hero {
+    aspect-ratio: auto !important;
+    min-height: 240px;
+    height: clamp(240px, 34svh, 390px);
+  }
+}
+
+@media (max-height: 540px) {
+  body.shop-app-page .home-store-hero {
+    min-height: 200px !important;
+    height: 54svh !important;
+    max-height: 320px !important;
+  }
+  .cart-summary-col {
+    position: static;
+  }
+  .product-modal-wrap,
+  #checkoutModalOverlay .modal-box,
+  #orderConfirmOverlay .modal-box {
+    max-height: 94dvh;
+  }
+}
+
+@media (min-width: 641px) and (max-aspect-ratio: 1/1) {
+  .products-grid,
+  .products-container .products-grid,
+  #homeFeaturedGrid,
+  .product-similar-grid {
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  }
+  .shop-layout {
+    grid-template-columns: 1fr;
+  }
+  .shop-sidebar {
+    display: none;
+  }
+  .filter-mobile-btn {
+    display: inline-flex;
   }
 }

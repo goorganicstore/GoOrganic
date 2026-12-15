@@ -55,6 +55,11 @@
        APP HEADER — logo + search + profile + cart (sticky)
   ═══════════════════════════════════════════════════════════════ -->
   <header class="app-header" id="appHeader">
+    <button type="button" class="side-nav-toggle-btn" id="sideNavToggleBtn" aria-label="Open navigation menu" aria-controls="sideNavDrawer" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
     <!-- Left: Brand (same mark as intro) -->
     <a class="brand" href="#home" id="brandLink" data-nav="home" aria-label="GoOrganic home">
       <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic">
@@ -164,6 +169,36 @@
       </div>
     </div>
   </nav>
+
+  <!-- Adaptive Side Navigation Panel (auto-enabled when nav bar does not fit) -->
+  <div class="side-nav-backdrop" id="sideNavBackdrop" hidden></div>
+  <aside class="side-nav-drawer" id="sideNavDrawer" aria-label="Store navigation menu" aria-hidden="true">
+    <div class="side-nav-head">
+      <a class="brand" href="#home" data-nav="home" aria-label="GoOrganic home">
+        <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic">
+      </a>
+      <button type="button" class="side-nav-close" id="sideNavCloseBtn" aria-label="Close navigation menu">×</button>
+    </div>
+    <div class="side-nav-body">
+      <div class="side-nav-links">
+        <a href="#home" class="side-nav-item active" data-view="home">Home</a>
+        <a href="#shop" class="side-nav-item" data-view="shop">Shop All Products</a>
+        <button type="button" class="side-nav-item side-nav-cats-toggle" id="sideNavCatsToggle" aria-expanded="false">
+          <span>Categories</span>
+          <span class="side-nav-caret">▾</span>
+        </button>
+        <div class="side-nav-cats-list" id="sideNavCategoriesList" hidden></div>
+        <a href="#history" class="side-nav-item" data-view="history">Order History</a>
+        <a href="#track" class="side-nav-item" data-view="track">Track Order</a>
+        <a href="#wishlist" class="side-nav-item" data-view="wishlist">
+          <span>Wishlist</span>
+          <span class="fnav-badge" id="sideWishlistBadge" data-wishlist-count>0</span>
+        </a>
+        <a href="#help" class="side-nav-item" data-view="help">Help &amp; Support</a>
+        <a href="#profile" class="side-nav-item" data-view="profile">Profile &amp; Addresses</a>
+      </div>
+    </div>
+  </aside>
 
   <!-- ═══════════════════════════════════════════════════════════════
        APP VIEWS WRAP

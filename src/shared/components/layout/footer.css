@@ -570,4 +570,37 @@
     align-items: flex-start;
     gap: 12px;
   }
+
+  .newsletter-wrap {
+    padding: 0 14px;
+    transform: translateY(-22px);
+    margin-bottom: -6px;
+  }
+
+  .newsletter-banner {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+
+  .newsletter-form {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .newsletter-form input {
+    font-size: 16px;
+    padding: 8px 10px;
+  }
+
+  .newsletter-form button {
+    width: 100%;
+    justify-content: center;
+    min-height: 42px;
+  }
+
+  .footer-bar {
+    padding: 18px 16px calc(20px + env(safe-area-inset-bottom));
+  }
 }

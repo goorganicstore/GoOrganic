@@ -458,6 +458,188 @@
   .search-box {
     padding: 40px 25px
   }
+
+  /* Extra phone polish for index.html landing & auth flows */
+  .hero-widescreen {
+    min-height: 76svh;
+    padding-top: 18px;
+    padding-bottom: 24px;
+  }
+
+  .hero-safe-zone {
+    margin: 10px 12px;
+    padding: 20px 16px;
+  }
+
+  .hero-h1 {
+    font-size: clamp(26px, 7vw, 34px);
+  }
+
+  .hero-cta-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero-pill-btn {
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .auth-panel input,
+  .auth-panel select,
+  .modal-card input,
+  .modal-card textarea {
+    font-size: 16px;
+  }
+}
+
+/* ============================================================
+   OVERFLOW-AWARE SIDE NAVIGATION PANEL + DYNAMIC ASPECT RATIOS
+   ============================================================ */
+.intro-side-head {
+  display: none;
+}
+
+.intro-nav-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 47, 32, 0.48);
+  z-index: 950;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.intro-nav-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.intro-nav-collapsed .mobile-menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-left: auto;
+  margin-right: 8px;
+  border-radius: 10px;
+  border: 1px solid #d5ddd0;
+  background: #ffffff;
+  color: var(--forest);
+}
+
+body.intro-nav-collapsed .site-header nav {
+  display: flex;
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: min(300px, 84vw);
+  max-width: 100%;
+  margin: 0;
+  padding: 0 0 calc(24px + env(safe-area-inset-bottom));
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  background: #fcfbf7;
+  border-right: 1.5px solid #e5e1d2;
+  box-shadow: 12px 0 40px rgba(16, 47, 32, 0.22);
+  z-index: 1000;
+  overflow-y: auto;
+  transform: translateX(-104%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.intro-nav-collapsed .site-header nav.open {
+  transform: translateX(0);
+}
+
+body.intro-nav-collapsed .intro-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  margin-bottom: 8px;
+  background: #f7f5ed;
+  border-bottom: 1px solid #e5e1d2;
+}
+
+body.intro-nav-collapsed .intro-side-head .brand-logo-img {
+  height: 36px;
+  max-width: 165px;
+}
+
+.intro-side-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #d5ddd0;
+  background: #ffffff;
+  color: var(--forest);
+  font-size: 22px;
+  line-height: 1;
+}
+
+body.intro-nav-collapsed .site-header nav .nav-link {
+  padding: 12px 18px;
+  margin: 0 10px;
+  border-radius: 10px;
+  font-size: 15.5px;
+  font-weight: 600;
+  opacity: 1;
+}
+
+body.intro-nav-collapsed .site-header nav .nav-link::after {
+  display: none;
+}
+
+body.intro-nav-collapsed .site-header nav .nav-link.active,
+body.intro-nav-collapsed .site-header nav .nav-link:hover {
+  background: #eef2e7;
+}
+
+/* Aspect-ratio adaptive layout for index.html across ultrawide, square, portrait & landscape phones */
+@media (min-aspect-ratio: 16/9) {
+  .hero-widescreen {
+    aspect-ratio: auto;
+    min-height: 360px;
+    height: clamp(360px, 78svh, 860px);
+    max-height: 860px;
+  }
+}
+
+@media (min-aspect-ratio: 2/1) {
+  .hero-safe-zone,
+  .section-pad,
+  .footer-body,
+  .footer-bar-inner {
+    max-width: 1440px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+@media (max-aspect-ratio: 3/4) {
+  .hero-widescreen {
+    aspect-ratio: auto;
+    min-height: 62svh;
+    height: auto;
+  }
+}
+
+@media (max-height: 540px) {
+  .hero-widescreen {
+    min-height: 300px;
+    height: auto;
+    padding: 20px 0 48px;
+  }
+  .hero-slides-wrapper {
+    min-height: 220px;
+  }
+  .hero-h1 {
+    font-size: clamp(24px, 4.5vw, 34px);
+  }
 }
 
 /* ============================================================

@@ -119,16 +119,47 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
     .seo-footer-links{display:flex;flex-wrap:wrap;gap:16px;}
     .seo-footer-links a{color:#e7e4d8;text-decoration:none;}
     .seo-footer-links a:hover{text-decoration:underline;}
-    @media (max-width:760px){.seo-product-hero{grid-template-columns:1fr;}}
+    @media (max-width:760px){.seo-product-hero{grid-template-columns:1fr;padding:16px;gap:18px;}}
+    .seo-menu-btn{display:none;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;border:1px solid #d5ddd0;background:#fff;color:var(--forest);margin-left:auto;margin-right:8px;cursor:pointer;}
+    .seo-nav-backdrop{position:fixed;inset:0;background:rgba(16,47,32,.48);z-index:950;opacity:0;pointer-events:none;transition:opacity .2s ease;}
+    .seo-nav-backdrop.open{opacity:1;pointer-events:auto;}
+    .seo-side-head{display:none;}
+    body.seo-nav-collapsed .seo-menu-btn{display:inline-flex;}
+    body.seo-nav-collapsed .site-header nav{position:fixed;top:0;left:0;bottom:0;width:min(290px,82vw);background:#fcfbf7;border-right:1.5px solid #e2dccb;box-shadow:12px 0 36px rgba(16,47,32,.2);z-index:1000;flex-direction:column;align-items:stretch;gap:4px;padding:0 0 24px;margin:0;transform:translateX(-104%);transition:transform .22s ease;overflow-y:auto;}
+    body.seo-nav-collapsed .site-header nav.open{transform:translateX(0);}
+    body.seo-nav-collapsed .seo-side-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;margin-bottom:8px;border-bottom:1px solid #e5e1d2;background:#f7f5ed;}
+    body.seo-nav-collapsed .seo-side-head img{height:34px;}
+    body.seo-nav-collapsed .site-header nav a{padding:11px 16px;margin:0 10px;border-radius:10px;font-size:15px;}
+    .seo-side-close{width:34px;height:34px;border-radius:50%;border:1px solid #d5ddd0;background:#fff;color:var(--forest);font-size:20px;line-height:1;cursor:pointer;}
+    @media (min-aspect-ratio:2/1){.seo-wrap,.seo-footer-inner{max-width:1360px;}}
+    @media (max-width:640px){
+      .site-header{height:64px;padding:0 14px;gap:8px;}
+      .seo-wrap{width:calc(100% - 24px);margin:18px auto 44px;}
+      .seo-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;}
+      .seo-chip{flex-shrink:0;}
+      .seo-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+      .seo-card-body{padding:10px;}
+      .seo-card-title{font-size:14px;}
+      .seo-cta-row{flex-direction:column;}
+      .seo-btn-primary,.seo-btn-secondary{width:100%;}
+    }
   </style>
   ${schemas.map((s) => `<script type="application/ld+json">${serializeJsonLd(s)}</script>`).join('\n  ')}
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header" id="seoHeader">
     <a class="brand" href="/" aria-label="GoOrganic home">
       <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic Store">
     </a>
-    <nav>
+    <button type="button" class="seo-menu-btn" id="seoMenuBtn" aria-label="Open menu" aria-controls="seoMainNav" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <div class="seo-nav-backdrop" id="seoNavBackdrop" hidden></div>
+    <nav id="seoMainNav" aria-label="Catalogue navigation">
+      <div class="seo-side-head">
+        <img src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic Store">
+        <button type="button" class="seo-side-close" id="seoNavClose" aria-label="Close menu">×</button>
+      </div>
       <a href="/" class="nav-link">Home</a>
       <a href="/shop" class="nav-link active">Catalogue</a>
       <a href="/category/rice" class="nav-link">Heirloom Rice</a>
@@ -157,6 +188,31 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
       </div>
     </div>
   </footer>
+  <script>
+    (function(){
+      var h=document.getElementById('seoHeader'),n=document.getElementById('seoMainNav'),b=document.getElementById('seoMenuBtn'),c=document.getElementById('seoNavClose'),k=document.getElementById('seoNavBackdrop'),cw=0;
+      if(!h||!n||!b)return;
+      function toggle(o){n.classList.toggle('open',o);b.setAttribute('aria-expanded',String(o));if(k){k.hidden=!o;k.classList.toggle('open',o);}document.body.style.overflow=o?'hidden':'';}
+      function sync(){
+        var was=document.body.classList.contains('seo-nav-collapsed');
+        if(was){document.body.classList.remove('seo-nav-collapsed');n.classList.remove('open');}
+        var lw=0;Array.prototype.forEach.call(n.querySelectorAll('a.nav-link'),function(a){lw+=a.offsetWidth+28;});
+        if(lw>0)cw=lw;
+        var br=h.querySelector('.brand'),ac=h.querySelector('.header-actions');
+        var need=(br?br.offsetWidth:120)+(ac?ac.offsetWidth:130)+(cw||n.scrollWidth)+56;
+        var col=need>h.clientWidth||window.innerWidth<=768;
+        document.body.classList.toggle('seo-nav-collapsed',col);
+        if(!col)toggle(false);
+      }
+      b.onclick=function(){toggle(!n.classList.contains('open'));};
+      if(c)c.onclick=function(){toggle(false);};
+      if(k)k.onclick=function(){toggle(false);};
+      document.addEventListener('keydown',function(e){if(e.key==='Escape')toggle(false);});
+      sync();
+      window.addEventListener('resize',sync);
+      if(typeof ResizeObserver!=='undefined')new ResizeObserver(sync).observe(h);
+    })();
+  </script>
 </body>
 </html>`;
 }

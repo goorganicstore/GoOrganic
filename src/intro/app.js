@@ -547,17 +547,76 @@ if (backToTopBtn) {
   };
 }
 
-// Mobile Menu
-$('#mobileMenu').onclick = () => $('#mainNav').classList.toggle('open');
-$$('#mainNav a').forEach(a => a.onclick = (e) => {
-  $('#mainNav').classList.remove('open');
-  let href = a.getAttribute('href');
-  if (href.startsWith('#')) {
-    e.preventDefault();
-    location.hash = href;
-    route();
+// Responsive Overflow-Aware Side Panel Menu
+(function initIntroSideNav() {
+  const header = $('#siteHeader') || $('.site-header');
+  const nav = $('#mainNav');
+  const toggleBtn = $('#mobileMenu');
+  const closeBtn = $('#introNavClose');
+  const backdrop = $('#introNavBackdrop');
+  if (!header || !nav || !toggleBtn) return;
+
+  let cachedNavWidth = 0;
+
+  function setDrawerOpen(open) {
+    nav.classList.toggle('open', open);
+    toggleBtn.setAttribute('aria-expanded', String(open));
+    if (backdrop) {
+      backdrop.hidden = !open;
+      backdrop.classList.toggle('open', open);
+    }
+    document.body.style.overflow = open ? 'hidden' : '';
   }
-});
+
+  function syncNavFit() {
+    const wasCollapsed = document.body.classList.contains('intro-nav-collapsed');
+    if (wasCollapsed) {
+      document.body.classList.remove('intro-nav-collapsed');
+      nav.classList.remove('open');
+    }
+
+    const linkTotal = Array.from(nav.querySelectorAll('a.nav-link')).reduce((sum, el) => sum + el.offsetWidth + 32, 0);
+    if (linkTotal > 0) cachedNavWidth = linkTotal;
+    const brand = header.querySelector('.brand');
+    const actions = header.querySelector('.header-actions');
+    const padSpace = 64;
+    const needed = (brand ? brand.offsetWidth : 120) + (actions ? actions.offsetWidth : 90) + (cachedNavWidth || nav.scrollWidth) + padSpace;
+    const shouldCollapse = needed > header.clientWidth || nav.scrollWidth > nav.clientWidth + 2 || window.innerWidth <= 720;
+
+    document.body.classList.toggle('intro-nav-collapsed', shouldCollapse);
+    if (!shouldCollapse) {
+      setDrawerOpen(false);
+    }
+  }
+
+  toggleBtn.onclick = () => setDrawerOpen(!nav.classList.contains('open'));
+  if (closeBtn) closeBtn.onclick = () => setDrawerOpen(false);
+  if (backdrop) backdrop.onclick = () => setDrawerOpen(false);
+
+  $$('#mainNav a').forEach(a => a.onclick = (e) => {
+    setDrawerOpen(false);
+    const href = a.getAttribute('href') || '';
+    if (href.startsWith('#')) {
+      e.preventDefault();
+      location.hash = href;
+      route();
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && nav.classList.contains('open')) {
+      setDrawerOpen(false);
+    }
+  });
+
+  syncNavFit();
+  window.addEventListener('resize', syncNavFit);
+  window.addEventListener('orientationchange', () => setTimeout(syncNavFit, 80));
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(syncNavFit);
+    ro.observe(header);
+  }
+})();
 
 // Cart Drawer events
 let cartOpenBtn = $('#cartOpen');

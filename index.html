@@ -132,11 +132,17 @@
 </head>
 
 <body>
-  <header class="site-header">
+  <header class="site-header" id="siteHeader">
     <a class="brand" href="#home" aria-label="GoOrganic home"><img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic"></a>
-    <button class="mobile-menu" id="mobileMenu" aria-label="Open menu"><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
-    <nav id="mainNav">
+    <button class="mobile-menu" id="mobileMenu" aria-label="Open menu" aria-controls="mainNav" aria-expanded="false"><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+    <div class="intro-nav-backdrop" id="introNavBackdrop" hidden></div>
+    <nav id="mainNav" aria-label="Primary navigation">
+      <div class="intro-side-head">
+        <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic">
+        <button type="button" class="intro-side-close" id="introNavClose" aria-label="Close menu">×</button>
+      </div>
       <a href="#home" class="nav-link active">Home</a>
+      <a href="/shop" class="nav-link">Catalogue</a>
       <a href="#about" class="nav-link">Our story</a>
       <a href="#categories" class="nav-link">Collections</a>
       <a href="#contact" class="nav-link">Visit us</a>

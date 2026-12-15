@@ -194,3 +194,31 @@
 .legal-footer-links a:hover {
   color: #9fe225;
 }
+
+@media (max-width: 640px) {
+  .legal-hero {
+    padding: 32px 16px 28px;
+  }
+
+  .legal-main {
+    padding: 24px 14px 44px;
+  }
+
+  .legal-nav-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px 16px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .legal-nav-pill {
+    flex-shrink: 0;
+  }
+
+  .legal-card {
+    padding: 20px 16px;
+    border-radius: 12px;
+    overflow-x: auto;
+  }
+}

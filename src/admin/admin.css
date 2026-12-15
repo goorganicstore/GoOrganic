@@ -1296,3 +1296,56 @@
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+
+@media (max-width: 640px) {
+  .admin-body input,
+  .admin-body select,
+  .admin-body textarea {
+    font-size: 16px;
+  }
+
+  .admin-panel {
+    padding: 16px 14px;
+    border-radius: 14px;
+  }
+
+  .admin-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .admin-toolbar-group {
+    width: 100%;
+  }
+
+  .admin-toolbar-group > .admin-input,
+  .admin-toolbar-group > .admin-select,
+  .admin-toolbar-group > .admin-search-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-queue-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-queue-tab {
+    flex-shrink: 0;
+  }
+
+  .admin-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-drawer {
+    padding: 16px 14px calc(22px + env(safe-area-inset-bottom));
+  }
+
+  .admin-modal {
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+}
