@@ -600,12 +600,12 @@ body.intro-nav-collapsed .site-header nav .nav-link:hover {
 }
 
 /* Aspect-ratio adaptive layout for index.html across ultrawide, square, portrait & landscape phones */
-@media (min-aspect-ratio: 16/9) {
+@media (min-aspect-ratio: 21/9) {
   .hero-widescreen {
     aspect-ratio: auto;
-    min-height: 360px;
-    height: clamp(360px, 78svh, 860px);
-    max-height: 860px;
+    min-height: 460px;
+    height: clamp(460px, 82svh, 900px);
+    max-height: 900px;
   }
 }
 
