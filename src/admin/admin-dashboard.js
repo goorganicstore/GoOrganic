@@ -1,26 +1,92 @@
 import { formatINR, formatDateIN } from '../shared/lib/format.js';
-import { escapeHtml, sanitizeLine } from '../shared/lib/sanitize.js';
+import { escapeHtml, sanitizeLine, sanitizeText } from '../shared/lib/sanitize.js';
 import { isAdminSubdomain, getStorefrontOrigin } from './admin-route-guard.js';
 import {
-  ADMIN_CATEGORIES,
-  SERVER_PRICE_BOOK,
-  loadProducts,
-  saveProducts,
-  loadInventory,
-  saveInventory,
-  loadOrders,
-  saveOrders,
-  resetAdminDemoData,
+  fetchAdminCatalog,
+  saveAdminProduct,
+  deleteAdminProduct,
+  saveAdminCategory,
+  deleteAdminCategory,
+  fetchAdminInventoryMovements,
+  adjustAdminInventory,
+  fetchAdminOrders,
+  updateAdminOrder,
+  updateAdminOrderStatus,
+  uploadAdminImage,
   requestOrderPorterQuote,
   dispatchOrderViaPorter,
+  fetchAdminSupportTickets,
+  updateAdminSupportTicket,
+  fetchNewsletterSubscribers,
+  updateNewsletterSubscriber,
+  fetchPublicSystemStatus,
   aggregateCustomers,
   downloadJson
 } from './admin-data.js';
 import { createCustomizerController } from './admin-customizer.js';
 
-const VIEWS = ['overview', 'orders', 'products', 'inventory', 'customers', 'customizer', 'settings'];
+const VIEWS = ['overview', 'orders', 'products', 'categories', 'inventory', 'customers', 'support', 'customizer', 'settings'];
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
+const PAYMENT_STATUSES = ['pending', 'paid', 'cod', 'failed', 'refunded'];
+const DELIVERY_PROVIDERS = [
+  { id: 'self', label: 'Local / Self Rider' },
+  { id: 'porter', label: 'Porter Express' },
+  { id: 'store_pickup', label: 'Store Pickup' }
+];
+const DELIVERY_STATUSES = [
+  { id: 'awaiting_quote', label: 'Awaiting Dispatch' },
+  { id: 'quoted', label: 'Quoted' },
+  { id: 'assigned', label: 'Rider Assigned' },
+  { id: 'picked_up', label: 'Picked Up' },
+  { id: 'in_transit', label: 'In Transit' },
+  { id: 'delivered', label: 'Delivered' },
+  { id: 'cancelled', label: 'Cancelled' }
+];
+const TICKET_STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
 const LOW_STOCK_THRESHOLD = 10;
+
+function formatDateTimeIN(value) {
+  if (!value) return '';
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return String(value);
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatPaymentLabel(status) {
+  switch (String(status || '').toLowerCase()) {
+    case 'paid': return 'Paid';
+    case 'cod': return 'COD Due';
+    case 'pending': return 'Payment Pending';
+    case 'failed': return 'Payment Failed';
+    case 'refunded': return 'Refunded';
+    default: return status ? String(status) : 'Unknown';
+  }
+}
+
+function formatDispatchStatus(status) {
+  const found = DELIVERY_STATUSES.find((s) => s.id === status);
+  return found ? found.label : (status || 'Awaiting Dispatch');
+}
+
+function formatDispatchProvider(provider) {
+  const found = DELIVERY_PROVIDERS.find((p) => p.id === provider);
+  return found ? found.label : 'Porter Express';
+}
+
+function buildMapsUrl(coords, addressText) {
+  if (coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng))) {
+    return `https://www.google.com/maps?q=${Number(coords.lat)},${Number(coords.lng)}`;
+  }
+  if (addressText) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressText)}`;
+  }
+  return '';
+}
 
 function readInitialView() {
   const pathSegment = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -31,24 +97,25 @@ function readInitialView() {
 }
 
 function statusPillClass(status) {
-  switch (status) {
-    case 'Delivered':
-    case 'Paid':
-    case 'assigned':
+  switch (String(status || '').toLowerCase()) {
     case 'delivered':
-    case 'in_transit':
+    case 'paid':
+    case 'assigned':
+    case 'picked_up':
       return 'admin-pill-green';
-    case 'Processing':
+    case 'processing':
     case 'quoted':
+    case 'in_transit':
+    case 'cod':
       return 'admin-pill-blue';
-    case 'Out for Delivery':
-    case 'Pending':
-    case 'Awaiting Payment':
+    case 'out for delivery':
+    case 'pending':
+    case 'awaiting payment':
     case 'awaiting_quote':
       return 'admin-pill-amber';
-    case 'Cancelled':
-    case 'Refunded':
     case 'cancelled':
+    case 'refunded':
+    case 'failed':
       return 'admin-pill-red';
     default:
       return 'admin-pill-muted';
@@ -61,22 +128,84 @@ function statusPillClass(status) {
  * @param {import('../shared/types/domain.js').User} user
  * @param {{ onSignOut?: () => void }} [options]
  */
-export function mountAdminDashboard(root, user, options = {}) {
+export async function mountAdminDashboard(root, user, options = {}) {
   const state = {
     view: readInitialView(),
-    products: loadProducts(),
-    inventory: loadInventory(),
-    orders: loadOrders(),
+    loading: true,
+    loadError: '',
+    categories: [],
+    products: [],
+    inventory: {},
+    inventoryMovements: [],
+    orders: [],
+    profiles: [],
+    supportTickets: [],
+    newsletterSubscribers: [],
+    systemStatus: null,
     orderFilter: 'All',
+    orderPaymentFilter: 'All',
     orderSearch: '',
     productCategory: 'all',
     productSearch: '',
+    categorySearch: '',
+    categoryFilter: 'all',
+    inventoryCategory: 'all',
+    inventorySearch: '',
     inventoryFilter: 'all',
+    collapsedInvCategories: new Set(),
     selectedOrderId: null,
     editingProductId: null,
     modalMode: null,
+    categoryModalMode: null,
+    editingCategoryId: null,
     sidebarOpen: false
   };
+
+  function buildInventoryMap(products) {
+    const map = {};
+    for (const p of products) {
+      map[p.id] = Number(p.stockQty ?? 0);
+    }
+    return map;
+  }
+
+  function categoryOptions() {
+    return Array.isArray(state.categories) ? [...state.categories] : [];
+  }
+
+  async function refreshAllData(silent = false) {
+    if (!silent) {
+      state.loading = true;
+      state.loadError = '';
+      render();
+    }
+    try {
+      const [catRes, ordRes, movRes, ticketRes, subRes, pubCfg] = await Promise.all([
+        fetchAdminCatalog(),
+        fetchAdminOrders(),
+        fetchAdminInventoryMovements().catch(() => ({ movements: [] })),
+        fetchAdminSupportTickets().catch(() => ({ tickets: [] })),
+        fetchNewsletterSubscribers().catch(() => ({ subscribers: [] })),
+        fetchPublicSystemStatus().catch(() => null)
+      ]);
+      state.categories = Array.isArray(catRes.categories) ? catRes.categories : [];
+      state.products = Array.isArray(catRes.products) ? catRes.products : [];
+      state.inventory = buildInventoryMap(state.products);
+      state.inventoryMovements = Array.isArray(movRes.movements) ? movRes.movements : [];
+      state.orders = Array.isArray(ordRes.orders) ? ordRes.orders : [];
+      state.profiles = Array.isArray(ordRes.profiles) ? ordRes.profiles : [];
+      state.supportTickets = Array.isArray(ticketRes.tickets) ? ticketRes.tickets : [];
+      state.newsletterSubscribers = Array.isArray(subRes.subscribers) ? subRes.subscribers : [];
+      state.systemStatus = pubCfg;
+      state.loadError = '';
+    } catch (err) {
+      state.loadError = err.message || 'Could not connect to Supabase backend';
+      if (!silent) showToast(state.loadError);
+    } finally {
+      state.loading = false;
+      render();
+    }
+  }
 
   const storefrontUrl = `${getStorefrontOrigin()}/home`;
   const subdomainActive = isAdminSubdomain();
@@ -195,7 +324,7 @@ export function mountAdminDashboard(root, user, options = {}) {
                 </tr>
               </thead>
               <tbody>
-                ${state.orders.slice(0, 5).map((order) => `
+                ${state.orders.length ? state.orders.slice(0, 5).map((order) => `
                   <tr>
                     <td>
                       <strong>${escapeHtml(order.id)}</strong>
@@ -205,7 +334,9 @@ export function mountAdminDashboard(root, user, options = {}) {
                     <td><strong>${formatINR(order.total)}</strong></td>
                     <td><span class="admin-pill ${statusPillClass(order.status)}">${escapeHtml(order.status)}</span></td>
                   </tr>
-                `).join('')}
+                `).join('') : `
+                  <tr><td colspan="4" class="admin-subtext" style="text-align:center;padding:20px;">No orders yet.</td></tr>
+                `}
               </tbody>
             </table>
           </div>
@@ -243,228 +374,491 @@ export function mountAdminDashboard(root, user, options = {}) {
                 </div>
               `).join('')}
             </div>
-          ` : `<p class="admin-subtext">All products are well stocked.</p>`}
+          ` : `<p class="admin-subtext">${state.products.length ? 'All products are well stocked.' : 'No products in catalogue yet.'}</p>`}
         </section>
       </div>
     `;
   }
 
-  function renderOrders() {
+  function filterOrders() {
     const query = state.orderSearch.trim().toLowerCase();
-    const filtered = state.orders.filter((order) => {
+    return state.orders.filter((order) => {
       const matchesStatus = state.orderFilter === 'All' || order.status === state.orderFilter;
-      const matchesQuery = !query ||
-        order.id.toLowerCase().includes(query) ||
-        (order.customerName || '').toLowerCase().includes(query) ||
-        String(order.deliveryAddress || '').toLowerCase().includes(query);
-      return matchesStatus && matchesQuery;
+      if (!matchesStatus) return false;
+      const payStatus = String(order.paymentStatus || '').toLowerCase();
+      if (state.orderPaymentFilter !== 'All' && payStatus !== state.orderPaymentFilter) return false;
+      if (!query) return true;
+      const tracking = (order.porter && order.porter.trackingId) || '';
+      const hay = `${order.id} ${order.customerName || ''} ${order.customerEmail || ''} ${order.customerPhone || ''} ${order.deliveryAddress || ''} ${tracking}`.toLowerCase();
+      return hay.includes(query);
     });
+  }
+
+  function renderOrdersTableHtml() {
+    const filtered = filterOrders();
 
     return `
-      <section class="admin-panel">
-        <div class="admin-toolbar" style="margin-bottom:16px;">
-          <div class="admin-toolbar-group">
-            <input class="admin-input" type="search" id="orderSearchInput" placeholder="Search order ID, customer, address…" value="${escapeHtml(state.orderSearch)}">
-            <select class="admin-select" id="orderStatusFilter">
-              <option value="All" ${state.orderFilter === 'All' ? 'selected' : ''}>All statuses</option>
-              ${ORDER_STATUSES.map((s) => `<option value="${escapeHtml(s)}" ${state.orderFilter === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
-            </select>
-          </div>
-          <span class="admin-subtext">${filtered.length} order(s) shown</span>
-        </div>
-
-        <div class="admin-table-wrap">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Customer</th>
-                <th>Items</th>
-                <th>Total</th>
-                <th>Payment</th>
-                <th>Order Status</th>
-                <th>Porter</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.map((order) => `
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Customer &amp; Drop</th>
+              <th>Total</th>
+              <th>Payment</th>
+              <th>Order Stage</th>
+              <th>Dispatch</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.length ? filtered.map((order) => {
+              const itemCount = order.items.reduce((sum, i) => sum + Number(i.qty || i.quantity || 1), 0);
+              const coords = order.deliveryAddressObj && order.deliveryAddressObj.coordinates;
+              const hasGps = Boolean(coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng)));
+              const mapsUrl = buildMapsUrl(coords, order.deliveryAddress);
+              const porter = order.porter || {};
+              const dispatchStatus = porter.status || 'awaiting_quote';
+              const quickNext = order.status === 'Pending' && order.paymentStatus === 'paid'
+                ? { status: 'Processing', label: 'Accept' }
+                : order.status === 'Out for Delivery'
+                  ? { status: 'Delivered', label: 'Delivered' }
+                  : null;
+              return `
                 <tr>
                   <td>
                     <strong>${escapeHtml(order.id)}</strong>
-                    <span class="admin-subtext">${escapeHtml(formatDateIN(order.date) || order.date)}</span>
+                    <span class="admin-subtext">${escapeHtml(formatDateTimeIN(order.createdAt) || formatDateIN(order.date) || order.date)}</span>
                   </td>
                   <td>
                     <strong>${escapeHtml(order.customerName || 'Customer')}</strong>
-                    <span class="admin-subtext">${escapeHtml(order.customerPhone || '')}</span>
-                  </td>
-                  <td>${order.items.reduce((sum, i) => sum + Number(i.qty || i.quantity || 1), 0)} item(s)</td>
-                  <td><strong>${formatINR(order.total)}</strong></td>
-                  <td>
-                    <span class="admin-pill ${statusPillClass(order.paymentStatus)}">${escapeHtml(order.paymentStatus)}</span>
-                    <span class="admin-subtext">${escapeHtml(order.paymentMethod || '')}</span>
+                    <span class="admin-subtext">${escapeHtml(order.customerPhone || order.customerEmail || 'No contact')}</span>
+                    <span class="admin-subtext admin-addr-clamp" title="${escapeHtml(order.deliveryAddress || '')}">
+                      ${escapeHtml(order.deliveryAddress || 'Address not specified')}
+                      ${hasGps && mapsUrl ? ` &middot; <a class="admin-inline-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">GPS Pin</a>` : ''}
+                    </span>
                   </td>
                   <td>
-                    <select class="admin-select" data-order-status="${escapeHtml(order.id)}">
+                    <strong>${formatINR(order.total)}</strong>
+                    <span class="admin-subtext">${itemCount} ${itemCount === 1 ? 'item' : 'items'} &middot; ${escapeHtml(order.paymentMethod || '—')}</span>
+                  </td>
+                  <td>
+                    <span class="admin-pill ${statusPillClass(order.paymentStatus)}">${escapeHtml(formatPaymentLabel(order.paymentStatus))}</span>
+                  </td>
+                  <td>
+                    <select class="admin-select" data-order-status="${escapeHtml(order.id)}" aria-label="Order status for ${escapeHtml(order.id)}">
                       ${ORDER_STATUSES.map((s) => `<option value="${escapeHtml(s)}" ${order.status === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
                     </select>
                   </td>
                   <td>
-                    <span class="admin-pill ${statusPillClass(order.porter && order.porter.status)}">
-                      ${escapeHtml((order.porter && order.porter.status) || 'awaiting_quote')}
+                    <span class="admin-pill ${statusPillClass(dispatchStatus)}">
+                      ${escapeHtml(formatDispatchStatus(dispatchStatus))}
+                    </span>
+                    <span class="admin-subtext">
+                      ${escapeHtml(formatDispatchProvider(porter.provider))}${porter.trackingId ? ` &middot; ${escapeHtml(porter.trackingId)}` : ''}
                     </span>
                   </td>
                   <td>
-                    <button class="admin-btn admin-btn-secondary admin-btn-sm" data-open-order="${escapeHtml(order.id)}">Inspect</button>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="admin-btn admin-btn-primary admin-btn-sm" data-open-order="${escapeHtml(order.id)}">
+                        ${order.status === 'Processing' ? 'Dispatch' : 'Manage'}
+                      </button>
+                      ${quickNext ? `<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-quick-order-status="${escapeHtml(quickNext.status)}" data-order-id="${escapeHtml(order.id)}">${escapeHtml(quickNext.label)}</button>` : ''}
+                    </div>
                   </td>
                 </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
+              `;
+            }).join('') : `
+              <tr><td colspan="7" class="admin-subtext" style="text-align:center;padding:28px;">No orders match the selected queue or search filter.</td></tr>
+            `}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderOrders() {
+    const filteredCount = filterOrders().length;
+    const countBy = (st) => state.orders.filter((o) => o.status === st).length;
+    const confirmedRevenue = state.orders
+      .filter((o) => o.status !== 'Cancelled' && String(o.paymentStatus || '').toLowerCase() !== 'failed')
+      .reduce((sum, o) => sum + Number(o.total || 0), 0);
+
+    const queueTabs = [
+      { id: 'All', label: 'All Orders', count: state.orders.length },
+      { id: 'Processing', label: 'Ready to Dispatch', count: countBy('Processing') },
+      { id: 'Out for Delivery', label: 'Out for Delivery', count: countBy('Out for Delivery') },
+      { id: 'Pending', label: 'Pending Payment', count: countBy('Pending') },
+      { id: 'Delivered', label: 'Delivered', count: countBy('Delivered') },
+      { id: 'Cancelled', label: 'Cancelled', count: countBy('Cancelled') }
+    ];
+
+    return `
+      <section class="admin-kpi-grid admin-dispatch-kpis">
+        <article class="admin-kpi-card">
+          <div class="admin-kpi-label">Ready to Dispatch</div>
+          <div class="admin-kpi-value">${countBy('Processing')}</div>
+          <div class="admin-kpi-sub">Paid or COD confirmed orders to pack</div>
+        </article>
+        <article class="admin-kpi-card">
+          <div class="admin-kpi-label">Out for Delivery</div>
+          <div class="admin-kpi-value">${countBy('Out for Delivery')}</div>
+          <div class="admin-kpi-sub">Active riders &amp; pickups in transit</div>
+        </article>
+        <article class="admin-kpi-card">
+          <div class="admin-kpi-label">Awaiting Payment</div>
+          <div class="admin-kpi-value">${countBy('Pending')}</div>
+          <div class="admin-kpi-sub">Unpaid / pending online checkouts</div>
+        </article>
+        <article class="admin-kpi-card">
+          <div class="admin-kpi-label">Delivered &amp; Active Value</div>
+          <div class="admin-kpi-value">${formatINR(confirmedRevenue)}</div>
+          <div class="admin-kpi-sub">${countBy('Delivered')} completed deliveries</div>
+        </article>
       </section>
+
+      <section class="admin-panel">
+        <div class="admin-queue-tabs" role="tablist" aria-label="Order dispatch queues">
+          ${queueTabs.map((tab) => `
+            <button type="button" class="admin-queue-tab ${state.orderFilter === tab.id ? 'active' : ''}" data-order-queue="${escapeHtml(tab.id)}">
+              <span>${escapeHtml(tab.label)}</span>
+              <span class="admin-queue-count">${tab.count}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="admin-toolbar" style="margin-bottom:14px;">
+          <div class="admin-toolbar-group">
+            <input class="admin-input admin-search-input" type="search" id="orderSearchInput" placeholder="Search order ID, customer, phone, address, tracking ID…" value="${escapeHtml(state.orderSearch)}" autocomplete="off">
+            <select class="admin-select" id="orderStatusFilter">
+              <option value="All" ${state.orderFilter === 'All' ? 'selected' : ''}>All stages</option>
+              ${ORDER_STATUSES.map((s) => `<option value="${escapeHtml(s)}" ${state.orderFilter === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+            </select>
+            <select class="admin-select" id="orderPaymentFilter">
+              <option value="All" ${state.orderPaymentFilter === 'All' ? 'selected' : ''}>All payments</option>
+              ${PAYMENT_STATUSES.map((p) => `<option value="${escapeHtml(p)}" ${state.orderPaymentFilter === p ? 'selected' : ''}>${escapeHtml(formatPaymentLabel(p))}</option>`).join('')}
+            </select>
+          </div>
+          <div class="admin-toolbar-group">
+            <span class="admin-subtext" id="ordersCountNote">${filteredCount} order(s) shown</span>
+            <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="refreshOrdersBtn">Refresh</button>
+          </div>
+        </div>
+
+        <div id="ordersResults">${renderOrdersTableHtml()}</div>
+      </section>
+    `;
+  }
+
+  function filterProducts() {
+    const query = state.productSearch.trim().toLowerCase();
+    return state.products.filter((p) => {
+      const matchesCat = state.productCategory === 'all' || p.categoryId === state.productCategory;
+      if (!matchesCat) return false;
+      if (!query) return true;
+      const hay = `${p.name || ''} ${p.id || ''} ${p.unit || ''} ${p.tag || ''} ${p.categoryName || ''} ${p.desc || ''}`.toLowerCase();
+      return hay.includes(query);
+    });
+  }
+
+  function renderProductsTableHtml() {
+    const filtered = filterProducts();
+    const hasFilter = Boolean(state.productSearch.trim() || state.productCategory !== 'all');
+
+    return `
+      <div class="admin-inv-summary" style="margin-top:0;margin-bottom:14px;padding-top:0;border-top:0;">
+        <span><strong>${filtered.length}</strong> ${filtered.length === 1 ? 'product' : 'products'} shown</span>
+        ${state.productSearch.trim() ? `<span>&middot; matching "${escapeHtml(state.productSearch.trim())}"</span>` : ''}
+      </div>
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th>Category</th>
+              <th>Price</th>
+              <th>Database</th>
+              <th>Stock</th>
+              <th>Flags</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.length ? filtered.map((p) => {
+              return `
+                <tr>
+                  <td>
+                    <div class="admin-product-cell">
+                      ${p.img ? `<img class="admin-product-thumb" src="${escapeHtml(p.img)}" alt="">` : '<div class="admin-product-thumb" style="display:grid;place-items:center;background:#eef2ea;color:#6c8c53;font-size:11px;">No img</div>'}
+                      <div>
+                        <strong>${escapeHtml(p.name)}</strong>
+                        <span class="admin-subtext">${escapeHtml(p.id)} · ${escapeHtml(p.unit || '')}</span>
+                        <span class="admin-subtext" style="display:block;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${p.desc ? '#5d675b' : '#b24328'};">${escapeHtml(p.desc || 'No description added yet')}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>${escapeHtml(p.categoryName || p.categoryId)}</td>
+                  <td><strong>${formatINR(p.price)}</strong></td>
+                  <td>
+                    <span class="admin-pill ${p.isActive ? 'admin-pill-green' : 'admin-pill-muted'}">${p.isActive ? 'Live DB' : 'Archived'}</span>
+                  </td>
+                  <td>
+                    <button class="admin-btn admin-btn-sm ${p.inStock ? 'admin-btn-secondary' : 'admin-btn-danger'}" data-toggle-stock="${escapeHtml(p.id)}">
+                      ${p.inStock ? `In Stock (${Number(p.stockQty ?? 0)})` : 'Out of Stock'}
+                    </button>
+                  </td>
+                  <td>
+                    <span class="admin-pill ${p.isFeatured ? 'admin-pill-green' : 'admin-pill-muted'}">${p.isFeatured ? 'Featured' : 'Standard'}</span>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:6px;">
+                      <button class="admin-btn admin-btn-secondary admin-btn-sm" data-edit-product="${escapeHtml(p.id)}">Edit</button>
+                      <button class="admin-btn admin-btn-danger admin-btn-sm" data-delete-product="${escapeHtml(p.id)}">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('') : `
+              <tr><td colspan="7" class="admin-subtext" style="text-align:center;padding:24px;">${hasFilter ? 'No products match the current search or category filter.' : 'No products in Supabase yet. Click + Add Product to add one.'}</td></tr>
+            `}
+          </tbody>
+        </table>
+      </div>
     `;
   }
 
   function renderProducts() {
-    const query = state.productSearch.trim().toLowerCase();
-    const filtered = state.products.filter((p) => {
-      const matchesCat = state.productCategory === 'all' || p.categoryId === state.productCategory;
-      const matchesQuery = !query ||
-        p.name.toLowerCase().includes(query) ||
-        p.id.toLowerCase().includes(query) ||
-        (p.categoryName || '').toLowerCase().includes(query);
-      return matchesCat && matchesQuery;
-    });
-
+    const cats = categoryOptions();
     return `
       <section class="admin-panel">
-        <div class="admin-toolbar" style="margin-bottom:16px;">
+        <div class="admin-toolbar" style="margin-bottom:14px;">
           <div class="admin-toolbar-group">
-            <input class="admin-input" type="search" id="productSearchInput" placeholder="Search products or SKU…" value="${escapeHtml(state.productSearch)}">
+            <input class="admin-input admin-search-input" type="search" id="productSearchInput" placeholder="Search product name, SKU, unit, or category…" value="${escapeHtml(state.productSearch)}" autocomplete="off">
             <select class="admin-select" id="productCatFilter">
-              <option value="all" ${state.productCategory === 'all' ? 'selected' : ''}>All categories</option>
-              ${ADMIN_CATEGORIES.map((c) => `<option value="${escapeHtml(c.id)}" ${state.productCategory === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              <option value="all" ${state.productCategory === 'all' ? 'selected' : ''}>All categories (${cats.length})</option>
+              ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${state.productCategory === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
             </select>
           </div>
-          <button class="admin-btn admin-btn-primary" id="addProductBtn">+ Add Product</button>
+          <div class="admin-toolbar-group">
+            <button class="admin-btn admin-btn-secondary" id="addCategoryBtn">+ Add Category</button>
+            <button class="admin-btn admin-btn-primary" id="addProductBtn">+ Add Product</button>
+          </div>
         </div>
 
-        <div class="admin-table-wrap">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Category</th>
-                <th>Price</th>
-                <th>Server Sync</th>
-                <th>Stock</th>
-                <th>Flags</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${filtered.map((p) => {
-                const serverPrice = SERVER_PRICE_BOOK[p.id];
-                const synced = serverPrice === Number(p.price);
-                return `
-                  <tr>
-                    <td>
-                      <div class="admin-product-cell">
-                        <img class="admin-product-thumb" src="${escapeHtml(p.img || '')}" alt="">
-                        <div>
-                          <strong>${escapeHtml(p.name)}</strong>
-                          <span class="admin-subtext">${escapeHtml(p.id)} · ${escapeHtml(p.unit || '')}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td>${escapeHtml(p.categoryName || p.categoryId)}</td>
-                    <td><strong>${formatINR(p.price)}</strong></td>
-                    <td>
-                      ${serverPrice != null
-                        ? (synced
-                          ? '<span class="admin-pill admin-pill-green">Matched</span>'
-                          : `<span class="admin-pill admin-pill-amber">Server: ${formatINR(serverPrice)}</span>`)
-                        : '<span class="admin-pill admin-pill-muted">Draft SKU</span>'}
-                    </td>
-                    <td>
-                      <button class="admin-btn admin-btn-sm ${p.inStock ? 'admin-btn-secondary' : 'admin-btn-danger'}" data-toggle-stock="${escapeHtml(p.id)}">
-                        ${p.inStock ? 'In Stock' : 'Out of Stock'}
-                      </button>
-                    </td>
-                    <td>
-                      <span class="admin-pill ${p.isFeatured ? 'admin-pill-green' : 'admin-pill-muted'}">${p.isFeatured ? 'Featured' : 'Standard'}</span>
-                    </td>
-                    <td>
-                      <button class="admin-btn admin-btn-secondary admin-btn-sm" data-edit-product="${escapeHtml(p.id)}">Edit</button>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
+        <div id="productsResults">${renderProductsTableHtml()}</div>
       </section>
     `;
   }
 
-  function renderInventory() {
-    const filtered = state.products.filter((p) => {
+  function filterInventoryProducts() {
+    const query = state.inventorySearch.trim().toLowerCase();
+    return state.products.filter((p) => {
+      if (state.inventoryCategory !== 'all' && p.categoryId !== state.inventoryCategory) {
+        return false;
+      }
+      if (query) {
+        const hay = `${p.name || ''} ${p.id || ''} ${p.unit || ''} ${p.tag || ''} ${p.categoryName || ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
       const qty = Number(state.inventory[p.id] ?? 0);
       if (state.inventoryFilter === 'low') return qty <= LOW_STOCK_THRESHOLD;
       if (state.inventoryFilter === 'out') return qty === 0 || !p.inStock;
       return true;
     });
+  }
+
+  function groupProductsByCategory(products) {
+    const groups = new Map();
+    for (const c of categoryOptions()) {
+      groups.set(c.id, {
+        id: c.id,
+        name: c.name,
+        items: [],
+        totalUnits: 0,
+        lowCount: 0,
+        outCount: 0
+      });
+    }
+
+    for (const p of products) {
+      const catId = p.categoryId || 'uncategorized';
+      if (!groups.has(catId)) {
+        groups.set(catId, {
+          id: catId,
+          name: p.categoryName || 'Other Products',
+          items: [],
+          totalUnits: 0,
+          lowCount: 0,
+          outCount: 0
+        });
+      }
+      const group = groups.get(catId);
+      const qty = Number(state.inventory[p.id] ?? 0);
+      group.items.push(p);
+      group.totalUnits += qty;
+      if (qty === 0 || !p.inStock) group.outCount += 1;
+      else if (qty <= LOW_STOCK_THRESHOLD) group.lowCount += 1;
+    }
+
+    return Array.from(groups.values()).filter((g) => g.items.length > 0);
+  }
+
+  function renderInventoryResultsHtml() {
+    const filtered = filterInventoryProducts();
+    const groups = groupProductsByCategory(filtered);
+    const totalVisibleUnits = filtered.reduce((sum, p) => sum + Number(state.inventory[p.id] ?? 0), 0);
+    const isSearching = Boolean(state.inventorySearch.trim());
+
+    return `
+      <div class="admin-inv-summary" style="margin-bottom:14px;">
+        <span><strong>${groups.length}</strong> ${groups.length === 1 ? 'category' : 'categories'}</span>
+        <span>&middot;</span>
+        <span><strong>${filtered.length}</strong> SKUs</span>
+        <span>&middot;</span>
+        <span><strong>${totalVisibleUnits.toLocaleString('en-IN')}</strong> units available</span>
+        ${isSearching ? `<span>&middot; matching "${escapeHtml(state.inventorySearch.trim())}"</span>` : ''}
+      </div>
+
+      ${groups.length ? `
+        <div class="admin-inv-categories">
+          ${groups.map((group) => {
+            const collapsed = !isSearching && state.collapsedInvCategories.has(group.id);
+            return `
+              <section class="admin-panel admin-inv-category-card">
+                <div class="admin-inv-cat-head">
+                  <div>
+                    <h3>${escapeHtml(group.name)}</h3>
+                    <span class="admin-subtext">${group.items.length} ${group.items.length === 1 ? 'SKU' : 'SKUs'} &middot; ${group.totalUnits.toLocaleString('en-IN')} units in stock</span>
+                  </div>
+                  <div class="admin-inv-cat-actions">
+                    ${group.outCount ? `<span class="admin-pill admin-pill-red">${group.outCount} out of stock</span>` : ''}
+                    ${group.lowCount ? `<span class="admin-pill admin-pill-amber">${group.lowCount} low stock</span>` : ''}
+                    ${!group.outCount && !group.lowCount ? `<span class="admin-pill admin-pill-green">All healthy</span>` : ''}
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-toggle-inv-cat="${escapeHtml(group.id)}">
+                      ${collapsed ? 'Expand' : 'Collapse'}
+                    </button>
+                  </div>
+                </div>
+                ${collapsed ? '' : `
+                  <div class="admin-table-wrap">
+                    <table class="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Product</th>
+                          <th>Status</th>
+                          <th>Units Available</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${group.items.map((p) => {
+                          const qty = Number(state.inventory[p.id] ?? 0);
+                          const pill = qty === 0 || !p.inStock
+                            ? ['admin-pill-red', 'Out of stock']
+                            : qty <= LOW_STOCK_THRESHOLD
+                              ? ['admin-pill-amber', 'Low stock']
+                              : ['admin-pill-green', 'Healthy'];
+                          return `
+                            <tr>
+                              <td>
+                                <strong>${escapeHtml(p.name)}</strong>
+                                <span class="admin-subtext">${escapeHtml(p.id)}${p.unit ? ` &middot; ${escapeHtml(p.unit)}` : ''}</span>
+                              </td>
+                              <td><span class="admin-pill ${pill[0]}">${pill[1]}</span></td>
+                              <td>
+                                <div class="admin-stepper">
+                                  <button type="button" data-inv-dec="${escapeHtml(p.id)}" aria-label="Decrease">−</button>
+                                  <input type="number" min="0" max="9999" value="${qty}" data-inv-input="${escapeHtml(p.id)}">
+                                  <button type="button" data-inv-inc="${escapeHtml(p.id)}" aria-label="Increase">+</button>
+                                </div>
+                              </td>
+                            </tr>
+                          `;
+                        }).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                `}
+              </section>
+            `;
+          }).join('')}
+        </div>
+      ` : `
+        <section class="admin-panel">
+          <p class="admin-subtext" style="text-align:center;padding:24px;margin:0;">No inventory items match the selected category or search filter.</p>
+        </section>
+      `}
+    `;
+  }
+
+  function renderInventory() {
+    const cats = categoryOptions();
+    const categorySkuCounts = state.products.reduce((acc, p) => {
+      const key = p.categoryId || 'uncategorized';
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {});
+
+    const filtered = filterInventoryProducts();
+    const groups = groupProductsByCategory(filtered);
+    const anyExpanded = groups.some((g) => !state.collapsedInvCategories.has(g.id));
 
     return `
       <section class="admin-panel">
-        <div class="admin-toolbar" style="margin-bottom:16px;">
+        <div class="admin-toolbar">
           <div class="admin-toolbar-group">
+            <input class="admin-input admin-search-input" type="search" id="inventorySearchInput" placeholder="Search inventory by name, SKU, unit, or category…" value="${escapeHtml(state.inventorySearch)}" autocomplete="off">
+            <select class="admin-select" id="inventoryCatFilter">
+              <option value="all" ${state.inventoryCategory === 'all' ? 'selected' : ''}>All categories (${cats.length})</option>
+              ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${state.inventoryCategory === c.id ? 'selected' : ''}>${escapeHtml(c.name)} (${categorySkuCounts[c.id] || 0})</option>`).join('')}
+            </select>
             <select class="admin-select" id="inventoryFilter">
               <option value="all" ${state.inventoryFilter === 'all' ? 'selected' : ''}>All SKUs (${state.products.length})</option>
               <option value="low" ${state.inventoryFilter === 'low' ? 'selected' : ''}>Low stock (&le; ${LOW_STOCK_THRESHOLD})</option>
               <option value="out" ${state.inventoryFilter === 'out' ? 'selected' : ''}>Out of stock</option>
             </select>
           </div>
-          <button class="admin-btn admin-btn-secondary admin-btn-sm" id="restockLowBtn">Restock low SKUs (+20)</button>
+          <div class="admin-toolbar-group">
+            ${groups.length > 1 ? `<button class="admin-btn admin-btn-secondary admin-btn-sm" id="inventoryToggleAllBtn">${anyExpanded ? 'Collapse all' : 'Expand all'}</button>` : ''}
+            <button class="admin-btn admin-btn-secondary admin-btn-sm" id="restockLowBtn">Restock low SKUs (+20)</button>
+          </div>
         </div>
+      </section>
 
+      <div id="inventoryResults">${renderInventoryResultsHtml()}</div>
+
+      <section class="admin-panel" style="margin-top:4px;">
+        <div class="admin-panel-head">
+          <h2>Recent Stock Audit Log (Supabase <code>inventory_movements</code>)</h2>
+          <span class="admin-subtext">${state.inventoryMovements.length} latest movement(s)</span>
+        </div>
         <div class="admin-table-wrap">
           <table class="admin-table">
             <thead>
               <tr>
+                <th>Time</th>
                 <th>Product</th>
-                <th>Category</th>
-                <th>Status</th>
-                <th>Units Available</th>
+                <th>Reason</th>
+                <th>Change</th>
+                <th>New Stock</th>
+                <th>Order Ref</th>
               </tr>
             </thead>
             <tbody>
-              ${filtered.map((p) => {
-                const qty = Number(state.inventory[p.id] ?? 0);
-                const pill = qty === 0
-                  ? ['admin-pill-red', 'Out of stock']
-                  : qty <= LOW_STOCK_THRESHOLD
-                    ? ['admin-pill-amber', 'Low stock']
-                    : ['admin-pill-green', 'Healthy'];
-                return `
-                  <tr>
-                    <td>
-                      <strong>${escapeHtml(p.name)}</strong>
-                      <span class="admin-subtext">${escapeHtml(p.unit || '')}</span>
-                    </td>
-                    <td>${escapeHtml(p.categoryName || '')}</td>
-                    <td><span class="admin-pill ${pill[0]}">${pill[1]}</span></td>
-                    <td>
-                      <div class="admin-stepper">
-                        <button type="button" data-inv-dec="${escapeHtml(p.id)}" aria-label="Decrease">−</button>
-                        <input type="number" min="0" max="9999" value="${qty}" data-inv-input="${escapeHtml(p.id)}">
-                        <button type="button" data-inv-inc="${escapeHtml(p.id)}" aria-label="Increase">+</button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
+              ${state.inventoryMovements.length ? state.inventoryMovements.slice(0, 25).map((m) => `
+                <tr>
+                  <td>${escapeHtml(formatDateIN(m.createdAt) || m.createdAt)}</td>
+                  <td>
+                    <strong>${escapeHtml(m.productName)}</strong>
+                    <span class="admin-subtext">${escapeHtml(m.productId)}</span>
+                  </td>
+                  <td><span class="admin-pill admin-pill-muted">${escapeHtml(m.reason)}</span></td>
+                  <td><strong style="color:${m.deltaQty >= 0 ? '#17542b' : '#9b2c2c'};">${m.deltaQty >= 0 ? `+${m.deltaQty}` : m.deltaQty}</strong></td>
+                  <td>${m.newQty}</td>
+                  <td>${escapeHtml(m.referenceOrderId || '—')}</td>
+                </tr>
+              `).join('') : `
+                <tr><td colspan="6" class="admin-subtext" style="text-align:center;padding:20px;">No inventory movements recorded yet.</td></tr>
+              `}
             </tbody>
           </table>
         </div>
@@ -472,12 +866,151 @@ export function mountAdminDashboard(root, user, options = {}) {
     `;
   }
 
+  function filterCategories() {
+    const query = state.categorySearch.trim().toLowerCase();
+    return categoryOptions().filter((c) => {
+      if (state.categoryFilter === 'active' && c.isActive === false) return false;
+      if (state.categoryFilter === 'archived' && c.isActive !== false) return false;
+      if (!query) return true;
+      const hay = `${c.name || ''} ${c.id || ''} ${c.desc || ''}`.toLowerCase();
+      return hay.includes(query);
+    });
+  }
+
+  function renderCategoriesTableHtml() {
+    const filtered = filterCategories();
+    const productCounts = state.products.reduce((acc, p) => {
+      const cid = p.categoryId || '';
+      acc[cid] = (acc[cid] || 0) + 1;
+      return acc;
+    }, {});
+
+    return `
+      <div class="admin-inv-summary" style="margin-top:0;margin-bottom:14px;padding-top:0;border-top:0;">
+        <span><strong>${filtered.length}</strong> of <strong>${state.categories.length}</strong> categories shown</span>
+        ${state.categorySearch.trim() ? `<span>&middot; matching "${escapeHtml(state.categorySearch.trim())}"</span>` : ''}
+      </div>
+      <div class="admin-table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Description</th>
+              <th>Order</th>
+              <th>Products</th>
+              <th>Visibility</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.length ? filtered.map((c) => {
+              const count = productCounts[c.id] || 0;
+              return `
+                <tr>
+                  <td>
+                    <div class="admin-product-cell">
+                      ${c.img ? `<img class="admin-product-thumb" src="${escapeHtml(c.img)}" alt="">` : '<div class="admin-product-thumb" style="display:grid;place-items:center;background:#eef2ea;color:#6c8c53;font-size:11px;">No img</div>'}
+                      <div>
+                        <strong>${escapeHtml(c.name)}</strong>
+                        <span class="admin-subtext">
+                          <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${escapeHtml(c.color || '#6c8c53')};vertical-align:middle;margin-right:4px;"></span>
+                          ${escapeHtml(c.id)}
+                        </span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="admin-subtext" style="max-width:280px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#4e5a4d;">
+                      ${escapeHtml(c.desc || '—')}
+                    </span>
+                  </td>
+                  <td><strong>${Number(c.sortOrder || 0)}</strong></td>
+                  <td>${count} ${count === 1 ? 'item' : 'items'}</td>
+                  <td>
+                    <button type="button" class="admin-btn admin-btn-sm ${c.isActive !== false ? 'admin-btn-secondary' : 'admin-btn-danger'}" data-toggle-cat-active="${escapeHtml(c.id)}">
+                      ${c.isActive !== false ? 'Live on Store' : 'Archived'}
+                    </button>
+                  </td>
+                  <td>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-edit-category="${escapeHtml(c.id)}">Edit</button>
+                      <button type="button" class="admin-btn admin-btn-danger admin-btn-sm" data-delete-category="${escapeHtml(c.id)}">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('') : `
+              <tr><td colspan="6" class="admin-subtext" style="text-align:center;padding:24px;">No categories match the current filter.</td></tr>
+            `}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  function renderCategories() {
+    return `
+      <section class="admin-panel">
+        <div class="admin-toolbar" style="margin-bottom:14px;">
+          <div class="admin-toolbar-group">
+            <input class="admin-input admin-search-input" type="search" id="categorySearchInput" placeholder="Search category name, slug, or description…" value="${escapeHtml(state.categorySearch)}" autocomplete="off">
+            <select class="admin-select" id="categoryStatusFilter">
+              <option value="all" ${state.categoryFilter === 'all' ? 'selected' : ''}>All (${state.categories.length})</option>
+              <option value="active" ${state.categoryFilter === 'active' ? 'selected' : ''}>Live only</option>
+              <option value="archived" ${state.categoryFilter === 'archived' ? 'selected' : ''}>Archived only</option>
+            </select>
+          </div>
+          <div class="admin-toolbar-group">
+            <button type="button" class="admin-btn admin-btn-primary" id="openNewCategoryBtn">+ Add Category</button>
+          </div>
+        </div>
+
+        <div id="categoriesResults">${renderCategoriesTableHtml()}</div>
+      </section>
+    `;
+  }
+
   function renderCustomers() {
     const customers = aggregateCustomers(state.orders);
+    const profiles = state.profiles || [];
+    const subscribers = state.newsletterSubscribers || [];
     return `
       <section class="admin-panel">
         <div class="admin-panel-head">
-          <h2>Customer Directory</h2>
+          <h2>Registered Accounts (Supabase <code>profiles</code>)</h2>
+          <span class="admin-subtext">${profiles.length} account(s)</span>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Role</th>
+                <th>Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${profiles.length ? profiles.map((p) => `
+                <tr>
+                  <td><strong>${escapeHtml(p.name || '—')}</strong></td>
+                  <td>${escapeHtml(p.email || '—')}</td>
+                  <td>${escapeHtml(p.phone || '—')}</td>
+                  <td><span class="admin-pill ${p.role === 'admin' ? 'admin-pill-green' : 'admin-pill-muted'}">${escapeHtml(p.role)}</span></td>
+                  <td>${escapeHtml(formatDateIN(p.createdAt) || p.createdAt)}</td>
+                </tr>
+              `).join('') : `
+                <tr><td colspan="5" class="admin-subtext" style="text-align:center;padding:20px;">No registered user profiles in Supabase yet.</td></tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>Order Customers</h2>
           <span class="admin-subtext">${customers.length} customer(s) from order records</span>
         </div>
         <div class="admin-table-wrap">
@@ -492,7 +1025,7 @@ export function mountAdminDashboard(root, user, options = {}) {
               </tr>
             </thead>
             <tbody>
-              ${customers.map((c) => `
+              ${customers.length ? customers.map((c) => `
                 <tr>
                   <td>
                     <strong>${escapeHtml(c.name)}</strong>
@@ -506,7 +1039,90 @@ export function mountAdminDashboard(root, user, options = {}) {
                   <td><strong>${formatINR(c.totalSpent)}</strong></td>
                   <td>${escapeHtml(formatDateIN(c.lastOrderDate) || c.lastOrderDate)}</td>
                 </tr>
-              `).join('')}
+              `).join('') : `
+                <tr><td colspan="5" class="admin-subtext" style="text-align:center;padding:20px;">No customer order records yet.</td></tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>Newsletter Subscribers (Supabase <code>newsletter_subscribers</code>)</h2>
+          <span class="admin-subtext">${subscribers.length} subscriber(s)</span>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Subscribed At</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${subscribers.length ? subscribers.map((s) => `
+                <tr>
+                  <td><strong>${escapeHtml(s.email)}</strong></td>
+                  <td><span class="admin-pill ${s.status === 'subscribed' ? 'admin-pill-green' : 'admin-pill-muted'}">${escapeHtml(s.status)}</span></td>
+                  <td>${escapeHtml(formatDateIN(s.createdAt) || s.createdAt)}</td>
+                  <td>
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-toggle-sub="${escapeHtml(s.id)}" data-next-status="${s.status === 'subscribed' ? 'unsubscribed' : 'subscribed'}">
+                      ${s.status === 'subscribed' ? 'Unsubscribe' : 'Resubscribe'}
+                    </button>
+                  </td>
+                </tr>
+              `).join('') : `
+                <tr><td colspan="4" class="admin-subtext" style="text-align:center;padding:20px;">No newsletter subscribers yet.</td></tr>
+              `}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderSupport() {
+    const tickets = state.supportTickets || [];
+    return `
+      <section class="admin-panel">
+        <div class="admin-panel-head">
+          <h2>Support Tickets (Supabase <code>support_tickets</code>)</h2>
+          <span class="admin-subtext">${tickets.length} ticket(s)</span>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Category &amp; Subject</th>
+                <th>Contact</th>
+                <th>Order Ref</th>
+                <th>Created</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tickets.length ? tickets.map((t) => `
+                <tr>
+                  <td>
+                    <span class="admin-pill admin-pill-blue" style="margin-bottom:4px;">${escapeHtml(t.category)}</span>
+                    <strong>${escapeHtml(t.subject)}</strong>
+                    <span class="admin-subtext">${escapeHtml(t.message)}</span>
+                  </td>
+                  <td>${escapeHtml(t.contactEmail || '—')}</td>
+                  <td>${escapeHtml(t.orderId || '—')}</td>
+                  <td>${escapeHtml(formatDateIN(t.createdAt) || t.createdAt)}</td>
+                  <td>
+                    <select class="admin-select" data-ticket-status="${escapeHtml(t.id)}">
+                      ${TICKET_STATUSES.map((st) => `<option value="${st}" ${t.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                    </select>
+                  </td>
+                </tr>
+              `).join('') : `
+                <tr><td colspan="5" class="admin-subtext" style="text-align:center;padding:24px;">No support tickets submitted yet.</td></tr>
+              `}
             </tbody>
           </table>
         </div>
@@ -515,8 +1131,25 @@ export function mountAdminDashboard(root, user, options = {}) {
   }
 
   function renderSettings() {
+    const sys = state.systemStatus || {};
     return `
       <div class="admin-grid-2">
+        <section class="admin-panel">
+          <div class="admin-panel-head">
+            <h2>Supabase Connectivity &amp; Services</h2>
+            <span class="admin-pill ${sys.configured ? 'admin-pill-green' : 'admin-pill-amber'}">
+              ${sys.configured ? 'Supabase Connected' : 'Check Config'}
+            </span>
+          </div>
+          <p class="admin-subtext" style="font-size:14px; line-height:1.7;">
+            Supabase Project: <strong>${escapeHtml(sys.supabaseUrl || 'Not loaded')}</strong><br>
+            Catalogue &amp; Orders: <strong>${state.categories.length} categories &middot; ${state.products.length} products &middot; ${state.orders.length} orders</strong><br>
+            Customer Directory &amp; Support: <strong>${state.profiles.length} profiles &middot; ${state.supportTickets.length} tickets &middot; ${state.newsletterSubscribers.length} subscribers</strong><br>
+            Razorpay Checkout: <strong>${sys.razorpayConfigured ? `Configured (${escapeHtml(sys.razorpayMode || 'test')})` : 'Not configured'}</strong><br>
+            Storage Buckets: <code>product-images</code>, <code>site-assets</code>
+          </p>
+        </section>
+
         <section class="admin-panel">
           <div class="admin-panel-head">
             <h2>Subdomain &amp; Routing Status</h2>
@@ -537,15 +1170,15 @@ export function mountAdminDashboard(root, user, options = {}) {
 
         <section class="admin-panel">
           <div class="admin-panel-head">
-            <h2>Data Export &amp; Reset</h2>
+            <h2>Database &amp; Data Export</h2>
           </div>
           <p class="admin-subtext" style="font-size:14px; line-height:1.6;">
-            Export current catalogue and order records as JSON, or restore the default GoOrganic demo dataset.
+            Catalogue, inventory, orders, profiles, support tickets, subscribers, and storefront config are synced live with Supabase PostgreSQL.
           </p>
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
             <button class="admin-btn admin-btn-primary" id="exportOrdersBtn">Export Orders JSON</button>
             <button class="admin-btn admin-btn-secondary" id="exportProductsBtn">Export Products JSON</button>
-            <button class="admin-btn admin-btn-danger" id="resetDemoBtn">Reset Demo Data</button>
+            <button class="admin-btn admin-btn-secondary" id="refreshDbBtn">Refresh from Supabase</button>
           </div>
         </section>
       </div>
@@ -556,49 +1189,158 @@ export function mountAdminDashboard(root, user, options = {}) {
     const order = state.orders.find((o) => o.id === state.selectedOrderId);
     if (!order) return '';
 
+    const addrObj = order.deliveryAddressObj || {};
+    const coords = addrObj.coordinates;
+    const hasGps = Boolean(coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng)));
+    const mapsUrl = buildMapsUrl(coords, order.deliveryAddress);
+    const porter = order.porter || {};
+    const currentProvider = DELIVERY_PROVIDERS.some((p) => p.id === porter.provider) ? porter.provider : 'self';
+    const currentDispatchStatus = porter.status || 'awaiting_quote';
+    const showCodCollect = String(order.paymentStatus || '').toLowerCase() === 'cod';
+    const isCancelled = order.status === 'Cancelled';
+
     return `
       <div class="admin-backdrop" id="orderDrawerBackdrop">
-        <aside class="admin-drawer" role="dialog" aria-label="Order details">
+        <aside class="admin-drawer" role="dialog" aria-label="Order and dispatch details">
           <div class="admin-modal-head">
-            <h3>Order ${escapeHtml(order.id)}</h3>
-            <button class="admin-close-btn" id="closeOrderDrawer" aria-label="Close">&times;</button>
-          </div>
-
-          <div>
-            <strong>${escapeHtml(order.customerName || 'Customer')}</strong>
-            <span class="admin-subtext">${escapeHtml(order.customerEmail || '')} · ${escapeHtml(order.customerPhone || '')}</span>
-            <span class="admin-subtext" style="margin-top:4px;">${escapeHtml(String(order.deliveryAddress || ''))}</span>
+            <div>
+              <h3>${escapeHtml(order.id)}</h3>
+              <span class="admin-subtext">${escapeHtml(formatDateTimeIN(order.createdAt) || order.date)} &middot; ${escapeHtml(order.paymentMethod || 'ONLINE')}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="admin-pill ${statusPillClass(order.status)}">${escapeHtml(order.status)}</span>
+              <button class="admin-close-btn" id="closeOrderDrawer" aria-label="Close">&times;</button>
+            </div>
           </div>
 
           <div class="admin-panel" style="padding:14px;">
-            <div style="font-weight:600; margin-bottom:8px;">Items</div>
-            ${order.items.map((item) => `
-              <div style="display:flex; justify-content:space-between; font-size:14px; padding:4px 0;">
-                <span>${escapeHtml(getProductName(item.productId))} &times; ${Number(item.qty || item.quantity || 1)}</span>
-                <strong>${formatINR((item.price || 0) * (item.qty || item.quantity || 1))}</strong>
+            <div class="admin-drawer-section-head">
+              <strong>Customer &amp; Delivery Drop</strong>
+              <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="copyDispatchBtn">Copy Summary</button>
+            </div>
+            <div style="font-weight:600;margin-top:6px;">${escapeHtml(order.customerName || 'Customer')}</div>
+            <div class="admin-subtext" style="margin-top:2px;">
+              ${order.customerPhone ? `<a class="admin-inline-link" href="tel:${escapeHtml(order.customerPhone)}">${escapeHtml(order.customerPhone)}</a>` : 'No phone provided'}
+              ${order.customerEmail ? ` &middot; <a class="admin-inline-link" href="mailto:${escapeHtml(order.customerEmail)}">${escapeHtml(order.customerEmail)}</a>` : ''}
+            </div>
+            <div style="font-size:13px;line-height:1.5;margin-top:8px;color:var(--ink);">
+              ${escapeHtml(String(order.deliveryAddress || 'Address not specified'))}
+              ${addrObj.pincode ? `<span class="admin-subtext">PIN: ${escapeHtml(addrObj.pincode)}</span>` : ''}
+            </div>
+            ${hasGps ? `
+              <div class="admin-gps-box">
+                <span>GPS: ${Number(coords.lat).toFixed(5)}, ${Number(coords.lng).toFixed(5)}</span>
+                <a class="admin-inline-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">Open in Google Maps &rarr;</a>
               </div>
-            `).join('')}
-            <div style="display:flex; justify-content:space-between; border-top:1px solid var(--line); margin-top:8px; padding-top:8px; font-weight:700;">
-              <span>Total (${escapeHtml(order.paymentMethod || 'Online')})</span>
-              <span>${formatINR(order.total)}</span>
+            ` : (mapsUrl ? `<div style="margin-top:8px;"><a class="admin-inline-link" style="font-size:12px;" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">Search address on Google Maps &rarr;</a></div>` : '')}
+          </div>
+
+          <div class="admin-panel" style="padding:14px;">
+            <div class="admin-drawer-section-head">
+              <strong>Items &amp; Billing</strong>
+              <span class="admin-pill ${statusPillClass(order.paymentStatus)}">${escapeHtml(formatPaymentLabel(order.paymentStatus))}</span>
+            </div>
+            <div style="margin-top:8px;">
+              ${order.items.map((item) => {
+                const qty = Number(item.qty || item.quantity || 1);
+                const lineTotal = item.lineTotal != null ? Number(item.lineTotal) : (Number(item.price || 0) * qty);
+                const label = item.name || getProductName(item.productId);
+                return `
+                  <div class="admin-drawer-item-row">
+                    <div>
+                      <span>${escapeHtml(label)}${item.unit ? ` <span class="admin-subtext" style="display:inline;">(${escapeHtml(item.unit)})</span>` : ''} &times; ${qty}</span>
+                      ${item.note ? `<span class="admin-subtext">Note: ${escapeHtml(item.note)}</span>` : ''}
+                    </div>
+                    <strong>${formatINR(lineTotal)}</strong>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <div class="admin-drawer-totals">
+              <div><span>Subtotal</span><span>${formatINR(order.subtotal ?? order.total)}</span></div>
+              <div><span>Delivery Fee</span><span>${Number(order.deliveryFee || 0) === 0 ? 'Free' : formatINR(order.deliveryFee)}</span></div>
+              <div class="admin-drawer-grand"><span>Total (${escapeHtml(order.paymentMethod || 'ONLINE')})</span><span>${formatINR(order.total)}</span></div>
             </div>
           </div>
 
           <div class="admin-panel" style="padding:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-              <strong>Porter Dispatch</strong>
-              <span class="admin-pill ${statusPillClass(order.porter && order.porter.status)}">
-                ${escapeHtml((order.porter && order.porter.status) || 'awaiting_quote')}
-              </span>
+            <div class="admin-drawer-section-head">
+              <strong>Order &amp; Payment Stage</strong>
+              ${showCodCollect ? `<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="markCodPaidBtn">Mark COD Collected</button>` : ''}
             </div>
-            <p class="admin-subtext" id="porterDrawerNote">
-              ${order.porter && order.porter.trackingId
-                ? `Tracking: ${escapeHtml(order.porter.trackingId)} · Fare: ${formatINR(order.porter.fareInr || 0)}`
-                : 'Request a live Porter quote or create a dispatch order once payment is confirmed.'}
-            </p>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
-              <button class="admin-btn admin-btn-secondary admin-btn-sm" id="porterQuoteBtn">Get Porter Quote</button>
-              <button class="admin-btn admin-btn-gold admin-btn-sm" id="porterDispatchBtn">Dispatch via Porter</button>
+            <form id="drawerStageForm" class="admin-form-grid" style="margin-top:10px;">
+              <label class="admin-field">
+                <span>Order Status</span>
+                <select name="status" ${isCancelled ? 'disabled' : ''}>
+                  ${ORDER_STATUSES.map((s) => `<option value="${escapeHtml(s)}" ${order.status === s ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="admin-field">
+                <span>Payment Status</span>
+                <select name="paymentStatus">
+                  ${PAYMENT_STATUSES.map((p) => `<option value="${escapeHtml(p)}" ${String(order.paymentStatus || '').toLowerCase() === p ? 'selected' : ''}>${escapeHtml(formatPaymentLabel(p))}</option>`).join('')}
+                </select>
+              </label>
+              <div class="is-full" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span class="admin-subtext">${isCancelled ? 'Cancelled orders already restored inventory.' : 'Marking Cancelled automatically restores SKU stock.'}</span>
+                <button type="submit" class="admin-btn admin-btn-secondary admin-btn-sm">Update Stage</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-panel" style="padding:14px;">
+            <div class="admin-drawer-section-head">
+              <strong>Dispatch &amp; Rider Assignment</strong>
+              <span class="admin-pill ${statusPillClass(currentDispatchStatus)}">${escapeHtml(formatDispatchStatus(currentDispatchStatus))}</span>
+            </div>
+            <form id="dispatchForm" class="admin-form-grid" style="margin-top:10px;">
+              <label class="admin-field">
+                <span>Fulfillment Partner</span>
+                <select name="provider">
+                  ${DELIVERY_PROVIDERS.map((p) => `<option value="${escapeHtml(p.id)}" ${currentProvider === p.id ? 'selected' : ''}>${escapeHtml(p.label)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="admin-field">
+                <span>Dispatch Stage</span>
+                <select name="dispatchStatus">
+                  ${DELIVERY_STATUSES.map((s) => `<option value="${escapeHtml(s.id)}" ${currentDispatchStatus === s.id ? 'selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}
+                </select>
+              </label>
+              <label class="admin-field">
+                <span>Rider Name / Tracking ID</span>
+                <input name="trackingId" maxlength="120" placeholder="e.g. Karthik · TN09XX1234" value="${escapeHtml(porter.trackingId || '')}">
+              </label>
+              <label class="admin-field">
+                <span>ETA Window</span>
+                <input name="eta" maxlength="80" placeholder="e.g. Today 4:30 PM" value="${escapeHtml(porter.eta || '')}">
+              </label>
+              <label class="admin-field">
+                <span>Delivery Fare (INR)</span>
+                <input name="fareInr" type="number" min="0" placeholder="0" value="${porter.fareInr != null ? Number(porter.fareInr) : ''}">
+              </label>
+              <label class="admin-field">
+                <span>Tracking URL (Optional)</span>
+                <input name="trackingUrl" type="url" maxlength="500" placeholder="https://..." value="${escapeHtml(porter.trackingUrl || '')}">
+              </label>
+              <div class="admin-checkbox-row is-full">
+                <label><input type="checkbox" name="advanceOrder" ${!isCancelled && order.status !== 'Delivered' ? 'checked' : ''}> Sync order status to "Out for Delivery" when assigned / in transit</label>
+              </div>
+              <div class="is-full" style="display:flex;justify-content:flex-end;gap:8px;">
+                <button type="submit" class="admin-btn admin-btn-primary admin-btn-sm" ${isCancelled ? 'disabled' : ''}>Save Dispatch</button>
+              </div>
+            </form>
+
+            <div class="admin-porter-bar">
+              <div class="admin-subtext" id="porterDrawerNote">
+                ${porter.trackingId || porter.quoteId
+                  ? `${porter.quoteId ? `Quote: ${escapeHtml(porter.quoteId)} · ` : ''}${porter.trackingId ? `Tracking: ${escapeHtml(porter.trackingId)}` : ''}${porter.fareInr != null ? ` · Fare: ${formatINR(porter.fareInr)}` : ''}`
+                  : 'Optional: request an automated Porter Express quote & booking (uses server PORTER_API_KEY).'}
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+                <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="porterQuoteBtn" ${isCancelled ? 'disabled' : ''}>Get Porter Quote</button>
+                <button type="button" class="admin-btn admin-btn-gold admin-btn-sm" id="porterDispatchBtn" ${isCancelled ? 'disabled' : ''}>Book Porter Rider</button>
+                ${porter.trackingUrl ? `<a class="admin-btn admin-btn-secondary admin-btn-sm" href="${escapeHtml(porter.trackingUrl)}" target="_blank" rel="noopener">Open Tracking &rarr;</a>` : ''}
+              </div>
             </div>
           </div>
         </aside>
@@ -611,6 +1353,7 @@ export function mountAdminDashboard(root, user, options = {}) {
     const existing = state.modalMode === 'edit'
       ? state.products.find((p) => p.id === state.editingProductId)
       : null;
+    const cats = categoryOptions();
 
     return `
       <div class="admin-backdrop is-center" id="productModalBackdrop">
@@ -626,42 +1369,115 @@ export function mountAdminDashboard(root, user, options = {}) {
             </label>
             <label class="admin-field">
               <span>SKU / ID</span>
-              <input name="id" required maxlength="80" ${existing ? 'readonly' : ''} placeholder="e.g. raw-forest-honey-500g" value="${escapeHtml(existing ? existing.id : '')}">
+              <input name="id" required maxlength="64" ${existing ? 'readonly' : ''} placeholder="product-sku" value="${escapeHtml(existing ? existing.id : '')}">
             </label>
             <label class="admin-field">
               <span>Category</span>
               <select name="categoryId">
-                ${ADMIN_CATEGORIES.map((c) => `<option value="${escapeHtml(c.id)}" ${existing && existing.categoryId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${existing && existing.categoryId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
               </select>
             </label>
             <label class="admin-field">
               <span>Price (INR)</span>
-              <input name="price" type="number" min="1" required value="${existing ? Number(existing.price) : 150}">
+              <input name="price" type="number" min="1" required placeholder="Price" value="${existing ? Number(existing.price) : ''}">
+            </label>
+            <label class="admin-field">
+              <span>Original Price / MRP (Optional)</span>
+              <input name="originalPrice" type="number" min="1" placeholder="Optional MRP" value="${existing && existing.originalPrice ? Number(existing.originalPrice) : ''}">
             </label>
             <label class="admin-field">
               <span>Unit / Weight</span>
-              <input name="unit" required maxlength="30" placeholder="500 g" value="${escapeHtml(existing ? existing.unit : '500 g')}">
+              <input name="unit" required maxlength="30" placeholder="Unit (e.g. 500 g)" value="${escapeHtml(existing ? existing.unit : '')}">
+            </label>
+            <label class="admin-field">
+              <span>Stock Quantity</span>
+              <input name="stockQty" type="number" min="0" ${existing ? 'readonly' : ''} placeholder="0" value="${existing ? Number(existing.stockQty ?? 0) : 25}">
             </label>
             <label class="admin-field">
               <span>Badge Tag</span>
-              <input name="tag" maxlength="30" placeholder="TRADITIONAL" value="${escapeHtml(existing ? existing.tag : '')}">
+              <input name="tag" maxlength="30" placeholder="Tag" value="${escapeHtml(existing ? existing.tag : '')}">
             </label>
-            <label class="admin-field">
-              <span>Image URL</span>
-              <input name="img" type="url" placeholder="https://images.unsplash.com/..." value="${escapeHtml(existing ? existing.img : '')}">
+            <div class="admin-field">
+              <span>Upload Product Image (Supabase Storage)</span>
+              <input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+              <span class="admin-subtext" id="productUploadStatus"></span>
+            </div>
+            <label class="admin-field is-full">
+              <span>Image URL (auto-filled on upload)</span>
+              <input name="img" id="productImgUrlInput" type="text" placeholder="https://..." value="${escapeHtml(existing ? existing.img : '')}">
+              ${existing && existing.img ? `<img id="productImgPreview" src="${escapeHtml(existing.img)}" alt="Preview" style="margin-top:8px;max-height:90px;border-radius:8px;object-fit:cover;">` : '<img id="productImgPreview" src="" alt="" hidden style="margin-top:8px;max-height:90px;border-radius:8px;object-fit:cover;">'}
             </label>
             <label class="admin-field is-full">
-              <span>Description</span>
-              <textarea name="desc" rows="3" maxlength="400">${escapeHtml(existing ? existing.desc : '')}</textarea>
+              <span>Product Description <small style="font-weight:400;color:#6f786d;">(shown on customer product page, max 1000 chars)</small></span>
+              <textarea name="desc" rows="4" maxlength="1000" placeholder="Describe origin, taste, traditional preparation, benefits, or storage instructions...">${escapeHtml(existing ? existing.desc : '')}</textarea>
             </label>
             <div class="admin-checkbox-row is-full">
               <label><input type="checkbox" name="inStock" ${!existing || existing.inStock ? 'checked' : ''}> In Stock</label>
               <label><input type="checkbox" name="isFeatured" ${existing && existing.isFeatured ? 'checked' : ''}> Featured</label>
               <label><input type="checkbox" name="isBestseller" ${existing && existing.isBestseller ? 'checked' : ''}> Bestseller</label>
+              <label><input type="checkbox" name="isNew" ${existing && existing.isNew ? 'checked' : ''}> New Arrival</label>
+              <label><input type="checkbox" name="isTraditional" ${existing && existing.isTraditional ? 'checked' : ''}> Traditional</label>
             </div>
             <div class="is-full" style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
               <button type="button" class="admin-btn admin-btn-secondary" id="cancelProductModal">Cancel</button>
               <button type="submit" class="admin-btn admin-btn-primary">${existing ? 'Save Changes' : 'Create Product'}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCategoryModal() {
+    if (!state.categoryModalMode) return '';
+    const existing = state.categoryModalMode === 'edit'
+      ? state.categories.find((c) => c.id === state.editingCategoryId)
+      : null;
+
+    return `
+      <div class="admin-backdrop is-center" id="categoryModalBackdrop">
+        <div class="admin-modal" role="dialog" aria-label="Category form">
+          <div class="admin-modal-head">
+            <h3>${existing ? 'Edit Category' : 'Add Category'}</h3>
+            <button class="admin-close-btn" id="closeCategoryModal" aria-label="Close">&times;</button>
+          </div>
+          <form id="categoryForm" class="admin-form-grid">
+            <label class="admin-field">
+              <span>Category Name</span>
+              <input name="name" id="catNameInput" required maxlength="80" placeholder="e.g. Whole Grains" value="${escapeHtml(existing ? existing.name : '')}">
+            </label>
+            <label class="admin-field">
+              <span>Slug ID</span>
+              <input name="id" id="catSlugInput" required maxlength="64" ${existing ? 'readonly' : ''} placeholder="e.g. whole-grains" value="${escapeHtml(existing ? existing.id : '')}">
+            </label>
+            <label class="admin-field">
+              <span>Sort Order</span>
+              <input name="sortOrder" type="number" min="0" max="9999" value="${existing ? Number(existing.sortOrder || 0) : state.categories.length + 1}">
+            </label>
+            <label class="admin-field">
+              <span>Accent Color</span>
+              <input name="color" type="color" value="${escapeHtml(existing && /^#[0-9a-f]{6}$/i.test(existing.color || '') ? existing.color : '#6c8c53')}" style="height:40px;padding:4px;">
+            </label>
+            <div class="admin-field is-full">
+              <span>Upload Category Image (Supabase Storage)</span>
+              <input id="categoryImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+              <span class="admin-subtext" id="categoryUploadStatus"></span>
+            </div>
+            <label class="admin-field is-full">
+              <span>Image URL</span>
+              <input name="img" id="categoryImgUrlInput" type="text" placeholder="https://..." value="${escapeHtml(existing ? existing.img : '')}">
+              ${existing && existing.img ? `<img id="categoryImgPreview" src="${escapeHtml(existing.img)}" alt="Preview" style="margin-top:8px;max-height:80px;border-radius:8px;object-fit:contain;">` : '<img id="categoryImgPreview" src="" alt="" hidden style="margin-top:8px;max-height:80px;border-radius:8px;object-fit:contain;">'}
+            </label>
+            <label class="admin-field is-full">
+              <span>Description</span>
+              <textarea name="desc" rows="2" maxlength="300" placeholder="Describe this collection for shoppers...">${escapeHtml(existing ? existing.desc : '')}</textarea>
+            </label>
+            <div class="admin-checkbox-row is-full">
+              <label><input type="checkbox" name="isActive" ${!existing || existing.isActive !== false ? 'checked' : ''}> Visible on Storefront</label>
+            </div>
+            <div class="is-full" style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
+              <button type="button" class="admin-btn admin-btn-secondary" id="cancelCategoryModal">Cancel</button>
+              <button type="submit" class="admin-btn admin-btn-primary">${existing ? 'Save Changes' : 'Save Category'}</button>
             </div>
           </form>
         </div>
@@ -675,8 +1491,10 @@ export function mountAdminDashboard(root, user, options = {}) {
       overview: 'Overview',
       orders: 'Orders & Porter Dispatch',
       products: 'Product Catalogue',
+      categories: 'Categories Configuration',
       inventory: 'Inventory Control',
-      customers: 'Customers',
+      customers: 'Customers & Subscribers',
+      support: 'Support Tickets',
       customizer: 'Storefront Editor',
       settings: 'Subdomain & Settings'
     };
@@ -685,8 +1503,10 @@ export function mountAdminDashboard(root, user, options = {}) {
     if (state.view === 'overview') bodyHtml = renderOverview(metrics);
     else if (state.view === 'orders') bodyHtml = renderOrders();
     else if (state.view === 'products') bodyHtml = renderProducts();
+    else if (state.view === 'categories') bodyHtml = renderCategories();
     else if (state.view === 'inventory') bodyHtml = renderInventory();
     else if (state.view === 'customers') bodyHtml = renderCustomers();
+    else if (state.view === 'support') bodyHtml = renderSupport();
     else if (state.view === 'customizer') bodyHtml = customizer.render(() => render());
     else bodyHtml = renderSettings();
 
@@ -695,8 +1515,7 @@ export function mountAdminDashboard(root, user, options = {}) {
         <aside class="admin-sidebar ${state.sidebarOpen ? 'open' : ''}">
           <div>
             <a class="brand" href="${subdomainActive ? '/' : '/admin'}">
-              <span class="brand-mark">g<span>o</span></span>
-              <span class="brand-name">goorganic<small>ADMIN PORTAL</small></span>
+              <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic">
             </a>
             <nav class="admin-nav" aria-label="Admin navigation">
               <button class="admin-nav-btn ${state.view === 'overview' ? 'active' : ''}" data-nav="overview">
@@ -709,12 +1528,19 @@ export function mountAdminDashboard(root, user, options = {}) {
               <button class="admin-nav-btn ${state.view === 'products' ? 'active' : ''}" data-nav="products">
                 <span>Products</span>
               </button>
+              <button class="admin-nav-btn ${state.view === 'categories' ? 'active' : ''}" data-nav="categories">
+                <span>Categories</span>
+              </button>
               <button class="admin-nav-btn ${state.view === 'inventory' ? 'active' : ''}" data-nav="inventory">
                 <span>Inventory</span>
                 ${metrics.lowStockCount ? `<span class="admin-nav-badge">${metrics.lowStockCount}</span>` : ''}
               </button>
               <button class="admin-nav-btn ${state.view === 'customers' ? 'active' : ''}" data-nav="customers">
                 <span>Customers</span>
+              </button>
+              <button class="admin-nav-btn ${state.view === 'support' ? 'active' : ''}" data-nav="support">
+                <span>Support Tickets</span>
+                ${state.supportTickets.filter((t) => t.status === 'open').length ? `<span class="admin-nav-badge">${state.supportTickets.filter((t) => t.status === 'open').length}</span>` : ''}
               </button>
               <button class="admin-nav-btn ${state.view === 'customizer' ? 'active' : ''}" data-nav="customizer">
                 <span>Storefront Editor</span>
@@ -752,12 +1578,14 @@ export function mountAdminDashboard(root, user, options = {}) {
           </header>
 
           <div class="admin-content">
-            ${bodyHtml}
+            ${state.loadError ? `<div class="admin-panel" style="border-color:#d92d20;margin-bottom:16px;"><strong style="color:#b42318;">Backend Connection Notice:</strong> <span class="admin-subtext">${escapeHtml(state.loadError)}</span></div>` : ''}
+            ${state.loading ? '<div class="admin-panel"><p class="admin-subtext">Syncing with Supabase database…</p></div>' : bodyHtml}
           </div>
         </main>
       </div>
       ${renderOrderDrawer()}
       ${renderProductModal()}
+      ${renderCategoryModal()}
       <div class="admin-toast" id="adminToast" role="status" aria-live="polite"></div>
     `;
 
@@ -789,34 +1617,87 @@ export function mountAdminDashboard(root, user, options = {}) {
       render();
     });
 
-    // Orders filters & actions
+    function bindOrdersResultsEvents() {
+      const container = root.querySelector('#ordersResults') || root;
+      container.querySelectorAll('[data-order-status]').forEach((select) => {
+        select.addEventListener('change', async (e) => {
+          const order = state.orders.find((o) => o.id === select.dataset.orderStatus);
+          if (!order) return;
+          const nextStatus = e.target.value;
+          if (nextStatus === 'Cancelled' && order.status !== 'Cancelled') {
+            if (!confirm(`Cancel order ${order.id} and restore item stock?`)) {
+              select.value = order.status;
+              return;
+            }
+          }
+          try {
+            await updateAdminOrderStatus(order.id, nextStatus);
+            showToast(`Order ${order.id} marked ${nextStatus}`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not update order status');
+            render();
+          }
+        });
+      });
+      container.querySelectorAll('[data-quick-order-status]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const orderId = btn.dataset.orderId;
+          const nextStatus = btn.dataset.quickOrderStatus;
+          if (!orderId || !nextStatus) return;
+          try {
+            await updateAdminOrderStatus(orderId, nextStatus);
+            showToast(`Order ${orderId} marked ${nextStatus}`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not update order status');
+          }
+        });
+      });
+      container.querySelectorAll('[data-open-order]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedOrderId = btn.dataset.openOrder;
+          render();
+        });
+      });
+    }
+
+    function updateOrdersResults() {
+      const container = root.querySelector('#ordersResults');
+      if (!container) return render();
+      container.innerHTML = renderOrdersTableHtml();
+      const countNote = root.querySelector('#ordersCountNote');
+      if (countNote) {
+        countNote.textContent = `${filterOrders().length} order(s) shown`;
+      }
+      bindOrdersResultsEvents();
+    }
+
+    // Orders queue tabs, filters & actions
+    root.querySelectorAll('[data-order-queue]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.orderFilter = btn.dataset.orderQueue || 'All';
+        render();
+      });
+    });
     root.querySelector('#orderSearchInput')?.addEventListener('input', (e) => {
       state.orderSearch = e.target.value;
-      render();
-      root.querySelector('#orderSearchInput')?.focus();
+      updateOrdersResults();
     });
     root.querySelector('#orderStatusFilter')?.addEventListener('change', (e) => {
       state.orderFilter = e.target.value;
       render();
     });
-    root.querySelectorAll('[data-order-status]').forEach((select) => {
-      select.addEventListener('change', (e) => {
-        const order = state.orders.find((o) => o.id === select.dataset.orderStatus);
-        if (!order) return;
-        order.status = e.target.value;
-        saveOrders(state.orders);
-        showToast(`Order ${order.id} marked ${order.status}`);
-        render();
-      });
+    root.querySelector('#orderPaymentFilter')?.addEventListener('change', (e) => {
+      state.orderPaymentFilter = e.target.value;
+      updateOrdersResults();
     });
-    root.querySelectorAll('[data-open-order]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.selectedOrderId = btn.dataset.openOrder;
-        render();
-      });
+    root.querySelector('#refreshOrdersBtn')?.addEventListener('click', () => {
+      refreshAllData(false);
     });
+    bindOrdersResultsEvents();
 
-    // Order drawer
+    // Order & Dispatch drawer
     root.querySelector('#closeOrderDrawer')?.addEventListener('click', () => {
       state.selectedOrderId = null;
       render();
@@ -827,6 +1708,88 @@ export function mountAdminDashboard(root, user, options = {}) {
         render();
       }
     });
+    root.querySelector('#copyDispatchBtn')?.addEventListener('click', async () => {
+      const order = state.orders.find((o) => o.id === state.selectedOrderId);
+      if (!order) return;
+      const coords = order.deliveryAddressObj && order.deliveryAddressObj.coordinates;
+      const mapsUrl = buildMapsUrl(coords, order.deliveryAddress);
+      const lines = [
+        `Order ${order.id} (${formatINR(order.total)} · ${formatPaymentLabel(order.paymentStatus)})`,
+        `Customer: ${order.customerName || 'Customer'}${order.customerPhone ? ` · ${order.customerPhone}` : ''}`,
+        `Address: ${order.deliveryAddress || '—'}`,
+        mapsUrl ? `Map: ${mapsUrl}` : '',
+        `Items: ${order.items.map((i) => `${i.name || getProductName(i.productId)} x${i.qty || i.quantity || 1}`).join(', ')}`
+      ].filter(Boolean).join('\n');
+      try {
+        await navigator.clipboard.writeText(lines);
+        showToast('Dispatch summary copied');
+      } catch {
+        showToast('Could not copy automatically');
+      }
+    });
+    root.querySelector('#markCodPaidBtn')?.addEventListener('click', async () => {
+      const order = state.orders.find((o) => o.id === state.selectedOrderId);
+      if (!order) return;
+      try {
+        await updateAdminOrder(order.id, { paymentStatus: 'paid' });
+        showToast(`Marked ${order.id} payment as Paid`);
+        await refreshAllData(true);
+      } catch (err) {
+        showToast(err.message || 'Could not update payment status');
+      }
+    });
+    root.querySelector('#drawerStageForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const order = state.orders.find((o) => o.id === state.selectedOrderId);
+      if (!order) return;
+      const fd = new FormData(e.currentTarget);
+      const nextStatus = fd.get('status') ? String(fd.get('status')) : order.status;
+      const nextPay = String(fd.get('paymentStatus') || order.paymentStatus);
+      if (nextStatus === 'Cancelled' && order.status !== 'Cancelled') {
+        if (!confirm(`Cancel order ${order.id} and restore stock?`)) return;
+      }
+      try {
+        const patch = { paymentStatus: nextPay };
+        if (nextStatus !== order.status) patch.status = nextStatus;
+        await updateAdminOrder(order.id, patch);
+        showToast(`Updated ${order.id}`);
+        await refreshAllData(true);
+      } catch (err) {
+        showToast(err.message || 'Could not update order stage');
+      }
+    });
+    root.querySelector('#dispatchForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const order = state.orders.find((o) => o.id === state.selectedOrderId);
+      if (!order) return;
+      const fd = new FormData(e.currentTarget);
+      const dispatchStatus = String(fd.get('dispatchStatus') || 'assigned');
+      const advanceOrder = fd.get('advanceOrder') === 'on';
+      let nextOrderStatus;
+      if (dispatchStatus === 'delivered') {
+        nextOrderStatus = 'Delivered';
+      } else if (advanceOrder && ['assigned', 'picked_up', 'in_transit'].includes(dispatchStatus) && order.status !== 'Delivered' && order.status !== 'Cancelled') {
+        nextOrderStatus = 'Out for Delivery';
+      }
+      const fareRaw = String(fd.get('fareInr') || '').trim();
+      try {
+        await updateAdminOrder(order.id, {
+          ...(nextOrderStatus ? { status: nextOrderStatus } : {}),
+          dispatch: {
+            provider: String(fd.get('provider') || 'self'),
+            status: dispatchStatus,
+            trackingId: sanitizeLine(fd.get('trackingId'), 120),
+            eta: sanitizeLine(fd.get('eta'), 80),
+            fareInr: fareRaw ? Math.max(0, Number(fareRaw)) : null,
+            trackingUrl: sanitizeLine(fd.get('trackingUrl'), 500)
+          }
+        });
+        showToast(`Dispatch saved for ${order.id}`);
+        await refreshAllData(true);
+      } catch (err) {
+        showToast(err.message || 'Could not save dispatch');
+      }
+    });
     root.querySelector('#porterQuoteBtn')?.addEventListener('click', async () => {
       const order = state.orders.find((o) => o.id === state.selectedOrderId);
       const note = root.querySelector('#porterDrawerNote');
@@ -835,62 +1798,153 @@ export function mountAdminDashboard(root, user, options = {}) {
       try {
         const quote = await requestOrderPorterQuote(order);
         order.porter = { ...(order.porter || {}), ...quote };
-        saveOrders(state.orders);
         showToast(`Porter quote received for ${order.id}`);
         render();
       } catch (err) {
-        note.textContent = err.message || 'Porter API is not configured on the server yet.';
+        note.textContent = `${err.message || 'Porter API not configured.'} Use Local / Self Rider or Store Pickup above.`;
+        showToast(err.message || 'Porter API not configured');
       }
     });
     root.querySelector('#porterDispatchBtn')?.addEventListener('click', async () => {
       const order = state.orders.find((o) => o.id === state.selectedOrderId);
       const note = root.querySelector('#porterDrawerNote');
       if (!order || !note) return;
-      note.textContent = 'Creating Porter dispatch…';
+      note.textContent = 'Booking Porter rider…';
       try {
         const res = await dispatchOrderViaPorter(order, order.porter && order.porter.quoteId);
-        order.porter = { ...(order.porter || {}), ...res };
+        order.porter = { ...(order.porter || {}), ...res, provider: 'porter' };
         order.status = 'Out for Delivery';
-        saveOrders(state.orders);
         showToast(`Dispatched ${order.id} via Porter`);
         render();
       } catch (err) {
-        note.textContent = err.message || 'Porter dispatch is not configured on the server yet.';
+        note.textContent = `${err.message || 'Porter dispatch not configured.'} Select Local / Self Rider above and click Save Dispatch.`;
+        showToast(err.message || 'Porter dispatch failed');
       }
     });
+
+    function bindProductResultsEvents() {
+      const container = root.querySelector('#productsResults') || root;
+      container.querySelectorAll('[data-edit-product]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.modalMode = 'edit';
+          state.editingProductId = btn.dataset.editProduct;
+          render();
+        });
+      });
+      container.querySelectorAll('[data-delete-product]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.deleteProduct;
+          if (!confirm(`Delete or archive product "${id}"?`)) return;
+          try {
+            await deleteAdminProduct(id);
+            showToast(`Removed ${id}`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not delete product');
+          }
+        });
+      });
+      container.querySelectorAll('[data-toggle-stock]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const product = state.products.find((p) => p.id === btn.dataset.toggleStock);
+          if (!product) return;
+          try {
+            await saveAdminProduct({ id: product.id, inStock: !product.inStock }, 'edit');
+            showToast(`${product.name} updated`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not update stock status');
+          }
+        });
+      });
+    }
+
+    function updateProductResults() {
+      const container = root.querySelector('#productsResults');
+      if (!container) return render();
+      container.innerHTML = renderProductsTableHtml();
+      bindProductResultsEvents();
+    }
 
     // Products filters & actions
     root.querySelector('#productSearchInput')?.addEventListener('input', (e) => {
       state.productSearch = e.target.value;
-      render();
-      root.querySelector('#productSearchInput')?.focus();
+      updateProductResults();
     });
     root.querySelector('#productCatFilter')?.addEventListener('change', (e) => {
       state.productCategory = e.target.value;
+      updateProductResults();
+    });
+    root.querySelector('#addCategoryBtn')?.addEventListener('click', () => {
+      state.categoryModalMode = 'create';
+      state.editingCategoryId = null;
       render();
     });
+    root.querySelector('#openNewCategoryBtn')?.addEventListener('click', () => {
+      state.categoryModalMode = 'create';
+      state.editingCategoryId = null;
+      render();
+    });
+
+    function bindCategoriesResultsEvents() {
+      const container = root.querySelector('#categoriesResults') || root;
+      container.querySelectorAll('[data-edit-category]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.categoryModalMode = 'edit';
+          state.editingCategoryId = btn.dataset.editCategory;
+          render();
+        });
+      });
+      container.querySelectorAll('[data-toggle-cat-active]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const cat = state.categories.find((c) => c.id === btn.dataset.toggleCatActive);
+          if (!cat) return;
+          try {
+            await saveAdminCategory({ id: cat.id, isActive: cat.isActive === false }, 'edit');
+            showToast(`${cat.name} ${cat.isActive === false ? 'published' : 'archived'}`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not update category');
+          }
+        });
+      });
+      container.querySelectorAll('[data-delete-category]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.deleteCategory;
+          if (!confirm(`Delete category "${id}"?`)) return;
+          try {
+            await deleteAdminCategory(id);
+            showToast(`Deleted category ${id}`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not delete category');
+          }
+        });
+      });
+    }
+
+    function updateCategoriesResults() {
+      const container = root.querySelector('#categoriesResults');
+      if (!container) return render();
+      container.innerHTML = renderCategoriesTableHtml();
+      bindCategoriesResultsEvents();
+    }
+
+    root.querySelector('#categorySearchInput')?.addEventListener('input', (e) => {
+      state.categorySearch = e.target.value;
+      updateCategoriesResults();
+    });
+    root.querySelector('#categoryStatusFilter')?.addEventListener('change', (e) => {
+      state.categoryFilter = e.target.value;
+      updateCategoriesResults();
+    });
+    bindCategoriesResultsEvents();
     root.querySelector('#addProductBtn')?.addEventListener('click', () => {
       state.modalMode = 'create';
       state.editingProductId = null;
       render();
     });
-    root.querySelectorAll('[data-edit-product]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.modalMode = 'edit';
-        state.editingProductId = btn.dataset.editProduct;
-        render();
-      });
-    });
-    root.querySelectorAll('[data-toggle-stock]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const product = state.products.find((p) => p.id === btn.dataset.toggleStock);
-        if (!product) return;
-        product.inStock = !product.inStock;
-        saveProducts(state.products);
-        showToast(`${product.name} marked ${product.inStock ? 'In Stock' : 'Out of Stock'}`);
-        render();
-      });
-    });
+    bindProductResultsEvents();
 
     // Product Modal
     const closeModal = () => {
@@ -903,90 +1957,266 @@ export function mountAdminDashboard(root, user, options = {}) {
     root.querySelector('#productModalBackdrop')?.addEventListener('click', (e) => {
       if (e.target.id === 'productModalBackdrop') closeModal();
     });
-    root.querySelector('#productForm')?.addEventListener('submit', (e) => {
+    root.querySelector('#productImageFile')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const status = root.querySelector('#productUploadStatus');
+      const urlInput = root.querySelector('#productImgUrlInput');
+      const preview = root.querySelector('#productImgPreview');
+      if (status) status.textContent = 'Uploading to Supabase Storage…';
+      try {
+        const uploaded = await uploadAdminImage(file, 'product-images');
+        if (urlInput) urlInput.value = uploaded.url;
+        if (preview) {
+          preview.src = uploaded.url;
+          preview.hidden = false;
+        }
+        if (status) status.textContent = 'Uploaded!';
+        showToast('Product image uploaded');
+      } catch (err) {
+        if (status) status.textContent = err.message || 'Upload failed';
+        showToast(err.message || 'Image upload failed');
+      }
+    });
+    root.querySelector('#productForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.currentTarget);
-      const id = sanitizeLine(fd.get('id'), 80).toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const id = sanitizeLine(fd.get('id'), 64).toLowerCase().replace(/[^a-z0-9-]/g, '-');
       const categoryId = String(fd.get('categoryId'));
-      const cat = ADMIN_CATEGORIES.find((c) => c.id === categoryId);
+      const cat = categoryOptions().find((c) => c.id === categoryId);
+      const originalPriceRaw = String(fd.get('originalPrice') || '').trim();
       const payload = {
         id,
         name: sanitizeLine(fd.get('name'), 100),
         categoryId,
         categoryName: cat ? cat.name : categoryId,
         price: Math.max(1, Number(fd.get('price')) || 1),
+        originalPrice: originalPriceRaw ? Number(originalPriceRaw) : null,
         unit: sanitizeLine(fd.get('unit'), 30),
+        stockQty: Math.max(0, Number(fd.get('stockQty')) || 0),
         tag: sanitizeLine(fd.get('tag'), 30).toUpperCase(),
-        img: sanitizeLine(fd.get('img'), 300),
-        desc: sanitizeLine(fd.get('desc'), 400),
+        img: sanitizeLine(fd.get('img'), 500),
+        desc: sanitizeText(fd.get('desc'), 1000),
         inStock: fd.get('inStock') === 'on',
         isFeatured: fd.get('isFeatured') === 'on',
-        isBestseller: fd.get('isBestseller') === 'on'
+        isBestseller: fd.get('isBestseller') === 'on',
+        isNew: fd.get('isNew') === 'on',
+        isTraditional: fd.get('isTraditional') === 'on'
       };
 
-      if (state.modalMode === 'edit') {
-        const idx = state.products.findIndex((p) => p.id === state.editingProductId);
-        if (idx !== -1) state.products[idx] = payload;
-        showToast(`Updated ${payload.name}`);
-      } else {
-        if (state.products.some((p) => p.id === id)) {
-          showToast(`SKU "${id}" already exists`);
-          return;
-        }
-        state.products.unshift(payload);
-        state.inventory[id] = 25;
-        saveInventory(state.inventory);
-        showToast(`Added ${payload.name}`);
+      try {
+        await saveAdminProduct(payload, state.modalMode === 'edit' ? 'edit' : 'create');
+        showToast(state.modalMode === 'edit' ? `Updated ${payload.name}` : `Created ${payload.name}`);
+        state.modalMode = null;
+        state.editingProductId = null;
+        await refreshAllData(true);
+      } catch (err) {
+        showToast(err.message || 'Could not save product');
       }
-      saveProducts(state.products);
-      state.modalMode = null;
-      state.editingProductId = null;
-      render();
     });
+
+    // Category Modal
+    const closeCategoryModal = () => {
+      state.categoryModalMode = null;
+      state.editingCategoryId = null;
+      render();
+    };
+    root.querySelector('#closeCategoryModal')?.addEventListener('click', closeCategoryModal);
+    root.querySelector('#cancelCategoryModal')?.addEventListener('click', closeCategoryModal);
+    root.querySelector('#categoryModalBackdrop')?.addEventListener('click', (e) => {
+      if (e.target.id === 'categoryModalBackdrop') closeCategoryModal();
+    });
+    if (state.categoryModalMode === 'create') {
+      const nameIn = root.querySelector('#catNameInput');
+      const slugIn = root.querySelector('#catSlugInput');
+      if (nameIn && slugIn) {
+        nameIn.addEventListener('input', () => {
+          if (!slugIn.dataset.manual) {
+            slugIn.value = nameIn.value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+          }
+        });
+        slugIn.addEventListener('input', () => {
+          slugIn.dataset.manual = slugIn.value.trim() ? '1' : '';
+        });
+      }
+    }
+    root.querySelector('#categoryImageFile')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const status = root.querySelector('#categoryUploadStatus');
+      const urlInput = root.querySelector('#categoryImgUrlInput');
+      const preview = root.querySelector('#categoryImgPreview');
+      if (status) status.textContent = 'Uploading to Supabase Storage…';
+      try {
+        const uploaded = await uploadAdminImage(file, 'product-images');
+        if (urlInput) urlInput.value = uploaded.url;
+        if (preview) {
+          preview.src = uploaded.url;
+          preview.hidden = false;
+        }
+        if (status) status.textContent = 'Uploaded!';
+        showToast('Category image uploaded');
+      } catch (err) {
+        if (status) status.textContent = err.message || 'Upload failed';
+        showToast(err.message || 'Image upload failed');
+      }
+    });
+    root.querySelector('#categoryForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget);
+      const isEdit = state.categoryModalMode === 'edit';
+      const payload = {
+        id: sanitizeLine(fd.get('id'), 64).toLowerCase().replace(/[^a-z0-9-]/g, '-'),
+        name: sanitizeLine(fd.get('name'), 80),
+        sortOrder: Math.max(0, Number(fd.get('sortOrder')) || 0),
+        color: sanitizeLine(fd.get('color'), 20) || '#6c8c53',
+        img: sanitizeLine(fd.get('img'), 500),
+        desc: sanitizeLine(fd.get('desc'), 300),
+        isActive: fd.get('isActive') === 'on'
+      };
+      try {
+        await saveAdminCategory(payload, isEdit ? 'edit' : 'create');
+        showToast(isEdit ? `Updated category ${payload.name}` : `Created category ${payload.name}`);
+        state.categoryModalMode = null;
+        state.editingCategoryId = null;
+        await refreshAllData(true);
+      } catch (err) {
+        showToast(err.message || 'Could not save category');
+      }
+    });
+
+    function bindInventoryResultsEvents() {
+      const container = root.querySelector('#inventoryResults') || root;
+      container.querySelectorAll('[data-toggle-inv-cat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const catId = btn.dataset.toggleInvCat;
+          if (state.collapsedInvCategories.has(catId)) {
+            state.collapsedInvCategories.delete(catId);
+          } else {
+            state.collapsedInvCategories.add(catId);
+          }
+          updateInventoryResults();
+        });
+      });
+      container.querySelectorAll('[data-inv-dec]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.invDec;
+          const nextQty = Math.max(0, Number(state.inventory[id] ?? 0) - 1);
+          try {
+            await adjustAdminInventory({ productId: id, stockQty: nextQty, reason: 'manual_adjustment' });
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Stock update failed');
+          }
+        });
+      });
+      container.querySelectorAll('[data-inv-inc]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.invInc;
+          const nextQty = Number(state.inventory[id] ?? 0) + 1;
+          try {
+            await adjustAdminInventory({ productId: id, stockQty: nextQty, reason: 'manual_adjustment' });
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Stock update failed');
+          }
+        });
+      });
+      container.querySelectorAll('[data-inv-input]').forEach((input) => {
+        input.addEventListener('change', async () => {
+          const id = input.dataset.invInput;
+          const nextQty = Math.max(0, Number(input.value) || 0);
+          try {
+            await adjustAdminInventory({ productId: id, stockQty: nextQty, reason: 'manual_adjustment' });
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Stock update failed');
+          }
+        });
+      });
+    }
+
+    function updateInventoryResults() {
+      const container = root.querySelector('#inventoryResults');
+      if (!container) return render();
+      container.innerHTML = renderInventoryResultsHtml();
+      bindInventoryResultsEvents();
+    }
 
     // Inventory controls
+    root.querySelector('#inventorySearchInput')?.addEventListener('input', (e) => {
+      state.inventorySearch = e.target.value;
+      updateInventoryResults();
+    });
+    root.querySelector('#inventoryCatFilter')?.addEventListener('change', (e) => {
+      state.inventoryCategory = e.target.value;
+      updateInventoryResults();
+    });
     root.querySelector('#inventoryFilter')?.addEventListener('change', (e) => {
       state.inventoryFilter = e.target.value;
-      render();
+      updateInventoryResults();
     });
-    root.querySelector('#restockLowBtn')?.addEventListener('click', () => {
-      for (const p of state.products) {
-        if (Number(state.inventory[p.id] ?? 0) <= LOW_STOCK_THRESHOLD) {
-          state.inventory[p.id] = Number(state.inventory[p.id] ?? 0) + 20;
-          p.inStock = true;
-        }
+    root.querySelector('#inventoryToggleAllBtn')?.addEventListener('click', () => {
+      const groups = groupProductsByCategory(filterInventoryProducts());
+      const anyExpanded = groups.some((g) => !state.collapsedInvCategories.has(g.id));
+      if (anyExpanded) {
+        groups.forEach((g) => state.collapsedInvCategories.add(g.id));
+      } else {
+        state.collapsedInvCategories.clear();
       }
-      saveInventory(state.inventory);
-      saveProducts(state.products);
-      showToast('Restocked all low-stock SKUs (+20 units)');
       render();
     });
-    root.querySelectorAll('[data-inv-dec]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.invDec;
-        state.inventory[id] = Math.max(0, Number(state.inventory[id] ?? 0) - 1);
-        saveInventory(state.inventory);
-        render();
+    root.querySelector('#restockLowBtn')?.addEventListener('click', async () => {
+      const adjustments = filterInventoryProducts()
+        .filter((p) => Number(state.inventory[p.id] ?? 0) <= LOW_STOCK_THRESHOLD)
+        .map((p) => ({
+          productId: p.id,
+          stockQty: Number(state.inventory[p.id] ?? 0) + 20,
+          reason: 'restock'
+        }));
+      if (!adjustments.length) {
+        showToast('No low-stock SKUs to restock');
+        return;
+      }
+      try {
+        await adjustAdminInventory(adjustments);
+        showToast(`Restocked ${adjustments.length} SKU(s) (+20 units)`);
+        await refreshAllData(true);
+      } catch (err) {
+        showToast(err.message || 'Could not restock');
+      }
+    });
+    bindInventoryResultsEvents();
+
+    // Support tickets & newsletter management
+    root.querySelectorAll('[data-ticket-status]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        const id = sel.dataset.ticketStatus;
+        const status = sel.value;
+        try {
+          await updateAdminSupportTicket(id, status);
+          showToast(`Ticket updated to ${status}`);
+          await refreshAllData(true);
+        } catch (err) {
+          showToast(err.message || 'Could not update ticket');
+        }
       });
     });
-    root.querySelectorAll('[data-inv-inc]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.invInc;
-        state.inventory[id] = Number(state.inventory[id] ?? 0) + 1;
-        saveInventory(state.inventory);
-        render();
-      });
-    });
-    root.querySelectorAll('[data-inv-input]').forEach((input) => {
-      input.addEventListener('change', () => {
-        const id = input.dataset.invInput;
-        state.inventory[id] = Math.max(0, Number(input.value) || 0);
-        saveInventory(state.inventory);
-        render();
+    root.querySelectorAll('[data-toggle-sub]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.toggleSub;
+        const nextStatus = btn.dataset.nextStatus;
+        try {
+          await updateNewsletterSubscriber(id, nextStatus);
+          showToast(`Subscriber marked as ${nextStatus}`);
+          await refreshAllData(true);
+        } catch (err) {
+          showToast(err.message || 'Could not update subscriber');
+        }
       });
     });
 
-    // Settings export & reset
+    // Settings export & refresh
     root.querySelector('#exportOrdersBtn')?.addEventListener('click', () => {
       downloadJson('goorganic-orders.json', state.orders);
       showToast('Exported orders JSON');
@@ -995,13 +2225,8 @@ export function mountAdminDashboard(root, user, options = {}) {
       downloadJson('goorganic-products.json', state.products);
       showToast('Exported products JSON');
     });
-    root.querySelector('#resetDemoBtn')?.addEventListener('click', () => {
-      resetAdminDemoData();
-      state.products = loadProducts();
-      state.inventory = loadInventory();
-      state.orders = loadOrders();
-      showToast('Demo data restored');
-      render();
+    root.querySelector('#refreshDbBtn')?.addEventListener('click', () => {
+      refreshAllData(false);
     });
 
     if (state.view === 'customizer') {
@@ -1010,4 +2235,5 @@ export function mountAdminDashboard(root, user, options = {}) {
   }
 
   render();
+  await refreshAllData(false);
 }

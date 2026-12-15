@@ -29,7 +29,18 @@ for (const file of jsFiles) {
   }
 }
 
-const clientRoots = ['src', 'index.html', 'home.html', 'checkout.html', 'admin.html', 'delivery.html'];
+const clientRoots = [
+  'src',
+  'index.html',
+  'home.html',
+  'checkout.html',
+  'admin.html',
+  'delivery.html',
+  'privacy.html',
+  'terms.html',
+  'cookies.html',
+  'refunds.html'
+];
 const secretPatterns = [
   { name: 'secret assignment', re: /(?:RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET|PORTER_API_KEY|DATABASE_URL|JWT_ACCESS_SECRET)\s*[:=]\s*['"][^'"]+['"]/ },
   { name: 'live secret key', re: /(?:sk_live_|rk_live_)[A-Za-z0-9]+/ },
@@ -59,7 +70,7 @@ for (const relative of clientRoots) {
 }
 
 const rejected = validateCreateOrder({
-  items: [{ productId: 'wildflower-honey-500g', quantity: 1, price: 1 }]
+  items: [{ productId: 'test-item', quantity: 1, price: 1 }]
 });
 if (!rejected.some((message) => message.includes('price'))) {
   failed = true;
@@ -67,9 +78,9 @@ if (!rejected.some((message) => message.includes('price'))) {
 }
 
 const accepted = validateCreateOrder({
-  items: [{ productId: 'wildflower-honey-500g', quantity: 1 }]
+  items: [{ productId: 'test-item', quantity: 1 }]
 });
-const priced = priceOrder([{ productId: 'wildflower-honey-500g', quantity: 1 }]);
+const priced = priceOrder([{ productId: 'test-item', quantity: 1 }], { 'test-item': 385 });
 if (accepted.length || !priced.ok || priced.total !== 435 || priced.amountPaise !== 43500) {
   failed = true;
   console.error('Server pricing did not apply the catalogue price and delivery fee.', accepted, priced);

@@ -7,6 +7,7 @@ import {
   resetSiteConfig
 } from '../shared/lib/site-config.js';
 import { getStorefrontOrigin } from './admin-route-guard.js';
+import { uploadAdminImage } from './admin-data.js';
 
 const SUBTABS = [
   { id: 'promo', label: 'Promo Banner' },
@@ -32,12 +33,17 @@ function setPath(obj, path, value) {
   cur[parts[parts.length - 1]] = value;
 }
 
+function isSupabaseStorageUrl(url) {
+  return String(url || '').includes('/storage/v1/object/');
+}
+
 export function createCustomizerController({ showToast }) {
   const state = {
     tab: 'promo',
     config: structuredClone(DEFAULT_SITE_CONFIG),
     loaded: false,
-    saving: false
+    saving: false,
+    uploadingPath: ''
   };
 
   async function ensureLoaded(onUpdate) {
@@ -103,6 +109,35 @@ export function createCustomizerController({ showToast }) {
     `;
   }
 
+  function renderSlideImageField(label, path, altText, placeholder) {
+    const val = String(getPath(state.config, path) || '').trim();
+    const isSupabase = isSupabaseStorageUrl(val);
+    const isUploading = state.uploadingPath === path;
+    return `
+      <div class="admin-slide-media-row">
+        <img class="admin-img-preview" src="${escapeHtml(val)}" alt="${escapeHtml(altText)}">
+        <div class="admin-slide-media-meta">
+          <div class="admin-slide-badges">
+            <span class="admin-pill ${isSupabase ? 'admin-pill-green' : 'admin-pill-muted'}">
+              ${isSupabase ? 'Supabase Storage' : 'Default / Custom URL'}
+            </span>
+          </div>
+          <label class="admin-field">
+            <span>${escapeHtml(label)}</span>
+            <input type="text" data-cfg-path="${escapeHtml(path)}" value="${escapeHtml(val)}" placeholder="${escapeHtml(placeholder)}">
+          </label>
+          <div class="admin-slide-upload-row">
+            <label class="admin-btn admin-btn-secondary admin-btn-sm admin-upload-label ${isUploading ? 'is-disabled' : ''}">
+              <span>${isUploading ? 'Uploading to Supabase…' : 'Upload to Supabase Storage'}</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-upload-cfg-img="${escapeHtml(path)}" ${isUploading ? 'disabled' : ''}>
+            </label>
+            <span class="admin-subtext">Stored in Supabase <code>site-assets</code> &amp; synced to <code>site_config</code> (max 4 MB).</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function renderHeroTab() {
     const slides = state.config.landingHero.slides || [];
     const homeSlides = state.config.storefront.heroSlides || [];
@@ -117,10 +152,14 @@ export function createCustomizerController({ showToast }) {
             <div class="admin-subcard">
               <div class="admin-slide-header">
                 <div class="admin-subcard-title">Slide ${i + 1}</div>
-                <img class="admin-img-preview" src="${escapeHtml(s.bgImage || '')}" alt="Slide ${i + 1} preview">
               </div>
-              <div class="admin-form-grid">
-                ${renderField('Image Path or URL', `landingHero.slides.${i}.bgImage`, 'text', 'assets/images/slide-1-grains.png')}
+              ${renderSlideImageField(
+                'Slide Image URL (Supabase Storage)',
+                `landingHero.slides.${i}.bgImage`,
+                `Slide ${i + 1} preview`,
+                'https://.../storage/v1/object/public/site-assets/...'
+              )}
+              <div class="admin-form-grid" style="margin-top:12px;">
                 ${renderField('Badge Text', `landingHero.slides.${i}.badge`)}
                 ${renderField('Headline', `landingHero.slides.${i}.headline`, 'textarea')}
                 ${renderField('Description', `landingHero.slides.${i}.subheadline`, 'textarea')}
@@ -139,16 +178,30 @@ export function createCustomizerController({ showToast }) {
             <div class="admin-subcard">
               <div class="admin-slide-header">
                 <div class="admin-subcard-title">Shop Banner ${i + 1}</div>
-                <img class="admin-img-preview" src="${escapeHtml(s.bgImage || '')}" alt="Shop banner ${i + 1} preview">
               </div>
-              <div class="admin-form-grid">
-                ${renderField('Banner Image Path or URL', `storefront.heroSlides.${i}.bgImage`, 'text', 'assets/images/hero-slide-1.jpg')}
+              ${renderSlideImageField(
+                'Banner Image URL (Supabase Storage)',
+                `storefront.heroSlides.${i}.bgImage`,
+                `Shop banner ${i + 1} preview`,
+                'https://.../storage/v1/object/public/site-assets/...'
+              )}
+              <div class="admin-form-grid" style="margin-top:12px;">
                 ${renderField('Banner Title', `storefront.heroSlides.${i}.title`)}
                 ${renderField('Banner Subtitle', `storefront.heroSlides.${i}.subtitle`, 'textarea')}
               </div>
             </div>
           `).join('')}
         </div>
+      </div>
+
+      <div class="admin-panel">
+        <div class="admin-panel-head"><h2>Why GoOrganic Section Background</h2></div>
+        ${renderSlideImageField(
+          'Background Image URL (Supabase Storage)',
+          'whySection.bgImage',
+          'Why GoOrganic section background preview',
+          'https://.../storage/v1/object/public/site-assets/...'
+        )}
       </div>
     `;
   }
@@ -164,10 +217,6 @@ export function createCustomizerController({ showToast }) {
           ${renderField('Featured Heading', 'storefront.sections.featuredTitle')}
           ${renderField('Show Bestsellers', 'storefront.sections.bestsellersVisible', 'checkbox')}
           ${renderField('Bestsellers Heading', 'storefront.sections.bestsellersTitle')}
-          ${renderField('Show Curated Collections', 'storefront.sections.collectionsVisible', 'checkbox')}
-          ${renderField('Collections Heading', 'storefront.sections.collectionsTitle')}
-          ${renderField('Show Journal', 'storefront.sections.journalVisible', 'checkbox')}
-          ${renderField('Journal Heading', 'storefront.sections.journalTitle')}
         </div>
       </div>
 
@@ -191,9 +240,6 @@ export function createCustomizerController({ showToast }) {
           ${renderField('Show Categories Carousel', 'categoriesSection.visible', 'checkbox')}
           ${renderField('Show Why GoOrganic', 'whySection.visible', 'checkbox')}
           ${renderField('Show Featured Products', 'featuredSection.visible', 'checkbox')}
-          ${renderField('Show Numbers / Glance', 'glanceSection.visible', 'checkbox')}
-          ${renderField('Show Journal', 'journalSection.visible', 'checkbox')}
-          ${renderField('Show Customer Reviews', 'testimonialsSection.visible', 'checkbox')}
           ${renderField('Show FAQ', 'faqSection.visible', 'checkbox')}
         </div>
       </div>
@@ -295,13 +341,45 @@ export function createCustomizerController({ showToast }) {
       input.addEventListener('change', handler);
     });
 
+    root.querySelectorAll('[data-upload-cfg-img]').forEach((fileInput) => {
+      fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (file.size > 4 * 1024 * 1024) {
+          showToast('Image must be 4 MB or smaller for upload.');
+          fileInput.value = '';
+          return;
+        }
+        const cfgPath = fileInput.dataset.uploadCfgImg;
+        state.uploadingPath = cfgPath;
+        rerender();
+        try {
+          const uploaded = await uploadAdminImage(file, 'site-assets');
+          setPath(state.config, cfgPath, uploaded.url);
+          const saved = await saveSiteConfig(state.config);
+          state.uploadingPath = '';
+          state.config = saved.config;
+          showToast(
+            saved.ok
+              ? 'Uploaded to Supabase Storage & published live!'
+              : (saved.error || 'Uploaded image, but could not save to Supabase DB')
+          );
+          rerender();
+        } catch (err) {
+          state.uploadingPath = '';
+          showToast(err.message || 'Image upload failed');
+          rerender();
+        }
+      });
+    });
+
     root.querySelector('#saveUiConfigBtn')?.addEventListener('click', async () => {
       state.saving = true;
       rerender();
       const result = await saveSiteConfig(state.config);
       state.saving = false;
       state.config = result.config;
-      showToast(result.ok ? 'Published changes to live storefront!' : 'Saved locally (API unavailable)');
+      showToast(result.ok ? 'Published changes to live storefront!' : (result.error || 'Could not publish changes (API unavailable)'));
       rerender();
     });
 

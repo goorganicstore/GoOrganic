@@ -121,10 +121,12 @@
   font-weight: 800 !important;
   letter-spacing: 2.5px !important;
   color: #ffffff !important;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(16, 47, 32, 0.48);
+  border: 0;
+  border-left: 3px solid #d8eeae;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
   padding: 6px 14px;
-  border-radius: 20px;
+  border-radius: 2px;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
   margin-top: 10px;
 }
@@ -212,7 +214,7 @@
   width: 100%;
   margin-top: 5px;
   padding: 15px 24px;
-  border-radius: 9999px;
+  border-radius: 2px 14px 2px 14px;
   background: var(--forest);
   color: #fff;
   border: 2px solid var(--forest);
@@ -252,7 +254,7 @@
 .google-btn {
   width: 100%;
   border: 2px solid #e0e5dc;
-  border-radius: 9999px;
+  border-radius: 2px 14px 2px 14px;
   background: white;
   padding: 13px;
   font-family: "Outfit", sans-serif;

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f2b">
+  <meta http-equiv="X-Content-Type-Options" content="nosniff">
+  <meta http-equiv="X-Frame-Options" content="DENY">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Cookie &amp; Storage Policy — GoOrganic Store</title>
+  <meta name="description" content="Cookie and browser localStorage disclosure for GoOrganic Store — session storage, cart persistence, and strict zero ad-tracking practices.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://goorganic.co.in/cookies">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Cookie &amp; Storage Policy — GoOrganic Store">
+  <meta property="og:description" content="Exact breakdown of cookies and browser storage used on GoOrganic Store.">
+  <meta property="og:url" content="https://goorganic.co.in/cookies">
+  <link rel="icon" type="image/png" href="/media/go%20favicon%20icon.png">
+  <link rel="apple-touch-icon" href="/media/go%20favicon%20icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/shared/styles/base.css?v=3">
+  <link rel="stylesheet" href="/src/shared/styles/legal.css?v=1">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="GoOrganic home">
+      <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic">
+    </a>
+    <nav>
+      <a href="/" class="nav-link">Home</a>
+      <a href="/privacy" class="nav-link">Privacy</a>
+      <a href="/terms" class="nav-link">Terms</a>
+      <a href="/cookies" class="nav-link active">Cookies</a>
+      <a href="/refunds" class="nav-link">Refunds</a>
+    </nav>
+    <div class="header-actions">
+      <a class="shop-cta" href="/#login">Login <span>↗</span></a>
+    </div>
+  </header>
+
+  <section class="legal-hero">
+    <div class="legal-hero-inner">
+      <p class="eyebrow">TRANSPARENCY &amp; STORAGE</p>
+      <h1>Cookie &amp; Local Storage Policy</h1>
+      <p>An exact breakdown of browser cookies, <code>localStorage</code>, and <code>sessionStorage</code> used by GoOrganic Store.</p>
+      <div class="legal-meta">
+        <span>Effective Date: December 8, 2026</span>
+        <span>No Advertising or Cross-Site Tracking Cookies</span>
+      </div>
+    </div>
+  </section>
+
+  <main class="legal-main">
+    <div class="legal-nav-pills">
+      <a class="legal-nav-pill" href="/privacy">Privacy Policy</a>
+      <a class="legal-nav-pill" href="/terms">Terms &amp; Conditions</a>
+      <a class="legal-nav-pill active" href="/cookies">Cookie Policy</a>
+      <a class="legal-nav-pill" href="/refunds">Refund &amp; Shipping Policy</a>
+    </div>
+
+    <article class="legal-card">
+      <h2>1. How We Use Browser Storage</h2>
+      <p>GoOrganic uses strictly necessary and functional browser storage (<code>localStorage</code> and <code>sessionStorage</code>) to keep you signed in, remember your shopping cart and wishlist, and protect OAuth login flows. We do <strong>not</strong> use third-party advertising cookies or behavioural tracking pixels.</p>
+
+      <h2>2. First-Party Storage Keys</h2>
+      <div class="legal-table-wrap">
+        <table class="legal-table">
+          <thead>
+            <tr>
+              <th>Key</th>
+              <th>Storage</th>
+              <th>Category</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>goorganic-supabase-session</code></td>
+              <td>localStorage</td>
+              <td>Strictly Necessary</td>
+              <td>Stores your encrypted Supabase authentication tokens to keep you signed in</td>
+            </tr>
+            <tr>
+              <td><code>goorganic-user</code> / <code>goorganic-admin-session</code></td>
+              <td>localStorage</td>
+              <td>Strictly Necessary</td>
+              <td>Caches your signed-in profile summary and role for UI routing</td>
+            </tr>
+            <tr>
+              <td><code>goorganic-pkce-verifier</code></td>
+              <td>sessionStorage / localStorage</td>
+              <td>Strictly Necessary (Security)</td>
+              <td>Temporary PKCE verifier used only during Google OAuth sign-in and deleted immediately after callback</td>
+            </tr>
+            <tr>
+              <td><code>goorganic-cart</code> &amp; <code>goorganic-wishlist</code></td>
+              <td>localStorage</td>
+              <td>Functional</td>
+              <td>Keeps your cart and saved wishlist responsive alongside Supabase database sync</td>
+            </tr>
+            <tr>
+              <td><code>goorganic-site-config</code></td>
+              <td>localStorage</td>
+              <td>Functional</td>
+              <td>Caches storefront theme and layout configuration to avoid visual flicker on load</td>
+            </tr>
+            <tr>
+              <td><code>goo-shop-view</code>, <code>goo-browsed</code>, <code>product_notes</code></td>
+              <td>sessionStorage</td>
+              <td>Functional</td>
+              <td>Remembers grid/list preference, recently viewed items, and per-item order notes for your current tab</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Third-Party Cookies During Sign-In &amp; Checkout</h2>
+      <ul>
+        <li><strong>Google Sign-In</strong>: If you choose <em>Continue with Google</em>, Google LLC may set session/security cookies on <code>accounts.google.com</code> strictly to authenticate your Google account.</li>
+        <li><strong>Razorpay Checkout</strong>: When paying online via Razorpay Software Private Limited (<code>razorpay.com</code>), Razorpay may set strictly necessary session, fraud-prevention, and 3DS / Additional Factor Authentication (AFA) cookies inside its secure payment frame in accordance with Razorpay's Privacy Policy.</li>
+      </ul>
+
+      <h2>4. Managing or Clearing Storage</h2>
+      <p>You can clear local shopping data anytime from <strong>Profile → Privacy &amp; Account</strong> when signed in, or clear cookies/site data in your browser settings. Note that clearing strictly necessary authentication storage will sign you out of your account.</p>
+    </article>
+  </main>
+
+  <footer class="legal-footer">
+    <div class="legal-footer-inner">
+      <span>© 2026 GoOrganic Store — Anna Nagar, Chennai. All rights reserved.</span>
+      <div class="legal-footer-links">
+        <a href="/">Storefront</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms &amp; Conditions</a>
+        <a href="/cookies">Cookie Policy</a>
+        <a href="/refunds">Refund &amp; Shipping</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

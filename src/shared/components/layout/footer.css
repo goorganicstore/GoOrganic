@@ -1,17 +1,18 @@
 /* ============================================================
-   PREMIUM FOOTER & NEWSLETTER — CLEAN CARDS & PURE WHITE TEXT
+   EDITORIAL BOTANICAL FOOTER & HARVEST NEWSLETTER
+   Cohesive warm parchment dispatch + deep forest heritage ledger
    ============================================================ */
 .site-footer {
-  background: #143525;
-  /* Premium Deep Botanical Forest */
-  color: #ffffff;
+  background: linear-gradient(180deg, #153826 0%, #0e281b 100%);
+  color: #f7f5ed;
   position: relative;
-  font-size: 15px;
-  line-height: 1.6;
-  margin-top: 50px;
+  font-family: "DM Sans", sans-serif;
+  font-size: 14.5px;
+  line-height: 1.65;
+  margin-top: 64px;
 }
 
-/* 1. Green Pill Newsletter Banner */
+/* 1. Botanical Leaf-Cut Newsletter Banner */
 .newsletter-wrap {
   padding: 0 6%;
   transform: translateY(-38px);
@@ -21,9 +22,10 @@
 }
 
 .newsletter-banner {
-  background: #77a713;
-  border-radius: 999px;
-  padding: 16px 36px 16px 20px;
+  background: linear-gradient(135deg, #699410 0%, #77a713 55%, #557e18 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 4px 24px 4px 24px;
+  padding: 18px 36px 18px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -79,7 +81,7 @@
 }
 
 .newsletter-text h3 {
-  font-family: 'DM Sans', sans-serif;
+  font-family: "DM Sans", sans-serif;
   font-size: 19px;
   font-weight: 700;
   margin: 0 0 2px;
@@ -98,8 +100,8 @@
   display: flex;
   align-items: center;
   background: #ffffff;
-  border-radius: 999px;
-  padding: 4px 5px 4px 20px;
+  border-radius: 4px 14px 4px 14px;
+  padding: 4px 5px 4px 16px;
   width: min(440px, 100%);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
   flex-shrink: 0;
@@ -121,10 +123,10 @@
 }
 
 .newsletter-form button {
-  background: #77a713;
+  background: #173f2b;
   color: #ffffff;
   border: 0;
-  border-radius: 999px;
+  border-radius: 3px 10px 3px 10px;
   padding: 10px 24px;
   font-size: 14px;
   font-weight: 700;
@@ -132,235 +134,231 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  flex-shrink: 0;
   transition: all 0.25s ease;
 }
 
 .newsletter-form button:hover {
-  background: #5d830f;
+  background: #235a3d;
   transform: translateX(2px);
 }
 
-/* 2. Main Footer 4-Column Layout with Matching Boxed Cards */
+/* 2. Open Architectural 4-Column Footer Body */
 .footer-body {
-  padding: 30px 6% 36px;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 54px 6% 48px;
   display: grid;
-  grid-template-columns: 1.35fr 0.85fr 1.3fr 1.15fr;
-  gap: 24px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  grid-template-columns: 1.4fr 0.8fr 1.25fr 1.05fr;
+  gap: 42px;
 }
 
-/* Boxed card style around content for ALL sections in footer */
 .footer-col {
   display: flex;
   flex-direction: column;
 }
 
 .footer-card {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 12px;
-  padding: 24px 22px;
-  height: 100%;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-  transition: transform 0.25s ease, border-color 0.25s ease;
-}
-
-.footer-card:hover {
-  border-color: rgba(149, 209, 39, 0.45);
-  transform: translateY(-2px);
+  height: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
 }
 
 .footer-card .col-title {
-  font-family: 'DM Sans', sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  color: #ffffff;
-  margin: 0 0 16px;
+  position: relative;
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fcfbf7;
+  margin: 0 0 20px;
+  padding-bottom: 12px;
   letter-spacing: -0.2px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(247, 245, 237, 0.14);
 }
 
-/* Brand Card */
+.footer-card .col-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 32px;
+  height: 2px;
+  background: #c89b4b;
+}
+
+/* Brand Column */
 .footer-logo {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
 
-.logo-leaf {
-  font-size: 26px;
+.footer-logo--image {
+  background: #fcfbf7;
+  padding: 10px 16px;
+  border-left: 3px solid #c89b4b;
+  border-radius: 2px;
+  width: fit-content;
+  max-width: 100%;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
 }
 
-.logo-text {
-  font-family: 'Playfair Display', serif;
-  font-size: 25px;
-  font-weight: 700;
-  color: #ffffff;
-  line-height: 1;
-  letter-spacing: -0.8px;
-}
-
-.logo-text small {
+.footer-logo-img {
+  height: 42px;
+  width: auto;
+  max-width: 100%;
   display: block;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 9px;
-  letter-spacing: 2px;
-  line-height: 1;
-  color: #9fe225;
-  font-weight: 700;
-  margin-top: 3px;
+  object-fit: contain;
 }
 
 .footer-desc {
   font-size: 14px;
-  line-height: 1.7;
-  color: #ffffff;
-  opacity: 0.95;
-  margin: 0 0 18px;
-  flex-grow: 1;
+  line-height: 1.75;
+  color: rgba(247, 245, 237, 0.84);
+  margin: 0 0 22px;
+  max-width: 36ch;
 }
 
 .footer-social-strip {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   margin-top: auto;
 }
 
 .footer-social-strip a {
-  width: 34px;
-  height: 34px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(247, 245, 237, 0.2);
+  border-radius: 3px 10px 3px 10px;
   display: grid;
   place-items: center;
-  color: #ffffff;
+  color: #f7f5ed;
   font-size: 13px;
-  transition: all 0.25s ease;
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, transform 0.22s ease;
 }
 
 .footer-social-strip a:hover {
-  background: #77a713;
-  color: #ffffff;
-  border-color: #77a713;
+  background: #c89b4b;
+  border-color: #c89b4b;
+  color: #102f20;
   transform: translateY(-2px);
 }
 
-/* Links Card */
+/* Links Column */
 .col-list {
   list-style: none;
   padding: 0;
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 11px;
 }
 
 .col-list a {
-  color: #ffffff;
+  color: rgba(247, 245, 237, 0.86);
   font-size: 14px;
   font-weight: 500;
-  transition: color 0.2s, transform 0.2s;
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  transition: color 0.2s ease, transform 0.2s ease;
 }
 
 .col-list a::before {
   content: "›";
   font-size: 16px;
-  color: #9fe225;
-  font-weight: bold;
+  color: #c89b4b;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .col-list a:hover {
-  color: #9fe225;
+  color: #e8cd8b;
   transform: translateX(4px);
 }
 
-/* Official Info Card */
+/* Visit & Contact Column */
 .info-block {
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 15px;
 }
 
 .info-item {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: flex-start;
 }
 
 .info-icon {
-  font-size: 16px;
+  color: #c89b4b;
+  width: 18px;
+  height: 18px;
   margin-top: 2px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
 }
 
 .info-item b {
   display: block;
   font-size: 14px;
-  color: #ffffff;
-  margin-bottom: 2px;
+  font-weight: 600;
+  color: #fcfbf7;
+  margin-bottom: 3px;
 }
 
 .info-item p {
   margin: 0;
   font-size: 13.5px;
-  line-height: 1.55;
-  color: #ffffff;
-  opacity: 0.92;
+  line-height: 1.6;
+  color: rgba(247, 245, 237, 0.82);
 }
 
 .info-item a {
   display: block;
-  color: #ffffff;
+  color: rgba(247, 245, 237, 0.9);
   font-size: 14px;
   font-weight: 500;
-  transition: color 0.2s;
   text-decoration: none;
+  transition: color 0.2s ease;
 }
 
 .info-item a.map-link {
   color: inherit;
 }
 
-.info-item a.map-link:hover b {
-  color: #9fe225;
-}
-
-.view-map-btn {
-  display: inline-block;
-  margin-top: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #9fe225;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  transition: color 0.2s, transform 0.2s;
-}
-
-.info-item a.map-link:hover .view-map-btn {
-  color: #bbf443;
-}
-
 .info-item a.alt-phone {
   margin-top: 2px;
 }
 
-.info-item a:hover {
-  color: #9fe225;
+.info-item a:hover,
+.info-item a.map-link:hover b {
+  color: #e8cd8b;
 }
 
-/* Dedicated Open Hours Card */
+.view-map-btn {
+  display: inline-block;
+  margin-top: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #dfc07b;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color 0.2s ease;
+}
+
+.info-item a.map-link:hover .view-map-btn {
+  color: #f3dfa9;
+}
+
+/* Store Hours Column */
 .hours-card {
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
-  border: 0;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -370,9 +368,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px dashed rgba(255, 255, 255, 0.16);
-  font-size: 14px;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px dashed rgba(247, 245, 237, 0.16);
+  font-size: 13.5px;
 }
 
 .hours-row:last-of-type {
@@ -380,46 +379,44 @@
 }
 
 .hours-row .day {
-  color: #ffffff;
-  opacity: 0.95;
+  color: rgba(247, 245, 237, 0.86);
   font-weight: 500;
 }
 
 .hours-row .time {
-  color: #9fe225;
+  color: #e8cd8b;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .hours-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(159, 226, 37, 0.18);
-  color: #bbf45a;
-  border: 1px solid rgba(159, 226, 37, 0.35);
-  padding: 5px 12px;
-  border-radius: 20px;
-  font-size: 12px;
+  gap: 8px;
+  background: rgba(162, 181, 111, 0.12);
+  color: #dce5d3;
+  border: 0;
+  border-left: 3px solid #a2b56f;
+  padding: 6px 12px;
+  border-radius: 2px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.6px;
-  margin-top: 14px;
+  letter-spacing: 0.7px;
+  margin-top: 16px;
   align-self: flex-start;
 }
 
 .dot-online {
-  color: #9fe225;
-  font-size: 12px;
-  animation: pulseDot 2s infinite ease-in-out;
+  color: #a2b56f;
+  font-size: 10px;
+  animation: pulseDot 2.2s infinite ease-in-out;
 }
 
 @keyframes pulseDot {
-
-  0%,
-  100% {
+  0%, 100% {
     opacity: 1;
     transform: scale(1);
   }
-
   50% {
     opacity: 0.4;
     transform: scale(0.85);
@@ -427,64 +424,150 @@
 }
 
 .hours-note {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   font-size: 13.5px;
-  line-height: 1.5;
-  color: #ffffff;
-  opacity: 0.88;
+  line-height: 1.6;
+  color: rgba(247, 245, 237, 0.76);
 }
 
-/* 3. Bottom Copyright & Trust Bar */
+/* 3. Bottom Legal, Trust & Copyright Ledger */
 .footer-bar {
-  background: #0d251a;
-  padding: 16px 6%;
+  background: #0a1d13;
+  border-top: 1px solid rgba(247, 245, 237, 0.1);
+  padding: 20px 6%;
 }
 
 .footer-bar-inner {
+  max-width: 1320px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 14px 24px;
 }
 
 .copyright {
   margin: 0;
-  font-size: 14px;
-  color: #ffffff;
-  opacity: 0.9;
+  font-size: 13.5px;
+  color: rgba(247, 245, 237, 0.78);
 }
 
 .copyright b {
-  color: #9fe225;
+  color: #e8cd8b;
+  font-weight: 600;
+}
+
+.footer-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.footer-legal-links a {
+  color: rgba(247, 245, 237, 0.8);
+  transition: color 0.2s ease;
+}
+
+.footer-legal-links a:hover {
+  color: #e8cd8b;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-bar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
 .payment-trust {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
 }
 
 .badge-pay {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 4px;
-  padding: 4px 10px;
-  font-size: 11.5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(247, 245, 237, 0.18);
+  border-radius: 3px;
+  padding: 3px 9px;
+  font-size: 11px;
   font-weight: 700;
-  color: #ffffff;
+  color: rgba(247, 245, 237, 0.86);
   letter-spacing: 0.5px;
 }
 
 .back-to-top {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: #ffffff;
-  transition: color 0.2s, transform 0.2s;
-  display: inline-block;
+  color: #dfc07b;
+  letter-spacing: 0.3px;
+  transition: color 0.2s ease, transform 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .back-to-top:hover {
-  color: #9fe225;
+  color: #fcfbf7;
   transform: translateY(-2px);
+}
+
+@media (max-width: 1024px) {
+  .newsletter-banner {
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+
+  .newsletter-form {
+    width: 100%;
+    max-width: 520px;
+  }
+
+  .footer-body {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px 32px;
+  }
+}
+
+@media (max-width: 650px) {
+  .newsletter-banner {
+    border-radius: 4px 20px 4px 20px;
+    padding: 24px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .newsletter-decor-left {
+    width: 100%;
+    height: auto;
+    justify-content: flex-start;
+    margin-bottom: 8px;
+  }
+
+  .newsletter-decor-img {
+    position: static;
+    width: 120px;
+    transform: none;
+  }
+
+  .newsletter-form {
+    width: 100%;
+  }
+
+  .footer-body {
+    grid-template-columns: 1fr;
+    gap: 30px;
+    padding: 40px 6% 36px;
+  }
+
+  .footer-bar-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
 }

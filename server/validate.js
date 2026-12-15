@@ -59,7 +59,7 @@ export function validateAddress(address, label) {
   if (!address || typeof address !== 'object') {
     return [`${label} must be an object`];
   }
-  for (const field of ['name', 'line1', 'city']) {
+  for (const field of ['name', 'email', 'line1', 'city']) {
     if (address[field] != null && (typeof address[field] !== 'string' || address[field].length > 160)) {
       errors.push(`${label}.${field} must be a string of at most 160 characters`);
     }

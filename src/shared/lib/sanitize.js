@@ -17,3 +17,12 @@ export function sanitizePhone(value) {
 export function sanitizeLine(value, maxLength = 240) {
   return String(value || '').replace(/[\u0000-\u001F]/g, '').trim().slice(0, maxLength);
 }
+
+/** Multi-line description text preserving newlines while stripping other control characters. */
+export function sanitizeText(value, maxLength = 1000) {
+  return String(value || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, maxLength);
+}

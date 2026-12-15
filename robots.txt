@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+Disallow: /checkout
+Disallow: /delivery
+Disallow: /login
+Disallow: /signup
+
+Sitemap: https://goorganic.co.in/sitemap.xml

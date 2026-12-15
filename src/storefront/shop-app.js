@@ -18,24 +18,33 @@ if (typeof ShopApp === 'undefined') {
 
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+const uiIcon = (name, size, cls) => (window.GoOrganicIcons ? window.GoOrganicIcons.svg(name, size, cls) : '');
 
 const FREE_DELIVERY_MIN = 500;
 const DELIVERY_FEE = 50;
-const VIEWS = ['home', 'shop', 'wishlist', 'cart', 'history', 'help', 'track', 'profile'];
+const VIEWS = ['home', 'shop', 'category', 'product', 'wishlist', 'cart', 'history', 'help', 'track', 'profile'];
 const STORAGE = {
-  orders: 'goorganic-orders',
   shopView: 'goo-shop-view',
-  browsed: 'goo-browsed',
-  addresses: 'goo-addresses',
-  notif: 'goo-notif-prefs'
+  browsed: 'goo-browsed'
 };
 
 /** Local UI flags (ShopApp remains source of truth for cart/wishlist/filters/user). */
 const UI = {
   shopViewMode: sessionStorage.getItem(STORAGE.shopView) || 'grid',
   profileSection: 'personal',
+  currentCategoryId: null,
+  categorySearch: '',
+  categorySort: 'default',
+  categoryInStock: false,
+  currentProductId: null,
+  lastBrowseView: 'home',
+  orderStatusFilter: 'All',
+  checkoutCoords: null,
+  lastPaymentOutcome: null,
   filtersBuilt: false,
   helpBuilt: false,
+  activeFaqCat: '',
+  helpTicketsLoaded: false,
   hero: { index: 0, timer: null, paused: false, touchX: null },
   eventsBound: false
 };
@@ -43,6 +52,24 @@ const UI = {
 /* ============================================================
    1. HELPERS
    ============================================================ */
+
+const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#eef2ea"/><circle cx="200" cy="145" r="46" fill="#dce5d3"/><path d="M200 118c18 10 26 28 18 46-12 6-28 2-36-10 2-18 8-28 18-36z" fill="#6c8c53"/></svg>');
+
+function safeImgUrl(url) {
+  const clean = String(url || '').trim();
+  return clean || FALLBACK_IMG;
+}
+
+function whenBackendReady() {
+  if (window.GoOrganicBackend) return Promise.resolve(window.GoOrganicBackend);
+  return new Promise(resolve => {
+    window.addEventListener('goorganic:backend-ready', e => resolve(e.detail), { once: true });
+  });
+}
+
+let LIVE_ORDERS = [];
+let LIVE_ADDRESSES = [];
+let LIVE_NOTIF_PREFS = { order: true, offers: true, newsletter: false };
 
 function esc(str) {
   return String(str == null ? '' : str)
@@ -78,6 +105,7 @@ function findProduct(id) {
 }
 
 function productPriceBounds() {
+  if (!GOORGANIC_PRODUCTS.length) return { min: 0, max: 0 };
   const prices = GOORGANIC_PRODUCTS.map(p => p.price);
   return {
     min: Math.min(...prices),
@@ -110,40 +138,10 @@ function trackBrowse(productId) {
   sessionStorage.setItem(STORAGE.browsed, JSON.stringify(list));
 }
 
-function readJSON(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch (e) {
-    return fallback;
-  }
-}
-
-function writeJSON(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* ignore */ }
-}
-
-function genOrderId() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return 'GO-' + y + m + day + '-' + String(d.getTime()).slice(-5);
-}
-
 function getCustomerOrders() {
-  const local = readJSON(STORAGE.orders, []);
-  const demo = typeof DEMO_ORDERS !== 'undefined' ? DEMO_ORDERS : [];
-  const map = new Map();
-  demo.forEach(o => map.set(o.id, o));
-  local.forEach(o => map.set(o.id, o));
-  return Array.from(map.values()).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-}
-
-function saveUserOrder(order) {
-  const local = readJSON(STORAGE.orders, []);
-  local.unshift(order);
-  writeJSON(STORAGE.orders, local);
+  return Array.isArray(LIVE_ORDERS)
+    ? [...LIVE_ORDERS].sort((a, b) => String(b.createdAt || b.date).localeCompare(String(a.createdAt || a.date)))
+    : [];
 }
 
 function statusClass(status) {
@@ -151,7 +149,7 @@ function statusClass(status) {
   if (s.includes('deliver')) return 'delivered';
   if (s.includes('out for') || s.includes('ship')) return 'shipped';
   if (s.includes('cancel')) return 'cancelled';
-  if (s.includes('pending')) return 'processing';
+  if (s.includes('pending')) return 'pending';
   return 'processing';
 }
 
@@ -169,7 +167,6 @@ function closeOverlay(el) {
   el.setAttribute('hidden', '');
   el.classList.remove('open');
   if (![
-    'productModalOverlay',
     'checkoutModalOverlay',
     'orderConfirmOverlay',
     'filterDrawerOverlay'
@@ -208,7 +205,13 @@ function showToast(msg, type) {
    3. AUTH GUARD
    ============================================================ */
 
+function hasOAuthCallbackParams() {
+  const qs = new URLSearchParams(window.location.search);
+  return qs.has('code') || window.location.hash.includes('access_token=');
+}
+
 function authGuard() {
+  if (hasOAuthCallbackParams()) return true;
   const raw = localStorage.getItem('goorganic-user');
   if (!raw) {
     window.location.href = 'index.html#login';
@@ -257,42 +260,100 @@ function parseHash() {
   return { view: VIEWS.includes(view) ? view : 'home', params };
 }
 
+function syncDynamicSeo({ canonicalPath = '/shop', description = '', schema = null } = {}) {
+  try {
+    const origin = window.location.origin;
+    const canonicalEl = document.querySelector('link[rel="canonical"]');
+    if (canonicalEl && canonicalPath) {
+      canonicalEl.setAttribute('href', origin + canonicalPath);
+    }
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl && description) {
+      descEl.setAttribute('content', String(description).slice(0, 158));
+    }
+    const existingSchema = document.getElementById('dynamicSeoJsonLd');
+    if (schema) {
+      const node = existingSchema || document.createElement('script');
+      node.type = 'application/ld+json';
+      node.id = 'dynamicSeoJsonLd';
+      node.textContent = JSON.stringify(schema);
+      if (!existingSchema) document.head.appendChild(node);
+    } else if (existingSchema) {
+      existingSchema.remove();
+    }
+  } catch {
+    // Ignore SEO DOM update failures.
+  }
+}
+
 function navigate(viewName, opts) {
   opts = opts || {};
   const view = VIEWS.includes(viewName) ? viewName : 'home';
+  const targetId = 'view-' + view;
 
   $$('.view').forEach(el => el.classList.remove('active'));
-  const target = document.getElementById('view-' + view);
+  const target = document.getElementById(targetId);
   if (target) target.classList.add('active');
 
   $$('.fnav-item[data-view]').forEach(item => {
     item.classList.toggle('active', item.getAttribute('data-view') === view);
   });
+  const navCatBtn = document.getElementById('navCategoriesBtn');
+  if (navCatBtn) navCatBtn.classList.toggle('active', view === 'category');
+
+  const prevView = ShopApp.activeView;
+  if (prevView && prevView !== 'product') {
+    UI.lastBrowseView = prevView;
+  }
 
   ShopApp.activeView = view;
 
   if (!opts.skipHash) {
     let hash = '#' + view;
     if (opts.cat) hash += '?cat=' + encodeURIComponent(opts.cat);
+    else if (opts.pid) hash += '?id=' + encodeURIComponent(opts.pid);
     if (location.hash !== hash) {
-      history.replaceState(null, '', hash);
+      if (opts.pushHistory) history.pushState(null, '', hash);
+      else history.replaceState(null, '', hash);
     } else if (opts.forceHash) {
       location.hash = hash;
     }
   }
 
-  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   closeCatDropdown();
 
   switch (view) {
-    case 'home': renderHome(); break;
-    case 'shop': renderShop(); break;
+    case 'home':
+      syncDynamicSeo({
+        canonicalPath: '/shop',
+        description: 'Shop traditional Tamil heirloom rice, native millets, wood-pressed oils, wild honey & organic pantry staples from GoOrganic Store, Anna Nagar, Chennai.'
+      });
+      renderHome();
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      break;
+    case 'shop':
+      syncDynamicSeo({
+        canonicalPath: '/shop',
+        description: 'Browse all organic groceries, prices, and traditional pantry essentials from GoOrganic Store, Chennai.'
+      });
+      renderShop();
+      break;
+    case 'category':
+      renderCategoryPage(opts.cat || UI.currentCategoryId);
+      break;
+    case 'product':
+      renderProductPage(opts.pid || UI.currentProductId);
+      break;
     case 'wishlist': renderWishlist(); break;
     case 'cart': renderCart(); break;
     case 'history': renderHistory(); break;
     case 'help': renderHelp(); break;
     case 'track': renderTrack(); break;
     case 'profile': renderProfile(); break;
+  }
+
+  if (view !== 'home') {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }
 }
 
@@ -305,6 +366,16 @@ function applyNavDataset(el) {
   const category = el.getAttribute('data-category');
 
   // Reset shop filters when navigating with intent
+  if (view === 'category') {
+    const id = params.cat ? (resolveCategoryId(params.cat) || params.cat) : UI.currentCategoryId;
+    if (id && GOORGANIC_CATEGORIES.some(c => c.id === id)) {
+      UI.currentCategoryId = id;
+      navigate('category', { cat: id, skipHash: true });
+      return;
+    }
+    navigate('home', { skipHash: true });
+    return;
+  }
   if (view === 'shop') {
     resetShopFiltersSoft();
     if (filter === 'discounted') ShopApp.filters.discounted = true;
@@ -335,6 +406,25 @@ function resetShopFiltersSoft() {
 
 function routeFromHash() {
   const { view, params } = parseHash();
+  if (view === 'product') {
+    if (params.id && findProduct(params.id)) {
+      UI.currentProductId = params.id;
+      navigate('product', { pid: params.id, skipHash: true });
+      return;
+    }
+    navigate('home', { skipHash: true });
+    return;
+  }
+  if (view === 'category') {
+    const id = params.cat ? (resolveCategoryId(params.cat) || params.cat) : UI.currentCategoryId;
+    if (id && GOORGANIC_CATEGORIES.some(c => c.id === id)) {
+      UI.currentCategoryId = id;
+      navigate('category', { cat: id, skipHash: true });
+      return;
+    }
+    navigate('home', { skipHash: true });
+    return;
+  }
   if (view === 'shop') {
     if (params.cat) {
       const id = resolveCategoryId(params.cat);
@@ -380,23 +470,40 @@ function priceRowHTML(p, priceClass, mrpClass, discClass) {
   );
 }
 
+function renderCardCartControlHTML(p, layout = 'grid') {
+  const oos = p.inStock === false;
+  const qty = Number(ShopApp.cart[p.id] || 0);
+  const btnCls = layout === 'list' ? 'btn-primary' : 'product-card-app__add-btn';
+  if (oos) {
+    return '<button type="button" class="' + btnCls + '" disabled>Out of Stock</button>';
+  }
+  if (qty > 0) {
+    return (
+      '<div class="cart-btn-stepper' + (layout === 'list' ? ' is-list' : '') + '" data-cart-control="' + esc(p.id) + '" data-layout="' + layout + '">' +
+        '<button type="button" class="cart-btn-stepper__step" data-card-delta="-1" data-pid="' + esc(p.id) + '" aria-label="Decrease quantity in cart">−</button>' +
+        '<span class="cart-btn-stepper__label">' + uiIcon('check', 13) + ' Added · ' + qty + '</span>' +
+        '<button type="button" class="cart-btn-stepper__step" data-card-delta="1" data-pid="' + esc(p.id) + '" aria-label="Add one more" title="Add more">+</button>' +
+      '</div>'
+    );
+  }
+  return '<button type="button" class="' + btnCls + '" data-cart-control="' + esc(p.id) + '" data-layout="' + layout + '" data-add-id="' + esc(p.id) + '">Add to Cart</button>';
+}
+
 function productCardHTML(p) {
   const wished = ShopApp.isInWishlist(p.id);
   const oos = p.inStock === false;
   return (
     '<article class="product-card-app' + (oos ? ' is-oos' : '') + '" data-product-id="' + esc(p.id) + '">' +
       '<div class="product-card-app__img-wrap" data-open-product="' + esc(p.id) + '">' +
-        '<img class="product-card-app__img" src="' + esc(p.img) + '" alt="' + esc(p.name) + '" loading="lazy">' +
+        '<img class="product-card-app__img" src="' + esc(safeImgUrl(p.img)) + '" alt="' + esc(p.name) + (p.unit ? ' (' + esc(p.unit) + ')' : '') + '" loading="lazy" decoding="async">' +
         productTagsHTML(p) +
-        '<button type="button" class="product-card-app__wishlist' + (wished ? ' active' : '') + '" data-wish-id="' + esc(p.id) + '" aria-label="Toggle wishlist" aria-pressed="' + wished + '">♥</button>' +
+        '<button type="button" class="product-card-app__wishlist' + (wished ? ' active' : '') + '" data-wish-id="' + esc(p.id) + '" aria-label="Toggle wishlist" aria-pressed="' + wished + '">' + uiIcon('heart', 16) + '</button>' +
       '</div>' +
       '<div class="product-card-app__body">' +
         '<h3 class="product-card-app__name" data-open-product="' + esc(p.id) + '">' + esc(p.name) + '</h3>' +
         '<p class="product-card-app__unit">' + esc(p.unit) + ' · ' + esc(p.categoryName) + '</p>' +
         priceRowHTML(p, 'product-card-app__price', 'product-card-app__mrp', 'product-card-app__discount') +
-        (oos
-          ? '<button type="button" class="product-card-app__add-btn" disabled>Out of Stock</button>'
-          : '<button type="button" class="product-card-app__add-btn" data-add-id="' + esc(p.id) + '">Add to Cart</button>') +
+        renderCardCartControlHTML(p, 'grid') +
       '</div>' +
     '</article>'
   );
@@ -408,7 +515,7 @@ function productListItemHTML(p) {
   const disc = hasDiscount(p);
   return (
     '<article class="product-list-item' + (oos ? ' is-oos' : '') + '" data-product-id="' + esc(p.id) + '">' +
-      '<img class="product-list-item__img" src="' + esc(p.img) + '" alt="' + esc(p.name) + '" loading="lazy" data-open-product="' + esc(p.id) + '">' +
+      '<img class="product-list-item__img" src="' + esc(safeImgUrl(p.img)) + '" alt="' + esc(p.name) + (p.unit ? ' (' + esc(p.unit) + ')' : '') + '" loading="lazy" decoding="async" data-open-product="' + esc(p.id) + '">' +
       '<div class="product-list-item__info">' +
         '<h3 class="product-list-item__name" data-open-product="' + esc(p.id) + '">' + esc(p.name) + '</h3>' +
         '<p class="product-list-item__desc">' + esc((p.desc || '').slice(0, 120)) + ((p.desc || '').length > 120 ? '…' : '') + '</p>' +
@@ -423,10 +530,8 @@ function productListItemHTML(p) {
         (disc ? '<span class="product-list-item__discount">' + discountPct(p) + '% off</span>' : '') +
       '</div>' +
       '<div class="product-list-item__actions">' +
-        '<button type="button" class="product-list-item__wish-btn' + (wished ? ' active' : '') + '" data-wish-id="' + esc(p.id) + '" aria-label="Toggle wishlist">♥</button>' +
-        (oos
-          ? '<button type="button" class="btn-primary" disabled>Out of Stock</button>'
-          : '<button type="button" class="btn-primary" data-add-id="' + esc(p.id) + '">Add to Cart</button>') +
+        '<button type="button" class="product-list-item__wish-btn' + (wished ? ' active' : '') + '" data-wish-id="' + esc(p.id) + '" aria-label="Toggle wishlist">' + uiIcon('heart', 16) + '</button>' +
+        renderCardCartControlHTML(p, 'list') +
       '</div>' +
     '</article>'
   );
@@ -436,57 +541,222 @@ function productListItemHTML(p) {
    6. HEADER SEARCH
    ============================================================ */
 
+function syncSearchInputs(val) {
+  const clean = String(val || '');
+  const headerInput = document.getElementById('appSearchInput');
+  const headerClear = document.getElementById('searchClear');
+  const shopInput = document.getElementById('shopSearchInput');
+  const shopClear = document.getElementById('shopSearchClear');
+
+  if (headerInput && headerInput.value !== clean) headerInput.value = clean;
+  if (headerClear) headerClear.hidden = !clean.trim();
+  if (shopInput && shopInput.value !== clean) shopInput.value = clean;
+  if (shopClear) shopClear.hidden = !clean.trim();
+}
+
 function bindHeaderSearch() {
   const input = document.getElementById('appSearchInput');
   const clearBtn = document.getElementById('searchClear');
   const box = document.getElementById('searchSuggestions');
   if (!input || !box) return;
 
+  const SearchApi = window.GoOrganicSearch;
+  let activeIndex = -1;
+
   function hideSuggestions() {
+    activeIndex = -1;
     box.hidden = true;
     box.setAttribute('hidden', '');
     box.classList.remove('open');
     box.innerHTML = '';
   }
 
-  function showSuggestions(items) {
-    if (!items.length) {
-      hideSuggestions();
-      return;
-    }
-    box.innerHTML =
-      '<div class="search-suggestions__section-label">Products</div>' +
-      items.map(p => (
-        '<button type="button" class="search-suggestion-item" data-suggest-id="' + esc(p.id) + '">' +
-          '<img class="search-suggestion-item__thumb" src="' + esc(p.img) + '" alt="">' +
-          '<span class="search-suggestion-item__name">' + esc(p.name) + '</span>' +
-          '<span class="search-suggestion-item__price">' + money(p.price) + '</span>' +
-        '</button>'
-      )).join('');
+  function openBox(html) {
+    activeIndex = -1;
+    box.innerHTML = html;
     box.hidden = false;
     box.removeAttribute('hidden');
     box.classList.add('open');
   }
 
   function matchesFor(q) {
+    if (SearchApi) return SearchApi.searchProducts(GOORGANIC_PRODUCTS, q);
     const query = q.trim().toLowerCase();
     if (!query) return [];
     return GOORGANIC_PRODUCTS.filter(p =>
       p.name.toLowerCase().includes(query) ||
       p.categoryName.toLowerCase().includes(query) ||
-      (p.tag || '').toLowerCase().includes(query)
-    ).slice(0, 6);
+      (p.tag || '').toLowerCase().includes(query) ||
+      (p.desc || '').toLowerCase().includes(query)
+    );
   }
+
+  function catMatchesFor(q) {
+    if (SearchApi) return SearchApi.searchCategories(GOORGANIC_CATEGORIES, q, { limit: 3 });
+    const query = q.trim().toLowerCase();
+    if (!query) return [];
+    return GOORGANIC_CATEGORIES.filter(c => c.name.toLowerCase().includes(query)).slice(0, 3);
+  }
+
+  function renderEmptyPrompt() {
+    const recent = SearchApi ? SearchApi.readRecentSearches() : [];
+    const quickCats = GOORGANIC_CATEGORIES.slice(0, 6);
+    if (!recent.length && !quickCats.length) {
+      hideSuggestions();
+      return;
+    }
+    let html = '';
+    if (recent.length) {
+      html +=
+        '<div class="search-suggestions__head-row">' +
+          '<span class="search-suggestions__section-label">Recent Searches</span>' +
+          '<button type="button" class="search-suggestions__clear-recent" id="clearRecentSearchBtn">Clear</button>' +
+        '</div>' +
+        '<div class="search-suggest-chips">' +
+          recent.map(term => (
+            '<button type="button" class="search-suggest-chip" data-recent-term="' + esc(term) + '">' + esc(term) + '</button>'
+          )).join('') +
+        '</div>';
+    }
+    if (quickCats.length) {
+      html +=
+        '<div class="search-suggestions__section-label">Popular Collections</div>' +
+        '<div class="search-suggest-chips">' +
+          quickCats.map(c => (
+            '<button type="button" class="search-suggest-chip" data-suggest-cat="' + esc(c.id) + '">' + esc(c.name) + '</button>'
+          )).join('') +
+        '</div>';
+    }
+    openBox(html);
+  }
+
+  function highlight(text, q) {
+    return SearchApi ? SearchApi.highlightMatch(text, q) : esc(text);
+  }
+
+  function renderResultsDropdown(q) {
+    const clean = q.trim();
+    if (!clean) {
+      renderEmptyPrompt();
+      return;
+    }
+
+    const catHits = catMatchesFor(clean);
+    const prodHits = matchesFor(clean);
+    const topProds = prodHits.slice(0, 6);
+
+    if (!catHits.length && !topProds.length) {
+      openBox(
+        '<div class="search-suggest-empty">' +
+          '<p>No products matching <strong>“' + esc(clean) + '”</strong></p>' +
+          '<button type="button" class="search-suggest-footer search-suggestion-item" data-browse-all="1">Browse all organic products →</button>' +
+        '</div>'
+      );
+      return;
+    }
+
+    let html = '';
+    if (catHits.length) {
+      html += '<div class="search-suggestions__section-label">Collections</div>';
+      html += catHits.map(c => (
+        '<button type="button" class="search-suggestion-item" data-suggest-cat="' + esc(c.id) + '">' +
+          '<span class="search-suggestion-item__icon">' + uiIcon('leaf', 16) + '</span>' +
+          '<span class="search-suggest-meta">' +
+            '<span class="search-suggestion-item__name">' + highlight(c.name, clean) + '</span>' +
+            '<span class="search-suggest-sub">Shop collection</span>' +
+          '</span>' +
+          '<span class="search-suggestion-item__price">Explore →</span>' +
+        '</button>'
+      )).join('');
+    }
+
+    if (topProds.length) {
+      html += '<div class="search-suggestions__section-label">Products</div>';
+      html += topProds.map(p => {
+        const hasMrp = hasDiscount(p);
+        const oos = p.inStock === false;
+        const inCartQty = Number(ShopApp.cart[p.id] || 0);
+        const quickLabel = inCartQty > 0 ? '✓ ' + inCartQty + ' · +1' : '+ Add';
+        return (
+          '<div class="search-suggestion-item" role="button" tabindex="-1" data-suggest-id="' + esc(p.id) + '">' +
+            '<img class="search-suggestion-item__thumb" src="' + esc(safeImgUrl(p.img)) + '" alt="">' +
+            '<span class="search-suggest-meta">' +
+              '<span class="search-suggestion-item__name">' + highlight(p.name, clean) + '</span>' +
+              '<span class="search-suggest-sub">' + esc([p.unit, p.categoryName].filter(Boolean).join(' · ')) + (oos ? ' · Out of stock' : '') + '</span>' +
+            '</span>' +
+            '<span class="search-suggest-price-wrap">' +
+              '<span class="search-suggestion-item__price">' + money(p.price) + '</span>' +
+              (hasMrp ? '<span class="search-suggest-mrp">' + money(p.originalPrice) + '</span>' : '') +
+            '</span>' +
+            (!oos ? '<button type="button" class="search-suggest-quick-add' + (inCartQty > 0 ? ' is-in-cart' : '') + '" data-suggest-add="' + esc(p.id) + '">' + quickLabel + '</button>' : '') +
+          '</div>'
+        );
+      }).join('');
+    }
+
+    if (prodHits.length > 0) {
+      html +=
+        '<button type="button" class="search-suggest-footer search-suggestion-item" data-view-all-search="' + esc(clean) + '">' +
+          'View all ' + prodHits.length + ' result' + (prodHits.length === 1 ? '' : 's') + ' for “' + esc(clean) + '” →' +
+        '</button>';
+    }
+
+    openBox(html);
+  }
+
+  function applySearchToShop(q) {
+    const clean = q.trim();
+    if (!clean) return;
+    if (SearchApi) SearchApi.recordRecentSearch(clean);
+    ShopApp.filters.search = clean;
+    syncSearchInputs(clean);
+    hideSuggestions();
+    navigate('shop');
+  }
+
+  function setFocusedOption(idx) {
+    const items = Array.from(box.querySelectorAll('.search-suggestion-item'));
+    if (!items.length) return;
+    activeIndex = ((idx % items.length) + items.length) % items.length;
+    items.forEach((el, i) => el.classList.toggle('focused', i === activeIndex));
+    items[activeIndex].scrollIntoView({ block: 'nearest' });
+  }
+
+  input.addEventListener('focus', () => {
+    renderResultsDropdown(input.value);
+  });
 
   input.addEventListener('input', () => {
     const q = input.value;
     if (clearBtn) clearBtn.hidden = !q.trim();
-    showSuggestions(matchesFor(q));
+    renderResultsDropdown(q);
   });
 
   input.addEventListener('keydown', e => {
+    const items = Array.from(box.querySelectorAll('.search-suggestion-item'));
+    if (e.key === 'ArrowDown' && !box.hidden && items.length) {
+      e.preventDefault();
+      setFocusedOption(activeIndex + 1);
+      return;
+    }
+    if (e.key === 'ArrowUp' && !box.hidden && items.length) {
+      e.preventDefault();
+      setFocusedOption(activeIndex <= 0 ? items.length - 1 : activeIndex - 1);
+      return;
+    }
+    if (e.key === 'Escape') {
+      hideSuggestions();
+      input.blur();
+      return;
+    }
     if (e.key !== 'Enter') return;
     e.preventDefault();
+
+    if (activeIndex >= 0 && items[activeIndex]) {
+      items[activeIndex].click();
+      return;
+    }
+
     const q = input.value.trim();
     const matches = matchesFor(q);
     hideSuggestions();
@@ -494,39 +764,91 @@ function bindHeaderSearch() {
 
     const exact = GOORGANIC_PRODUCTS.find(p => p.name.toLowerCase() === q.toLowerCase());
     if (exact) {
-      input.value = '';
-      if (clearBtn) clearBtn.hidden = true;
-      openProductModal(exact.id);
+      if (SearchApi) SearchApi.recordRecentSearch(exact.name);
+      openProductPage(exact.id);
       return;
     }
     if (matches.length === 1) {
-      input.value = '';
-      if (clearBtn) clearBtn.hidden = true;
-      openProductModal(matches[0].id);
+      if (SearchApi) SearchApi.recordRecentSearch(q);
+      openProductPage(matches[0].id);
       return;
     }
-    ShopApp.filters.search = q;
-    input.value = '';
-    if (clearBtn) clearBtn.hidden = true;
-    navigate('shop');
+    applySearchToShop(q);
   });
 
   if (clearBtn) {
     clearBtn.addEventListener('click', () => {
-      input.value = '';
-      clearBtn.hidden = true;
-      hideSuggestions();
+      syncSearchInputs('');
+      if (ShopApp.filters.search) {
+        ShopApp.filters.search = '';
+        renderShopProducts();
+      }
+      renderEmptyPrompt();
       input.focus();
     });
   }
 
   box.addEventListener('click', e => {
-    const btn = e.target.closest('[data-suggest-id]');
-    if (!btn) return;
-    hideSuggestions();
-    input.value = '';
-    if (clearBtn) clearBtn.hidden = true;
-    openProductModal(btn.getAttribute('data-suggest-id'));
+    const addBtn = e.target.closest('[data-suggest-add]');
+    if (addBtn) {
+      e.stopPropagation();
+      const pid = addBtn.getAttribute('data-suggest-add');
+      if (pid) ShopApp.addToCart(pid, 1);
+      return;
+    }
+
+    if (e.target.closest('#clearRecentSearchBtn')) {
+      if (SearchApi) SearchApi.clearRecentSearches();
+      renderEmptyPrompt();
+      return;
+    }
+
+    const recentBtn = e.target.closest('[data-recent-term]');
+    if (recentBtn) {
+      const term = recentBtn.getAttribute('data-recent-term') || '';
+      syncSearchInputs(term);
+      applySearchToShop(term);
+      return;
+    }
+
+    const catBtn = e.target.closest('[data-suggest-cat]');
+    if (catBtn) {
+      const catId = catBtn.getAttribute('data-suggest-cat');
+      hideSuggestions();
+      if (catId) selectCategory(catId);
+      return;
+    }
+
+    const viewAllBtn = e.target.closest('[data-view-all-search]');
+    if (viewAllBtn) {
+      applySearchToShop(viewAllBtn.getAttribute('data-view-all-search') || '');
+      return;
+    }
+
+    if (e.target.closest('[data-browse-all]')) {
+      syncSearchInputs('');
+      clearAllFilters();
+      hideSuggestions();
+      navigate('shop');
+      return;
+    }
+
+    const prodRow = e.target.closest('[data-suggest-id]');
+    if (prodRow) {
+      const pid = prodRow.getAttribute('data-suggest-id');
+      if (SearchApi && input.value.trim()) SearchApi.recordRecentSearch(input.value.trim());
+      hideSuggestions();
+      openProductPage(pid);
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target && e.target.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+    e.preventDefault();
+    input.focus();
+    input.select();
   });
 
   document.addEventListener('click', e => {
@@ -540,26 +862,73 @@ function bindHeaderSearch() {
    7. CATEGORIES DROPDOWN (floating nav)
    ============================================================ */
 
-function populateCatDropdown() {
+function formatOrderDateIN(raw) {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function getCategoryCountMap() {
+  const counts = {};
+  for (let i = 0; i < GOORGANIC_PRODUCTS.length; i++) {
+    const cid = GOORGANIC_PRODUCTS[i].categoryId;
+    counts[cid] = (counts[cid] || 0) + 1;
+  }
+  return counts;
+}
+
+function populateCatDropdown(filterTerm = '') {
   const grid = document.getElementById('catDropdownGrid');
+  const countEl = document.getElementById('catDropdownCount');
   if (!grid) return;
   grid.classList.add('cat-dropdown__grid');
-  grid.innerHTML = GOORGANIC_CATEGORIES.map(c => (
-    '<button type="button" class="cat-card" data-cat-id="' + esc(c.id) + '">' +
-      '<img class="cat-card__img" src="' + esc(c.img) + '" alt="">' +
-      '<span class="cat-card__name">' + esc(c.name) + '</span>' +
-    '</button>'
-  )).join('');
+  const clean = String(filterTerm || '').trim();
+  const list = clean && window.GoOrganicSearch
+    ? window.GoOrganicSearch.searchCategories(GOORGANIC_CATEGORIES, clean)
+    : GOORGANIC_CATEGORIES.filter(c => !clean || c.name.toLowerCase().includes(clean.toLowerCase()));
+  const counts = getCategoryCountMap();
+  if (countEl) {
+    countEl.textContent = list.length + ' of ' + GOORGANIC_CATEGORIES.length + ' collections';
+  }
+  if (!list.length) {
+    grid.innerHTML = '<p class="empty-note" style="grid-column:1/-1;padding:16px;text-align:center;">' +
+      (GOORGANIC_CATEGORIES.length ? 'No collections matching “' + esc(clean) + '”.' : 'No categories available yet.') +
+      '</p>';
+    return;
+  }
+  const allProductsCard = !clean || 'all products'.includes(clean.toLowerCase())
+    ? '<button type="button" class="cat-dir-item cat-dir-item--all" data-all-products-cat="1">' +
+        '<span class="cat-dir-icon">' + uiIcon('leaf', 16) + '</span>' +
+        '<span class="cat-dir-name">All Products</span>' +
+        '<span class="cat-dir-count">' + GOORGANIC_PRODUCTS.length + '</span>' +
+      '</button>'
+    : '';
+  grid.innerHTML = allProductsCard + list.map(c => {
+    const n = counts[c.id] || 0;
+    const isActive = ShopApp.activeView === 'category' && UI.currentCategoryId === c.id;
+    const dotColor = c.color || '#6c8c53';
+    return (
+      '<button type="button" class="cat-dir-item' + (isActive ? ' is-active' : '') + '" data-cat-id="' + esc(c.id) + '">' +
+        '<span class="cat-dir-dot" style="background:' + esc(dotColor) + '"></span>' +
+        '<span class="cat-dir-name">' + esc(c.name) + '</span>' +
+        '<span class="cat-dir-count">' + n + '</span>' +
+      '</button>'
+    );
+  }).join('');
 }
 
 function openCatDropdown() {
   const drop = document.getElementById('catDropdown');
   const btn = document.getElementById('navCategoriesBtn');
   if (!drop) return;
+  const searchEl = document.getElementById('catDropSearchInput');
+  populateCatDropdown(searchEl ? searchEl.value : '');
   drop.hidden = false;
   drop.removeAttribute('hidden');
   drop.classList.add('open');
   if (btn) btn.setAttribute('aria-expanded', 'true');
+  if (searchEl) setTimeout(() => searchEl.focus(), 20);
 }
 
 function closeCatDropdown() {
@@ -581,10 +950,249 @@ function toggleCatDropdown() {
 
 function selectCategory(catId) {
   closeCatDropdown();
-  ShopApp.filters.categories = [catId];
+  const id = resolveCategoryId(catId) || catId;
+  if (!id) return;
+  UI.currentCategoryId = id;
+  UI.categorySearch = '';
+  UI.categorySort = 'default';
+  UI.categoryInStock = false;
+  ShopApp.filters.categories = [id];
   ShopApp.filters.search = '';
   syncFilterControlsFromState();
-  navigate('shop', { cat: catId });
+  navigate('category', { cat: id, pushHistory: true });
+}
+
+function getCategoryFilteredProducts(catId) {
+  let list = GOORGANIC_PRODUCTS.filter(p => p.categoryId === catId);
+  const q = String(UI.categorySearch || '').trim();
+  if (q) {
+    if (window.GoOrganicSearch) {
+      list = window.GoOrganicSearch.searchProducts(list, q);
+    } else {
+      const ql = q.toLowerCase();
+      list = list.filter(p =>
+        (p.name || '').toLowerCase().includes(ql) ||
+        (p.unit || '').toLowerCase().includes(ql) ||
+        (p.tag || '').toLowerCase().includes(ql) ||
+        (p.desc || '').toLowerCase().includes(ql)
+      );
+    }
+  }
+  if (UI.categoryInStock) {
+    list = list.filter(p => p.inStock !== false);
+  }
+  switch (UI.categorySort) {
+    case 'price-asc':
+      list.sort((a, b) => a.price - b.price);
+      break;
+    case 'price-desc':
+      list.sort((a, b) => b.price - a.price);
+      break;
+    case 'name-asc':
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      break;
+    case 'new':
+      list = list.filter(p => p.isNew).concat(list.filter(p => !p.isNew));
+      break;
+    default:
+      if (!q) {
+        list.sort((a, b) => ((b.isFeatured ? 2 : 0) + (b.isBestseller ? 1 : 0)) - ((a.isFeatured ? 2 : 0) + (a.isBestseller ? 1 : 0)));
+      }
+  }
+  return list;
+}
+
+function renderCategoryProductsGrid(catId) {
+  const wrap = document.getElementById('catPageProducts');
+  const countNote = document.getElementById('catPageResultCount');
+  if (!wrap) return;
+  const totalInCat = GOORGANIC_PRODUCTS.filter(p => p.categoryId === catId).length;
+  const results = getCategoryFilteredProducts(catId);
+  if (countNote) {
+    countNote.textContent = 'Showing ' + results.length + ' of ' + totalInCat + (totalInCat === 1 ? ' item' : ' items');
+  }
+  if (!results.length) {
+    wrap.innerHTML =
+      '<div class="empty-state">' +
+        '<div class="empty-icon">' + uiIcon('leaf', 26) + '</div>' +
+        '<p>' + (totalInCat === 0 ? 'No items listed in this collection yet.' : 'No items match your search or stock filter in this category.') + '</p>' +
+        (totalInCat > 0 ? '<button type="button" class="btn-outline btn-sm" id="catPageResetFiltersBtn">Reset Filters</button>' : '') +
+      '</div>';
+    const resetBtn = document.getElementById('catPageResetFiltersBtn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        UI.categorySearch = '';
+        UI.categoryInStock = false;
+        UI.categorySort = 'default';
+        renderCategoryPage(catId);
+      });
+    }
+    return;
+  }
+  wrap.innerHTML = UI.shopViewMode === 'list'
+    ? '<div class="products-list">' + results.map(productListItemHTML).join('') + '</div>'
+    : '<div class="products-grid">' + results.map(productCardHTML).join('') + '</div>';
+  ShopApp._updateWishlistUI();
+}
+
+function renderCategoryPage(catId) {
+  const container = document.getElementById('categoryPageBody');
+  if (!container) return;
+  const id = resolveCategoryId(catId) || catId;
+  const cat = GOORGANIC_CATEGORIES.find(c => c.id === id) || GOORGANIC_CATEGORIES[0];
+  if (!cat) {
+    container.innerHTML = '<div class="empty-state"><p>Category not found.</p><button type="button" class="btn-primary" id="catFallbackShopBtn">Back to Shop</button></div>';
+    document.getElementById('catFallbackShopBtn')?.addEventListener('click', () => navigate('shop'));
+    return;
+  }
+
+  UI.currentCategoryId = cat.id;
+  syncDynamicSeo({
+    canonicalPath: '/category/' + encodeURIComponent(cat.id),
+    description: cat.desc || ('Shop ' + cat.name + ' online from GoOrganic Store, Anna Nagar, Chennai.'),
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: cat.name + ' — GoOrganic Store',
+      description: cat.desc || ('Buy ' + cat.name + ' online in Chennai.'),
+      url: window.location.origin + '/category/' + encodeURIComponent(cat.id)
+    }
+  });
+  const allCatProducts = GOORGANIC_PRODUCTS.filter(p => p.categoryId === cat.id);
+  const inStockCount = allCatProducts.filter(p => p.inStock !== false).length;
+
+  container.innerHTML =
+    '<div class="product-page-bar">' +
+      '<button type="button" class="product-page-back" id="catPageBackBtn">← All Collections &amp; Shop</button>' +
+      '<nav class="product-page-breadcrumb" aria-label="Breadcrumb">' +
+        '<button type="button" class="breadcrumb-link" data-cat-crumb="home">Home</button>' +
+        '<span>/</span>' +
+        '<button type="button" class="breadcrumb-link" data-cat-crumb="shop">Shop</button>' +
+        '<span>/</span>' +
+        '<span>' + esc(cat.name) + '</span>' +
+      '</nav>' +
+    '</div>' +
+
+    '<section class="category-page-hero">' +
+      '<div class="category-page-hero__media">' +
+        '<img src="' + esc(safeImgUrl(cat.img)) + '" alt="' + esc(cat.name) + '">' +
+      '</div>' +
+      '<div class="category-page-hero__copy">' +
+        '<p class="eyebrow">COLLECTION</p>' +
+        '<h1>' + esc(cat.name) + '</h1>' +
+        (cat.desc ? '<p class="category-page-hero__desc">' + esc(cat.desc) + '</p>' : '') +
+        '<div class="category-page-hero__stats">' +
+          '<span><strong>' + allCatProducts.length + '</strong> available ' + (allCatProducts.length === 1 ? 'item' : 'items') + '</span>' +
+          '<span>&middot;</span>' +
+          '<span><strong>' + inStockCount + '</strong> in stock now</span>' +
+        '</div>' +
+      '</div>' +
+    '</section>' +
+
+    '<div class="category-page-switcher" aria-label="Switch collection">' +
+      '<button type="button" class="category-switch-chip" data-all-products-cat="1">All Products (' + GOORGANIC_PRODUCTS.length + ')</button>' +
+      GOORGANIC_CATEGORIES.map(c => (
+        '<button type="button" class="category-switch-chip' + (c.id === cat.id ? ' active' : '') + '" data-cat-switch="' + esc(c.id) + '">' +
+          esc(c.name) +
+        '</button>'
+      )).join('') +
+    '</div>' +
+
+    '<div class="shop-toolbar category-page-toolbar">' +
+      '<div class="toolbar-left">' +
+        '<span class="result-count" id="catPageResultCount">Showing ' + allCatProducts.length + ' items</span>' +
+      '</div>' +
+      '<div class="toolbar-right">' +
+        '<div class="shop-search-wrap">' +
+          '<input type="search" id="catPageSearchInput" placeholder="Search in ' + esc(cat.name) + '…" value="' + esc(UI.categorySearch) + '" autocomplete="off">' +
+          '<button type="button" class="shop-search-clear" id="catPageSearchClear"' + (UI.categorySearch ? '' : ' hidden') + ' aria-label="Clear search">×</button>' +
+        '</div>' +
+        '<label class="cat-instock-toggle">' +
+          '<input type="checkbox" id="catPageInStock"' + (UI.categoryInStock ? ' checked' : '') + '> In Stock Only' +
+        '</label>' +
+        '<select id="catPageSortSelect" class="sort-select" aria-label="Sort products">' +
+          '<option value="default"' + (UI.categorySort === 'default' ? ' selected' : '') + '>Sort: Featured</option>' +
+          '<option value="price-asc"' + (UI.categorySort === 'price-asc' ? ' selected' : '') + '>Price: Low to High</option>' +
+          '<option value="price-desc"' + (UI.categorySort === 'price-desc' ? ' selected' : '') + '>Price: High to Low</option>' +
+          '<option value="new"' + (UI.categorySort === 'new' ? ' selected' : '') + '>New Arrivals</option>' +
+          '<option value="name-asc"' + (UI.categorySort === 'name-asc' ? ' selected' : '') + '>Name: A–Z</option>' +
+        '</select>' +
+        '<div class="view-toggle" role="group" aria-label="View mode">' +
+          '<button type="button" class="view-btn' + (UI.shopViewMode === 'grid' ? ' active' : '') + '" id="catViewGrid" aria-label="Grid view">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' +
+          '</button>' +
+          '<button type="button" class="view-btn' + (UI.shopViewMode === 'list' ? ' active' : '') + '" id="catViewList" aria-label="List view">' +
+            '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>' +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="products-container" id="catPageProducts"></div>';
+
+  renderCategoryProductsGrid(cat.id);
+
+  document.getElementById('catPageBackBtn')?.addEventListener('click', () => {
+    resetShopFiltersSoft();
+    navigate('shop');
+  });
+  container.querySelectorAll('[data-cat-crumb]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-cat-crumb');
+      if (target === 'shop') resetShopFiltersSoft();
+      navigate(target);
+    });
+  });
+  container.querySelectorAll('[data-cat-switch]').forEach(btn => {
+    btn.addEventListener('click', () => selectCategory(btn.getAttribute('data-cat-switch')));
+  });
+
+  const searchIn = document.getElementById('catPageSearchInput');
+  const searchClear = document.getElementById('catPageSearchClear');
+  if (searchIn) {
+    searchIn.addEventListener('input', () => {
+      UI.categorySearch = searchIn.value;
+      if (searchClear) searchClear.hidden = !searchIn.value.trim();
+      renderCategoryProductsGrid(cat.id);
+    });
+  }
+  if (searchClear) {
+    searchClear.addEventListener('click', () => {
+      UI.categorySearch = '';
+      if (searchIn) {
+        searchIn.value = '';
+        searchIn.focus();
+      }
+      searchClear.hidden = true;
+      renderCategoryProductsGrid(cat.id);
+    });
+  }
+  document.getElementById('catPageInStock')?.addEventListener('change', e => {
+    UI.categoryInStock = Boolean(e.target.checked);
+    renderCategoryProductsGrid(cat.id);
+  });
+  document.getElementById('catPageSortSelect')?.addEventListener('change', e => {
+    UI.categorySort = e.target.value || 'default';
+    renderCategoryProductsGrid(cat.id);
+  });
+  const gridBtn = document.getElementById('catViewGrid');
+  const listBtn = document.getElementById('catViewList');
+  if (gridBtn) {
+    gridBtn.addEventListener('click', () => {
+      setShopViewMode('grid');
+      gridBtn.classList.add('active');
+      if (listBtn) listBtn.classList.remove('active');
+      renderCategoryProductsGrid(cat.id);
+    });
+  }
+  if (listBtn) {
+    listBtn.addEventListener('click', () => {
+      setShopViewMode('list');
+      listBtn.classList.add('active');
+      if (gridBtn) gridBtn.classList.remove('active');
+      renderCategoryProductsGrid(cat.id);
+    });
+  }
 }
 
 /* ============================================================
@@ -682,16 +1290,40 @@ function scrollTrack(el, dir) {
 
 function renderHomeCategories() {
   const track = document.getElementById('homeCategoryTrack');
+  const prev = document.getElementById('homeCatPrev');
+  const next = document.getElementById('homeCatNext');
   if (!track) return;
-  track.innerHTML = GOORGANIC_CATEGORIES.map(c => (
-    '<button type="button" class="home-cat-card" data-cat-id="' + esc(c.id) + '" title="' + esc(c.desc) + '">' +
-      '<span class="home-cat-card__img-wrap">' +
-        '<img src="' + esc(c.img) + '" alt="' + esc(c.name) + '" loading="lazy">' +
+  if (!GOORGANIC_CATEGORIES.length) {
+    track.innerHTML = '<p class="empty-note">No categories added yet.</p>';
+    if (prev) prev.hidden = true;
+    if (next) next.hidden = true;
+    return;
+  }
+  if (prev) prev.hidden = false;
+  if (next) next.hidden = false;
+  const counts = getCategoryCountMap();
+  const activeCats = ShopApp.filters.categories || [];
+  const allProductsHomeCard =
+    '<button type="button" class="home-cat-card home-cat-card--all" data-all-products-cat="1" title="Browse all organic products">' +
+      '<span class="home-cat-card__img-wrap home-cat-card__img-wrap--all">' +
+        uiIcon('leaf', 28) +
       '</span>' +
-      '<span class="home-cat-card__name">' + esc(c.name) + '</span>' +
-      '<span class="home-cat-card__desc">' + esc(c.desc) + '</span>' +
-    '</button>'
-  )).join('');
+      '<span class="home-cat-card__name">All Products</span>' +
+      '<span class="home-cat-card__count">' + GOORGANIC_PRODUCTS.length + ' products</span>' +
+    '</button>';
+  track.innerHTML = allProductsHomeCard + GOORGANIC_CATEGORIES.map(c => {
+    const n = counts[c.id] || 0;
+    const isActive = activeCats.includes(c.id);
+    return (
+      '<button type="button" class="home-cat-card' + (isActive ? ' is-active' : '') + '" data-cat-id="' + esc(c.id) + '" title="' + esc(c.desc) + '">' +
+        '<span class="home-cat-card__img-wrap">' +
+          '<img src="' + esc(safeImgUrl(c.img)) + '" alt="' + esc(c.name) + '" loading="lazy">' +
+        '</span>' +
+        '<span class="home-cat-card__name">' + esc(c.name) + '</span>' +
+        '<span class="home-cat-card__count">' + n + (n === 1 ? ' product' : ' products') + '</span>' +
+      '</button>'
+    );
+  }).join('');
 }
 
 function renderHomeFeatured() {
@@ -699,16 +1331,20 @@ function renderHomeFeatured() {
   if (!grid) return;
   const featured = GOORGANIC_PRODUCTS.filter(p => p.isFeatured);
   grid.innerHTML = featured.map(productCardHTML).join('') ||
-    '<p class="empty-note">No featured products right now.</p>';
+    '<p class="empty-note">No featured products yet.</p>';
 }
 
 function renderHomeBestsellers() {
   const track = document.getElementById('bestsellerTrack');
+  const prev = document.getElementById('bestsellerPrev');
+  const next = document.getElementById('bestsellerNext');
   if (!track) return;
   track.classList.add('bestsellers-track');
   const list = GOORGANIC_PRODUCTS.filter(p => p.isBestseller);
+  if (prev) prev.hidden = !list.length;
+  if (next) next.hidden = !list.length;
   track.innerHTML = list.map(productCardHTML).join('') ||
-    '<p class="empty-note">Curated bestsellers coming soon.</p>';
+    '<p class="empty-note">No bestsellers yet.</p>';
 }
 
 function renderHome() {
@@ -733,6 +1369,11 @@ function syncFilterControlsFromState() {
   $$('#filterDrawerBody input[type="checkbox"][data-cat-id]').forEach(cb => {
     cb.checked = f.categories.includes(cb.getAttribute('data-cat-id'));
   });
+  $$('#homeCategoryTrack .home-cat-card').forEach(card => {
+    card.classList.toggle('is-active', f.categories.includes(card.getAttribute('data-cat-id')));
+  });
+  const clearCatBtn = document.getElementById('clearCatFiltersBtn');
+  if (clearCatBtn) clearCatBtn.hidden = !f.categories.length;
 
   const minS = document.getElementById('priceMinSlider');
   const maxS = document.getElementById('priceMaxSlider');
@@ -762,8 +1403,7 @@ function syncFilterControlsFromState() {
     if (el) el.checked = !!f[map[id]];
   });
 
-  const shopSearch = document.getElementById('shopSearchInput');
-  if (shopSearch && shopSearch.value !== f.search) shopSearch.value = f.search || '';
+  syncSearchInputs(f.search || '');
 
   const sort = document.getElementById('sortSelect');
   if (sort) sort.value = f.sort || 'default';
@@ -771,14 +1411,29 @@ function syncFilterControlsFromState() {
   syncDrawerFilterMirrors();
 }
 
-function buildCategoryFilters() {
+function buildCategoryFilters(filterTerm = '') {
   const list = document.getElementById('filterCategoryList');
   if (!list) return;
-  list.innerHTML = GOORGANIC_CATEGORIES.map(c => {
-    const count = GOORGANIC_PRODUCTS.filter(p => p.categoryId === c.id).length;
+  if (!GOORGANIC_CATEGORIES.length) {
+    list.innerHTML = '<p class="empty-note" style="padding:8px 0;">No categories yet.</p>';
+    return;
+  }
+  const clean = String(filterTerm || '').trim().toLowerCase();
+  const counts = getCategoryCountMap();
+  const active = ShopApp.filters.categories || [];
+  const filtered = GOORGANIC_CATEGORIES.filter(c =>
+    !clean || c.name.toLowerCase().includes(clean)
+  );
+  if (!filtered.length) {
+    list.innerHTML = '<p class="empty-note" style="padding:8px 0;">No matching categories.</p>';
+    return;
+  }
+  list.innerHTML = filtered.map(c => {
+    const count = counts[c.id] || 0;
+    const checked = active.includes(c.id);
     return (
       '<label class="filter-checkbox">' +
-        '<input type="checkbox" data-cat-id="' + esc(c.id) + '"> ' +
+        '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' + (checked ? ' checked' : '') + '> ' +
         esc(c.name) +
         '<span class="filter-checkbox__count">' + count + '</span>' +
       '</label>'
@@ -947,12 +1602,17 @@ function renderShopProducts() {
   setShopViewMode(UI.shopViewMode);
 
   if (!results.length) {
-    container.innerHTML =
-      '<div class="empty-state">' +
-        '<div class="empty-icon">🌿</div>' +
-        '<p>No products match your filters.</p>' +
-        '<button type="button" class="btn-primary" id="emptyClearFilters">Clear filters</button>' +
-      '</div>';
+    container.innerHTML = total === 0
+      ? '<div class="empty-state">' +
+          '<div class="empty-icon">' + uiIcon('leaf', 26) + '</div>' +
+          '<h3>No products available yet</h3>' +
+          '<p>Products added to the store catalogue will appear here.</p>' +
+        '</div>'
+      : '<div class="empty-state">' +
+          '<div class="empty-icon">' + uiIcon('leaf', 26) + '</div>' +
+          '<p>' + (ShopApp.filters.search ? 'No products matching “' + esc(ShopApp.filters.search) + '”.' : 'No products match your filters.') + '</p>' +
+          '<button type="button" class="btn-primary" id="emptyClearFilters">Clear filters</button>' +
+        '</div>';
     const btn = document.getElementById('emptyClearFilters');
     if (btn) btn.addEventListener('click', clearAllFilters);
     return;
@@ -982,13 +1642,15 @@ function syncDrawerFilterMirrors() {
       '<div class="filter-group">' +
         '<h4>Categories</h4>' +
         '<div class="filter-category-list" id="drawerCategoryList">' +
-          GOORGANIC_CATEGORIES.map(c => (
-            '<label class="filter-checkbox">' +
-              '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' +
-                (ShopApp.filters.categories.includes(c.id) ? ' checked' : '') + '> ' +
-              esc(c.name) +
-            '</label>'
-          )).join('') +
+          (GOORGANIC_CATEGORIES.length
+            ? GOORGANIC_CATEGORIES.map(c => (
+                '<label class="filter-checkbox">' +
+                  '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' +
+                    (ShopApp.filters.categories.includes(c.id) ? ' checked' : '') + '> ' +
+                  esc(c.name) +
+                '</label>'
+              )).join('')
+            : '<p class="empty-note">No categories yet.</p>') +
         '</div>' +
       '</div>' +
       '<div class="filter-group">' +
@@ -1054,175 +1716,250 @@ function renderShop() {
 }
 
 /* ============================================================
-   10. PRODUCT MODAL
+   10. PRODUCT DETAIL PAGE (#view-product)
    ============================================================ */
 
-function openProductModal(productId) {
-  const p = findProduct(productId);
-  if (!p) return;
-  trackBrowse(p.id);
+function renderProductPage(productId) {
+  const container = document.getElementById('productPageBody');
+  if (!container) return;
 
-  const body = document.getElementById('productModalBody');
-  const overlay = document.getElementById('productModalOverlay');
-  if (!body || !overlay) return;
+  const p = findProduct(productId);
+  if (!p) {
+    container.innerHTML =
+      '<div class="product-page-missing">' +
+        '<h2>Product not found</h2>' +
+        '<p>This item may no longer be available in our catalogue.</p>' +
+        '<button type="button" class="btn-primary" id="productBackBtn">← Back to Shop</button>' +
+      '</div>';
+    const backBtn = document.getElementById('productBackBtn');
+    if (backBtn) backBtn.addEventListener('click', () => navigate('shop'));
+    return;
+  }
+
+  trackBrowse(p.id);
+  UI.currentProductId = p.id;
+  syncDynamicSeo({
+    canonicalPath: '/product/' + encodeURIComponent(p.id),
+    description: p.desc || ('Buy ' + p.name + (p.unit ? ' (' + p.unit + ')' : '') + ' from GoOrganic Store, Chennai.'),
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: p.name,
+      sku: p.id,
+      description: p.desc || p.name,
+      image: p.img ? [new URL(p.img, window.location.origin).href] : undefined,
+      offers: {
+        '@type': 'Offer',
+        priceCurrency: 'INR',
+        price: String(Number(p.price || 0)),
+        availability: p.inStock === false ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock'
+      }
+    }
+  });
 
   const wished = ShopApp.isInWishlist(p.id);
   const related = GOORGANIC_PRODUCTS
-    .filter(x => x.categoryId === p.categoryId && x.id !== p.id);
+    .filter(x => x.categoryId === p.categoryId && x.id !== p.id)
+    .slice(0, 8);
   const oos = p.inStock === false;
   const disc = hasDiscount(p);
+  const descriptionText = (p.desc || '').trim()
+    || 'Fresh organic produce and traditional pantry staples sourced from GoOrganic Anna Nagar.';
 
-  body.innerHTML =
-    '<div class="modal-inner">' +
-      '<div class="modal-gallery">' +
-        '<div class="modal-gallery__image-wrap">' +
-          '<img class="modal-gallery__main" src="' + esc(p.img) + '" alt="' + esc(p.name) + '">' +
-        '</div>' +
-        '<div class="modal-note-section">' +
-          '<div class="modal-note-header">' +
-            '<span class="modal-note-title">📝 Note / Instructions</span>' +
-          '</div>' +
-          '<textarea class="modal-note-input" id="modalProductNote" placeholder="Add custom notes or special requests for this item (e.g., ripeness, packaging preference)..." rows="3"></textarea>' +
+  container.innerHTML =
+    '<div class="product-page-bar">' +
+      '<button type="button" class="product-page-back" id="productPageBackBtn">' +
+        uiIcon('arrow-left', 16) + ' Back to Products' +
+      '</button>' +
+      '<nav class="product-page-breadcrumb" aria-label="Breadcrumb">' +
+        '<button type="button" class="breadcrumb-link" data-crumb-view="shop">Shop</button>' +
+        '<span aria-hidden="true">/</span>' +
+        '<button type="button" class="breadcrumb-link" data-crumb-cat="' + esc(p.categoryId) + '">' + esc(p.categoryName) + '</button>' +
+        '<span aria-hidden="true">/</span>' +
+        '<span>' + esc(p.name) + '</span>' +
+      '</nav>' +
+    '</div>' +
+
+    '<div class="product-page-hero">' +
+      '<div class="product-page-media">' +
+        '<div class="product-page-img-frame">' +
+          '<img class="product-page-img" src="' + esc(safeImgUrl(p.img)) + '" alt="' + esc(p.name) + '">' +
         '</div>' +
       '</div>' +
-      '<div class="modal-info">' +
-        '<div class="modal-info__tags">' +
+
+      '<div class="product-page-info">' +
+        '<div class="product-page-tags">' +
           (p.tag ? '<span class="pcard-tag">' + esc(p.tag) + '</span>' : '') +
           (p.isNew ? '<span class="pcard-tag pcard-tag--new">NEW</span>' : '') +
           (p.isTraditional ? '<span class="pcard-tag">TRADITIONAL</span>' : '') +
         '</div>' +
-        '<p class="eyebrow">' + esc(p.categoryName) + '</p>' +
-        '<h2 class="modal-info__name">' + esc(p.name) + '</h2>' +
-        '<p class="modal-info__unit">' + esc(p.unit) + ' · ' + (oos ? 'Out of stock' : 'In stock') + '</p>' +
-        '<div class="modal-info__price-row">' +
-          '<span class="modal-info__price">' + money(p.price) + '</span>' +
-          (disc ? '<span class="modal-info__mrp">' + money(p.originalPrice) + '</span>' : '') +
-          (disc ? '<span class="modal-info__discount">' + discountPct(p) + '% off</span>' : '') +
+        '<button type="button" class="product-page-cat-link" data-crumb-cat="' + esc(p.categoryId) + '">' + esc(p.categoryName) + '</button>' +
+        '<h1 class="product-page-title">' + esc(p.name) + '</h1>' +
+        '<p class="product-page-meta">' +
+          esc(p.unit || 'Standard pack') +
+          ' · <span class="product-page-stock ' + (oos ? 'is-oos' : 'is-in') + '">' +
+            (oos ? 'Out of stock' : 'In stock') +
+          '</span>' +
+        '</p>' +
+
+        '<div class="product-page-price-row">' +
+          '<span class="product-page-price">' + money(p.price) + '</span>' +
+          (disc ? '<span class="product-page-mrp">' + money(p.originalPrice) + '</span>' : '') +
+          (disc ? '<span class="product-page-discount">' + discountPct(p) + '% off</span>' : '') +
         '</div>' +
-        '<p class="modal-info__desc">' + esc(p.desc || '') + '</p>' +
-        '<div class="modal-qty-row">' +
-          '<div class="qty-selector" data-modal-qty>' +
+
+        '<div class="product-page-desc-box">' +
+          '<h2>Product Description</h2>' +
+          '<p class="product-page-desc">' + esc(descriptionText) + '</p>' +
+        '</div>' +
+
+        '<div class="product-page-actions">' +
+          '<div class="qty-selector" data-product-qty>' +
             '<button type="button" class="qty-btn" data-qty-delta="-1" aria-label="Decrease">−</button>' +
-            '<span class="qty-value" id="modalQtyValue">1</span>' +
+            '<span class="qty-value" id="productQtyValue">1</span>' +
             '<button type="button" class="qty-btn" data-qty-delta="1" aria-label="Increase">+</button>' +
           '</div>' +
           (oos
             ? '<button type="button" class="btn-primary" disabled>Out of Stock</button>'
-            : '<button type="button" class="btn-primary" id="modalAddBtn" data-pid="' + esc(p.id) + '">Add to Cart</button>') +
-          '<button type="button" class="btn-outline" id="modalWishBtn" data-wish-id="' + esc(p.id) + '">' +
-            (wished ? '♥ Wishlisted' : '♡ Wishlist') +
+            : '<button type="button" class="btn-primary' + ((ShopApp.cart[p.id] || 0) > 0 ? ' is-added' : '') + '" id="productPageAddBtn" data-pid="' + esc(p.id) + '">' +
+                ((ShopApp.cart[p.id] || 0) > 0
+                  ? uiIcon('check', 15) + ' Added (' + Number(ShopApp.cart[p.id]) + ' in cart) · Add 1 more · ' + money(p.price)
+                  : 'Add to Cart · ' + money(p.price)) +
+              '</button>') +
+          '<button type="button" class="btn-outline" id="productPageWishBtn" data-wish-id="' + esc(p.id) + '">' +
+            uiIcon('heart', 16) + ' ' + (wished ? 'Wishlisted' : 'Wishlist') +
           '</button>' +
         '</div>' +
-        (related.length
-          ? '<div class="modal-related">' +
-              '<div class="modal-related-header">' +
-                '<h3>Similar Products</h3>' +
-                '<div class="modal-related-nav">' +
-                  '<button type="button" class="modal-nav-arrow" id="modalRelatedPrev" aria-label="Previous similar product" title="Previous product">‹</button>' +
-                  '<span class="modal-nav-count" id="modalRelatedCount">1 / ' + related.length + '</span>' +
-                  '<button type="button" class="modal-nav-arrow" id="modalRelatedNext" aria-label="Next similar product" title="Next product">›</button>' +
-                '</div>' +
-              '</div>' +
-              '<div class="modal-related-carousel" id="modalRelatedCarousel">' +
-                '<div class="modal-related-track" id="modalRelatedTrack">' +
-                  related.map(productCardHTML).join('') +
-                '</div>' +
-              '</div>' +
-            '</div>'
-          : '') +
+        '<div class="product-page-cart-note" id="productPageCartNote"' + ((ShopApp.cart[p.id] || 0) > 0 ? '' : ' hidden') + '>' +
+          '<span>' + uiIcon('check', 14) + ' <strong>' + Number(ShopApp.cart[p.id] || 0) + '</strong> in your cart — click Add more above if needed.</span>' +
+          '<button type="button" class="text-link" id="productPageViewCartBtn">View Cart →</button>' +
+        '</div>' +
+
+        '<ul class="product-page-highlights">' +
+          '<li>' + uiIcon('check', 15) + ' Grown without synthetic pesticides</li>' +
+          '<li>' + uiIcon('check', 15) + ' Direct farmer sourcing &amp; quality check</li>' +
+          '<li>' + uiIcon('check', 15) + ' Packed fresh at GoOrganic Anna Nagar</li>' +
+        '</ul>' +
       '</div>' +
-    '</div>';
+    '</div>' +
 
-  openOverlay(overlay);
+    (related.length
+      ? '<section class="product-page-similar" aria-label="Similar Products">' +
+          '<div class="product-similar-header">' +
+            '<div>' +
+              '<p class="eyebrow">FROM ' + esc(p.categoryName.toUpperCase()) + '</p>' +
+              '<h2>Similar Products</h2>' +
+            '</div>' +
+            '<button type="button" class="btn-outline" data-crumb-cat="' + esc(p.categoryId) + '">View all in ' + esc(p.categoryName) + ' →</button>' +
+          '</div>' +
+          '<div class="products-grid product-similar-grid">' +
+            related.map(productCardHTML).join('') +
+          '</div>' +
+        '</section>'
+      : '');
 
-  // Restore saved note for this product if any exists in sessionStorage
-  const noteInput = document.getElementById('modalProductNote');
-  if (noteInput) {
-    const savedNotes = JSON.parse(sessionStorage.getItem('product_notes') || '{}');
-    if (savedNotes[p.id]) {
-      noteInput.value = savedNotes[p.id];
-    }
-    noteInput.addEventListener('input', () => {
-      const notes = JSON.parse(sessionStorage.getItem('product_notes') || '{}');
-      notes[p.id] = noteInput.value;
-      sessionStorage.setItem('product_notes', JSON.stringify(notes));
+  const backBtn = document.getElementById('productPageBackBtn');
+  if (backBtn) {
+    backBtn.addEventListener('click', () => {
+      const targetView = (UI.lastBrowseView && UI.lastBrowseView !== 'product') ? UI.lastBrowseView : 'shop';
+      navigate(
+        targetView,
+        targetView === 'category' && UI.currentCategoryId
+          ? { cat: UI.currentCategoryId, pushHistory: true }
+          : { pushHistory: true }
+      );
     });
   }
 
-  // Similar products arrow navigation
-  if (related.length) {
-    let relatedIndex = 0;
-    const track = document.getElementById('modalRelatedTrack');
-    const countLabel = document.getElementById('modalRelatedCount');
-    const prevBtn = document.getElementById('modalRelatedPrev');
-    const nextBtn = document.getElementById('modalRelatedNext');
+  container.querySelectorAll('[data-crumb-view]').forEach(btn => {
+    btn.addEventListener('click', () => navigate(btn.getAttribute('data-crumb-view')));
+  });
 
-    const updateCarousel = () => {
-      if (track) {
-        const card = track.querySelector('.product-card-app');
-        if (card) {
-          const cardWidth = card.offsetWidth + 14; // card width + gap
-          track.style.transform = `translateX(-${relatedIndex * cardWidth}px)`;
-        }
-      }
-      if (countLabel) {
-        countLabel.textContent = `${relatedIndex + 1} / ${related.length}`;
-      }
-      if (prevBtn) prevBtn.disabled = relatedIndex === 0;
-      if (nextBtn) nextBtn.disabled = relatedIndex >= related.length - 1;
-    };
-
-    if (prevBtn) {
-      prevBtn.addEventListener('click', () => {
-        if (relatedIndex > 0) {
-          relatedIndex--;
-          updateCarousel();
-        }
-      });
-    }
-
-    if (nextBtn) {
-      nextBtn.addEventListener('click', () => {
-        if (relatedIndex < related.length - 1) {
-          relatedIndex++;
-          updateCarousel();
-        }
-      });
-    }
-
-    updateCarousel();
-  }
+  container.querySelectorAll('[data-crumb-cat]').forEach(btn => {
+    btn.addEventListener('click', () => selectCategory(btn.getAttribute('data-crumb-cat')));
+  });
 
   let qty = 1;
-  const qtyEl = document.getElementById('modalQtyValue');
-  body.querySelectorAll('[data-qty-delta]').forEach(btn => {
+  const qtyEl = document.getElementById('productQtyValue');
+  function refreshProductPageAddButton() {
+    const addEl = document.getElementById('productPageAddBtn');
+    const noteEl = document.getElementById('productPageCartNote');
+    const inCartQty = Number(ShopApp.cart[p.id] || 0);
+    if (addEl) {
+      addEl.classList.toggle('is-added', inCartQty > 0);
+      addEl.innerHTML = inCartQty > 0
+        ? uiIcon('check', 15) + ' Added (' + inCartQty + ' in cart) · Add ' + qty + ' more · ' + money(p.price * qty)
+        : 'Add to Cart · ' + money(p.price * qty);
+    }
+    if (noteEl) {
+      noteEl.hidden = inCartQty <= 0;
+      const strong = noteEl.querySelector('strong');
+      if (strong) strong.textContent = String(inCartQty);
+    }
+  }
+
+  container.querySelectorAll('[data-qty-delta]').forEach(btn => {
     btn.addEventListener('click', () => {
       const d = Number(btn.getAttribute('data-qty-delta'));
       qty = Math.max(1, qty + d);
       if (qtyEl) qtyEl.textContent = String(qty);
+      refreshProductPageAddButton();
     });
   });
 
-  const addBtn = document.getElementById('modalAddBtn');
+  const addBtn = document.getElementById('productPageAddBtn');
   if (addBtn) {
     addBtn.addEventListener('click', () => {
-      ShopApp.addToCart(p.id, qty); // ShopApp.toast handles feedback
+      const limit = cartStockLimit(p);
+      const current = Number(ShopApp.cart[p.id] || 0);
+      if (limit > 0 && current + qty > limit) {
+        const remaining = Math.max(0, limit - current);
+        if (remaining <= 0) {
+          showToast('Maximum available quantity reached for this item', 'info');
+          return;
+        }
+        ShopApp.addToCart(p.id, remaining);
+      } else {
+        ShopApp.addToCart(p.id, qty);
+      }
+      refreshProductPageAddButton();
     });
   }
 
-  const wishBtn = document.getElementById('modalWishBtn');
+  const viewCartBtn = document.getElementById('productPageViewCartBtn');
+  if (viewCartBtn) {
+    viewCartBtn.addEventListener('click', () => navigate('cart'));
+  }
+
+  const wishBtn = document.getElementById('productPageWishBtn');
   if (wishBtn) {
     wishBtn.addEventListener('click', () => {
       const now = ShopApp.toggleWishlist(p.id);
-      wishBtn.textContent = now ? '♥ Wishlisted' : '♡ Wishlist';
+      wishBtn.innerHTML = uiIcon('heart', 16) + ' ' + (now ? 'Wishlisted' : 'Wishlist');
       ShopApp._updateWishlistUI();
       if (ShopApp.activeView === 'wishlist') renderWishlist();
     });
   }
+
+  ShopApp._updateWishlistUI();
+}
+
+function openProductPage(productId) {
+  const p = findProduct(productId);
+  if (!p) return;
+  UI.currentProductId = p.id;
+  navigate('product', { pid: p.id, pushHistory: true });
+}
+
+function openProductModal(productId) {
+  openProductPage(productId);
 }
 
 function closeProductModal() {
-  closeOverlay(document.getElementById('productModalOverlay'));
+  if (ShopApp.activeView === 'product') {
+    const targetView = (UI.lastBrowseView && UI.lastBrowseView !== 'product') ? UI.lastBrowseView : 'shop';
+    navigate(targetView);
+  }
 }
 
 /* ============================================================
@@ -1256,57 +1993,103 @@ function renderWishlist() {
    12. CART & CHECKOUT
    ============================================================ */
 
+function cartStockLimit(product) {
+  if (!product || product.inStock === false) return 0;
+  const qty = Number(product.stockQty);
+  if (Number.isFinite(qty) && qty > 0) return Math.min(20, qty);
+  return 20;
+}
+
 function renderCart() {
   const list = document.getElementById('cartItemsList');
   const empty = document.getElementById('cartEmpty');
   const summary = document.getElementById('cartSummaryCol');
   const layout = document.getElementById('cartLayout');
+  const topBar = document.getElementById('cartTopBar');
+  const topCount = document.getElementById('cartTopCount');
   if (!list) return;
 
   const entries = Object.entries(ShopApp.cart)
     .map(([id, qty]) => ({ product: findProduct(id), qty }))
-    .filter(x => x.product);
+    .filter(x => x.product && x.qty > 0);
 
   if (!entries.length) {
     list.innerHTML = '';
     if (empty) { empty.hidden = false; empty.removeAttribute('hidden'); }
+    if (topBar) { topBar.hidden = true; topBar.setAttribute('hidden', ''); }
     if (summary) summary.style.display = 'none';
     if (layout) layout.classList.add('is-empty');
-    updateCartSummary(0, 0);
+    updateCartSummary(0, 0, 0);
     return;
   }
 
   if (empty) { empty.hidden = true; empty.setAttribute('hidden', ''); }
+  if (topBar) { topBar.hidden = false; topBar.removeAttribute('hidden'); }
   if (summary) summary.style.display = '';
   if (layout) layout.classList.remove('is-empty');
 
-  list.innerHTML = entries.map(({ product: p, qty }) => (
-    '<div class="cart-item" data-cart-id="' + esc(p.id) + '">' +
-      '<img class="cart-item__img" src="' + esc(p.img) + '" alt="' + esc(p.name) + '" data-open-product="' + esc(p.id) + '">' +
-      '<div class="cart-item__info">' +
-        '<h3 class="cart-item__name" data-open-product="' + esc(p.id) + '">' + esc(p.name) + '</h3>' +
-        '<p class="cart-item__unit">' + esc(p.unit) + ' · ' + money(p.price) + ' each</p>' +
-        '<div class="cart-item__actions">' +
-          '<div class="qty-selector">' +
-            '<button type="button" class="qty-btn" data-cart-delta="-1" data-id="' + esc(p.id) + '">−</button>' +
-            '<span class="qty-value">' + qty + '</span>' +
-            '<button type="button" class="qty-btn" data-cart-delta="1" data-id="' + esc(p.id) + '">+</button>' +
+  const count = ShopApp.getCartCount();
+  if (topCount) {
+    topCount.textContent =
+      entries.length + (entries.length === 1 ? ' product' : ' products') +
+      ' · ' + count + (count === 1 ? ' unit' : ' units');
+  }
+
+  let totalSavings = 0;
+  let hasOos = false;
+
+  list.innerHTML = entries.map(({ product: p, qty }) => {
+    const maxQty = cartStockLimit(p);
+    const oos = p.inStock === false || maxQty === 0;
+    if (oos) hasOos = true;
+    const atLimit = !oos && qty >= maxQty;
+    const disc = hasDiscount(p);
+    if (disc) totalSavings += (p.originalPrice - p.price) * qty;
+    const lineTotal = p.price * qty;
+
+    return (
+      '<div class="cart-item' + (oos ? ' is-oos' : '') + '" data-cart-id="' + esc(p.id) + '">' +
+        '<img class="cart-item__img" src="' + esc(safeImgUrl(p.img)) + '" alt="' + esc(p.name) + '" data-open-product="' + esc(p.id) + '">' +
+        '<div class="cart-item__info">' +
+          '<h3 class="cart-item__name" data-open-product="' + esc(p.id) + '">' + esc(p.name) + '</h3>' +
+          '<p class="cart-item__unit">' +
+            esc(p.unit || 'Standard pack') + ' · ' + money(p.price) + ' each' +
+            (disc ? ' <span class="cart-item__mrp">' + money(p.originalPrice) + '</span>' : '') +
+          '</p>' +
+          (oos
+            ? '<p class="cart-item__stock-warn">Currently out of stock — remove or move to wishlist before checkout</p>'
+            : (qty > maxQty
+                ? '<p class="cart-item__stock-warn">Only ' + maxQty + ' unit(s) available in stock</p>'
+                : '')) +
+          '<div class="cart-item__actions">' +
+            '<div class="qty-selector">' +
+              '<button type="button" class="qty-btn" data-cart-delta="-1" data-id="' + esc(p.id) + '" aria-label="Decrease quantity">−</button>' +
+              '<span class="qty-value">' + qty + '</span>' +
+              '<button type="button" class="qty-btn" data-cart-delta="1" data-id="' + esc(p.id) + '" aria-label="Increase quantity"' + (oos || atLimit ? ' disabled' : '') + '>+</button>' +
+            '</div>' +
+            '<button type="button" class="cart-item__move-wish" data-move-wish="' + esc(p.id) + '">Move to Wishlist</button>' +
+            '<button type="button" class="cart-item__remove" data-remove-id="' + esc(p.id) + '">Remove</button>' +
           '</div>' +
-          '<button type="button" class="cart-item__remove" data-remove-id="' + esc(p.id) + '">Remove</button>' +
         '</div>' +
-      '</div>' +
-      '<div class="cart-item__price-col">' +
-        '<span class="cart-item__price">' + money(p.price * qty) + '</span>' +
-      '</div>' +
-    '</div>'
-  )).join('');
+        '<div class="cart-item__price-col">' +
+          '<span class="cart-item__price">' + money(lineTotal) + '</span>' +
+          (disc ? '<span class="cart-item__savings">Save ' + money((p.originalPrice - p.price) * qty) + '</span>' : '') +
+        '</div>' +
+      '</div>'
+    );
+  }).join('');
+
+  const checkoutBtn = document.getElementById('checkoutBtn');
+  if (checkoutBtn) {
+    checkoutBtn.disabled = hasOos;
+    checkoutBtn.title = hasOos ? 'Remove out-of-stock items to proceed' : '';
+  }
 
   const subtotal = ShopApp.getCartTotal();
-  const count = ShopApp.getCartCount();
-  updateCartSummary(count, subtotal);
+  updateCartSummary(count, subtotal, totalSavings);
 }
 
-function updateCartSummary(count, subtotal) {
+function updateCartSummary(count, subtotal, savings) {
   const delivery = deliveryCharge(subtotal);
   const total = subtotal + delivery;
   const itemEl = document.getElementById('summaryItemCount');
@@ -1317,15 +2100,66 @@ function updateCartSummary(count, subtotal) {
   if (subEl) subEl.textContent = money(subtotal);
   if (delEl) delEl.textContent = delivery === 0 ? 'Free' : money(delivery);
   if (totEl) totEl.textContent = money(total);
+
+  const savRow = document.getElementById('summarySavingsRow');
+  const savEl = document.getElementById('summarySavings');
+  if (savRow && savEl) {
+    if (savings > 0) {
+      savRow.hidden = false;
+      savRow.removeAttribute('hidden');
+      savEl.textContent = '−' + money(savings);
+    } else {
+      savRow.hidden = true;
+      savRow.setAttribute('hidden', '');
+    }
+  }
+
+  const freeText = document.getElementById('cartFreeDeliveryText');
+  const freeFill = document.getElementById('cartFreeDeliveryFill');
+  const freeBox = document.getElementById('cartFreeDeliveryBox');
+  if (freeText && freeFill) {
+    const pct = Math.min(100, Math.round((subtotal / FREE_DELIVERY_MIN) * 100));
+    freeFill.style.width = pct + '%';
+    if (subtotal >= FREE_DELIVERY_MIN) {
+      freeText.innerHTML = uiIcon('check', 14) + ' <strong>Free delivery unlocked!</strong> Saving ₹50 delivery fee';
+      if (freeBox) freeBox.classList.add('is-unlocked');
+    } else {
+      const rem = FREE_DELIVERY_MIN - subtotal;
+      freeText.innerHTML = 'Add <strong>' + money(rem) + '</strong> more for <strong>Free Delivery</strong>';
+      if (freeBox) freeBox.classList.remove('is-unlocked');
+    }
+  }
+
+  updateCheckoutSubmitLabel(total);
+}
+
+function updateCheckoutSubmitLabel(total) {
   const checkoutTotal = document.getElementById('checkoutTotal');
   if (checkoutTotal) checkoutTotal.textContent = money(total);
+  const submitBtn = document.getElementById('checkoutSubmitBtn');
+  if (!submitBtn) return;
+  const paymentEl = document.querySelector('#checkoutForm input[name="payment"]:checked');
+  const method = paymentEl ? paymentEl.value : 'cod';
+  submitBtn.innerHTML = (method === 'cod'
+    ? 'Place COD Order · <span id="checkoutTotal">' + money(total) + '</span> ↗'
+    : 'Pay <span id="checkoutTotal">' + money(total) + '</span> via Razorpay ↗');
 }
 
 function openCheckoutModal() {
-  if (!ShopApp.getCartCount()) {
+  const entries = Object.entries(ShopApp.cart)
+    .map(([id, qty]) => ({ product: findProduct(id), qty }))
+    .filter(x => x.product && x.qty > 0);
+  if (!entries.length) {
     showToast('Your cart is empty', 'error');
     return;
   }
+  const oosItem = entries.find(x => x.product.inStock === false || x.qty > cartStockLimit(x.product));
+  if (oosItem) {
+    showToast('Please update stock or remove unavailable items in your cart first', 'error');
+    navigate('cart');
+    return;
+  }
+
   const user = ShopApp.currentUser || {};
   const name = document.getElementById('coName');
   const phone = document.getElementById('coPhone');
@@ -1334,16 +2168,184 @@ function openCheckoutModal() {
   if (name) name.value = user.name || user.fullName || '';
   if (phone) phone.value = user.phone || user.mobile || '';
   if (email) email.value = user.email || '';
-  if (address) {
-    const addresses = readJSON(STORAGE.addresses, []);
-    address.value = user.address || (addresses[0] && addresses[0].line) || '';
+
+  const savedWrap = document.getElementById('coSavedAddresses');
+  if (savedWrap) {
+    if (LIVE_ADDRESSES.length) {
+      savedWrap.hidden = false;
+      savedWrap.removeAttribute('hidden');
+      savedWrap.innerHTML =
+        '<span class="co-saved-label">Saved Addresses:</span>' +
+        '<div class="co-saved-chips">' +
+          LIVE_ADDRESSES.map((a, idx) => {
+            const full = [a.line1, a.line2, a.city, a.pincode].filter(Boolean).join(', ');
+            return '<button type="button" class="co-addr-chip' + (idx === 0 ? ' active' : '') + '" data-fill-address="' + esc(full) + '">' +
+              esc(a.label || 'Address') + (a.pincode ? ' · ' + esc(a.pincode) : '') +
+            '</button>';
+          }).join('') +
+        '</div>';
+    } else {
+      savedWrap.hidden = true;
+      savedWrap.setAttribute('hidden', '');
+      savedWrap.innerHTML = '';
+    }
   }
-  updateCartSummary(ShopApp.getCartCount(), ShopApp.getCartTotal());
+
+  if (address) {
+    const firstAddr = LIVE_ADDRESSES[0];
+    const formattedFirst = firstAddr
+      ? [firstAddr.line1, firstAddr.line2, firstAddr.city, firstAddr.pincode].filter(Boolean).join(', ')
+      : '';
+    address.value = user.address || formattedFirst || '';
+  }
+  UI.checkoutCoords = null;
+  if (address && !document.getElementById('coUseGpsBtn') && address.parentElement) {
+    const gpsRow = document.createElement('div');
+    gpsRow.className = 'gps-locate-row';
+    gpsRow.innerHTML =
+      '<span>Delivery Address</span>' +
+      '<button type="button" class="gps-locate-btn" id="coUseGpsBtn">' +
+        uiIcon('map-pin', 14) + ' Use Current GPS Location' +
+      '</button>';
+    address.parentElement.insertBefore(gpsRow, address);
+    const noteEl = document.createElement('p');
+    noteEl.className = 'gps-status-note';
+    noteEl.id = 'coLocationStatus';
+    noteEl.hidden = true;
+    address.insertAdjacentElement('afterend', noteEl);
+  }
+  const coStatus = document.getElementById('coLocationStatus');
+  if (coStatus) {
+    coStatus.hidden = true;
+    coStatus.setAttribute('hidden', '');
+    coStatus.textContent = '';
+  }
+
+  const subtotal = ShopApp.getCartTotal();
+  const delivery = deliveryCharge(subtotal);
+  const total = subtotal + delivery;
+  const count = ShopApp.getCartCount();
+  const summaryEl = document.getElementById('coOrderSummary');
+  if (summaryEl) {
+    summaryEl.innerHTML =
+      '<div class="co-summary-row"><span>' + count + ' item(s)</span><span>Subtotal ' + money(subtotal) + '</span></div>' +
+      '<div class="co-summary-row"><span>Delivery: ' + (delivery === 0 ? 'Free' : money(delivery)) + '</span><strong>Total ' + money(total) + '</strong></div>';
+  }
+
+  updateCartSummary(count, subtotal, 0);
   openOverlay(document.getElementById('checkoutModalOverlay'));
 }
 
 function closeCheckoutModal() {
   closeOverlay(document.getElementById('checkoutModalOverlay'));
+}
+
+function carrotMascotHTML(mood, size) {
+  if (window.GoOrganicIcons && typeof window.GoOrganicIcons.carrotMascot === 'function') {
+    return window.GoOrganicIcons.carrotMascot(mood, size);
+  }
+  return '';
+}
+
+function renderPaymentOutcome(outcome) {
+  UI.lastPaymentOutcome = outcome || null;
+  const mascotEl = document.getElementById('paymentOutcomeMascot');
+  const badgeEl = document.getElementById('paymentOutcomeBadge');
+  const eyebrowEl = document.getElementById('paymentOutcomeEyebrow');
+  const titleEl = document.getElementById('paymentOutcomeTitle');
+  const subEl = document.getElementById('paymentOutcomeSubtitle');
+  const idDisplay = document.getElementById('orderIdDisplay');
+  const confirmMeta = document.getElementById('orderConfirmMeta');
+  const reasonEl = document.getElementById('paymentOutcomeReason');
+  const porterEl = document.getElementById('orderConfirmPorter');
+  const actionsEl = document.getElementById('orderConfirmActions');
+
+  const kind = (outcome && outcome.kind) || 'paid';
+  const isSuccess = kind === 'paid' || kind === 'cod';
+  const orderId = (outcome && outcome.orderId) || '';
+  const paymentMethod = String((outcome && outcome.paymentMethod) || '').toUpperCase();
+  const paymentStatus = String((outcome && outcome.paymentStatus) || (isSuccess ? 'paid' : 'failed'));
+  const total = Number((outcome && outcome.total) || 0);
+  const paymentId = (outcome && outcome.paymentId) || '';
+  const reason = (outcome && outcome.reason) || '';
+
+  if (mascotEl) mascotEl.innerHTML = carrotMascotHTML(isSuccess ? 'excited' : 'crying', 118);
+
+  if (badgeEl) {
+    badgeEl.className = 'payment-outcome-badge ' + (isSuccess ? 'is-paid' : 'is-failed');
+    if (kind === 'cod') badgeEl.textContent = 'ORDER CONFIRMED · CASH ON DELIVERY';
+    else if (kind === 'paid') badgeEl.textContent = 'PAYMENT RECEIVED · PAID';
+    else if (kind === 'cancelled') badgeEl.textContent = 'PAYMENT CANCELLED';
+    else badgeEl.textContent = 'PAYMENT UNSUCCESSFUL';
+  }
+
+  if (eyebrowEl) {
+    eyebrowEl.textContent = isSuccess ? 'ORDER CONFIRMED' : 'PAYMENT NOT COMPLETED';
+  }
+  if (titleEl) {
+    titleEl.innerHTML = isSuccess
+      ? 'Yay! <em>Order Confirmed.</em>'
+      : 'Oh no — payment <em>was not completed.</em>';
+  }
+  if (subEl) {
+    subEl.textContent = isSuccess
+      ? (kind === 'cod'
+          ? 'Your Cash on Delivery order is confirmed and being packed.'
+          : 'Your payment succeeded and our happy carrot is packing your harvest!')
+      : (kind === 'cancelled'
+          ? 'You closed payment before completion. Your cart items are still saved and no stock was held.'
+          : 'Your payment could not be completed. Your cart items are safe.');
+  }
+
+  if (idDisplay) {
+    idDisplay.textContent = orderId || 'No order reference';
+    idDisplay.hidden = !orderId;
+  }
+
+  if (confirmMeta) {
+    const parts = [];
+    if (total > 0) parts.push('Total: ' + money(total));
+    if (paymentMethod) parts.push('Method: ' + paymentMethod);
+    parts.push('Status: ' + paymentStatus.toUpperCase());
+    if (paymentId) parts.push('Ref: ' + paymentId);
+    confirmMeta.textContent = parts.join(' · ');
+    confirmMeta.className = 'order-confirm-meta ' + (isSuccess ? 'is-paid' : 'is-failed');
+  }
+
+  if (reasonEl) {
+    if (!isSuccess && reason) {
+      reasonEl.hidden = false;
+      reasonEl.removeAttribute('hidden');
+      reasonEl.textContent = reason;
+    } else {
+      reasonEl.hidden = true;
+      reasonEl.setAttribute('hidden', '');
+      reasonEl.textContent = '';
+    }
+  }
+
+  if (porterEl) {
+    porterEl.hidden = !isSuccess;
+    if (isSuccess) porterEl.removeAttribute('hidden');
+    else porterEl.setAttribute('hidden', '');
+  }
+
+  if (actionsEl) {
+    if (isSuccess) {
+      actionsEl.innerHTML =
+        '<button type="button" class="btn-primary" id="goToHistoryBtn">View Order History →</button>' +
+        (orderId ? '<button type="button" class="btn-outline" id="checkPaymentStatusBtn">Check Payment Status</button>' : '') +
+        '<button type="button" class="btn-outline" id="continueShoppingBtn">Continue Shopping</button>';
+    } else {
+      actionsEl.innerHTML =
+        '<button type="button" class="btn-primary" id="retryPaymentBtn">Try Payment Again</button>' +
+        '<button type="button" class="btn-outline" id="retryCodBtn">Pay with Cash on Delivery</button>' +
+        (orderId ? '<button type="button" class="btn-outline" id="checkPaymentStatusBtn">Check Payment Status</button>' : '') +
+        '<button type="button" class="btn-outline" id="continueShoppingBtn">Back to Cart</button>';
+    }
+  }
+
+  openOverlay(document.getElementById('orderConfirmOverlay'));
 }
 
 async function placeOrder(formData) {
@@ -1362,71 +2364,156 @@ async function placeOrder(formData) {
     return;
   }
 
-  // Sanitize customer contact details to block script injection
-  const safeName = esc(formData.name).trim();
-  const safeAddress = esc(formData.address).trim();
+  const safeName = String(formData.name || '').trim().slice(0, 80);
+  const safeAddress = String(formData.address || '').trim().slice(0, 160);
   const safePhone = String(formData.phone || '').replace(/[^\d+ -]/g, '').slice(0, 15);
   const safeEmail = String(formData.email || '').trim().slice(0, 100);
+  const pinMatch = safeAddress.match(/\b([1-9][0-9]{5})\b/);
+  const paymentMethod = formData.payment === 'cod' ? 'cod' : 'upi';
 
-  // If a live backend API is configured, route order creation securely through server:
-  if (window.GOORGANIC_API_URL) {
-    try {
-      const response = await fetch(`${window.GOORGANIC_API_URL}/api/checkout/create-order`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          items: items.map(i => ({ productId: i.productId, quantity: i.qty })),
-          idempotencyKey: (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'idemp_' + Date.now(),
-          deliveryAddress: { line1: safeAddress, phone: safePhone, name: safeName }
-        })
-      });
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || 'Checkout failed on server');
-      }
-      const data = await response.json();
-      // Server-managed gateway trigger (Razorpay / UPI)
-      showToast('Order created securely on server', 'success');
-    } catch (err) {
-      showToast(err.message || 'Payment processing error', 'error');
-      return;
-    }
-  }
+  const submitBtn = document.querySelector('#checkoutForm button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
 
-  // Recalculate totals strictly from catalog product prices (avoid client-side price tampering)
-  const subtotal = items.reduce((sum, item) => {
-    const p = findProduct(item.productId);
-    return sum + (p ? p.price * item.qty : 0);
-  }, 0);
-  const delivery = deliveryCharge(subtotal);
+  let created = {};
+  let gatewayOrderId = '';
 
-  const order = {
-    id: genOrderId(),
-    date: new Date().toISOString().slice(0, 10),
-    status: 'Processing',
-    paymentStatus: formData.payment === 'cod' ? 'COD' : 'Pending Verification',
-    paymentMethod: formData.payment === 'cod' ? 'COD' : 'UPI',
-    items: items.map(({ productId, qty, price }) => ({ productId, qty, price })),
-    total: subtotal + delivery,
-    deliveryAddress: safeAddress,
-    customer: {
+  try {
+    const backend = await whenBackendReady();
+    const deliveryPayload = {
       name: safeName,
+      email: safeEmail,
       phone: safePhone,
-      email: safeEmail
+      line1: safeAddress,
+      city: 'Chennai'
+    };
+    if (pinMatch) deliveryPayload.pincode = pinMatch[1];
+    if (UI.checkoutCoords && Number.isFinite(UI.checkoutCoords.lat) && Number.isFinite(UI.checkoutCoords.lng)) {
+      deliveryPayload.coordinates = { lat: UI.checkoutCoords.lat, lng: UI.checkoutCoords.lng };
     }
-  };
 
-  saveUserOrder(order);
-  ShopApp.cart = {};
-  ShopApp.saveCart();
+    const res = await backend.createServerOrder({
+      items: items.map(i => ({ productId: i.productId, quantity: i.qty })),
+      paymentMethod,
+      idempotencyKey: (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'idemp_' + Date.now(),
+      deliveryAddress: deliveryPayload
+    });
 
-  closeCheckoutModal();
+    created = res.order || {};
+    gatewayOrderId = res.gatewayOrderId || '';
+    let confirmedOrderStatus = created.status || 'Processing';
+    let confirmedPaymentStatus = created.paymentStatus || (paymentMethod === 'cod' ? 'cod' : 'pending');
+    let confirmedPaymentMethod = paymentMethod.toUpperCase();
+    let confirmedPaymentId = '';
 
-  const idDisplay = document.getElementById('orderIdDisplay');
-  if (idDisplay) idDisplay.textContent = order.id;
-  openOverlay(document.getElementById('orderConfirmOverlay'));
-  showToast('Order placed successfully', 'success');
+    if (paymentMethod !== 'cod') {
+      if (!res.gatewayConfigured || !res.gatewayOrderId || !res.razorpayKeyId) {
+        throw new Error('Online payment gateway is not configured on the server.');
+      }
+      const verified = await backend.openRazorpayCheckout({
+        keyId: res.razorpayKeyId,
+        gatewayOrderId: res.gatewayOrderId,
+        orderId: created.orderId,
+        amountPaise: created.amountPaise,
+        name: safeName,
+        email: safeEmail,
+        contact: safePhone
+      });
+      confirmedOrderStatus = verified.orderStatus || 'Processing';
+      confirmedPaymentStatus = verified.paymentStatus || 'paid';
+      confirmedPaymentMethod = String(verified.paymentMethod || paymentMethod).toUpperCase();
+      confirmedPaymentId = verified.paymentId || '';
+    }
+
+    LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+    if (!LIVE_ORDERS.length && created.orderId) {
+      LIVE_ORDERS.unshift({
+        id: created.orderId,
+        date: new Date().toISOString().slice(0, 10),
+        status: confirmedOrderStatus,
+        paymentStatus: confirmedPaymentStatus,
+        paymentMethod: confirmedPaymentMethod,
+        items: items.map(({ productId, qty, price }) => ({ productId, qty, price })),
+        total: created.total || 0,
+        deliveryAddress: safeAddress
+      });
+    }
+
+    ShopApp.cart = {};
+    ShopApp.saveCart();
+    await backend.clearCartDb().catch(() => {});
+
+    closeCheckoutModal();
+    renderPaymentOutcome({
+      kind: paymentMethod === 'cod' ? 'cod' : 'paid',
+      orderId: created.orderId || '',
+      gatewayOrderId,
+      paymentId: confirmedPaymentId,
+      paymentMethod: confirmedPaymentMethod,
+      paymentStatus: confirmedPaymentStatus,
+      total: created.total || 0
+    });
+    showToast(
+      paymentMethod === 'cod' ? 'Order placed successfully' : 'Payment verified & order confirmed',
+      'success'
+    );
+  } catch (err) {
+    // Verify authoritative payment status against backend/Razorpay in case payment actually captured
+    if (created && created.orderId && paymentMethod !== 'cod') {
+      try {
+        const backend = await whenBackendReady();
+        const checked = await backend.checkOrderPaymentStatus({
+          orderId: created.orderId,
+          gatewayOrderId
+        });
+        LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+        if (checked.paymentStatus === 'paid') {
+          ShopApp.cart = {};
+          ShopApp.saveCart();
+          await backend.clearCartDb().catch(() => {});
+          closeCheckoutModal();
+          renderPaymentOutcome({
+            kind: 'paid',
+            orderId: checked.orderId,
+            gatewayOrderId,
+            paymentId: checked.gatewayPaymentId || '',
+            paymentMethod: String(checked.paymentMethod || paymentMethod).toUpperCase(),
+            paymentStatus: 'paid',
+            total: checked.total || created.total || 0
+          });
+          showToast('Payment confirmed!', 'success');
+          return;
+        }
+        closeCheckoutModal();
+        renderPaymentOutcome({
+          kind: checked.orderStatus === 'Cancelled' && err && err.cancelled ? 'cancelled' : 'failed',
+          orderId: created.orderId,
+          gatewayOrderId,
+          paymentMethod: String(checked.paymentMethod || paymentMethod).toUpperCase(),
+          paymentStatus: checked.paymentStatus || 'failed',
+          total: checked.total || created.total || 0,
+          reason: err.message || 'Payment was not completed.'
+        });
+        showToast(err.message || 'Payment not completed', 'error');
+        return;
+      } catch {
+        // Fall through to showing local failure card
+      }
+    }
+
+    closeCheckoutModal();
+    renderPaymentOutcome({
+      kind: err && err.cancelled ? 'cancelled' : 'failed',
+      orderId: (created && created.orderId) || '',
+      gatewayOrderId,
+      paymentMethod: paymentMethod.toUpperCase(),
+      paymentStatus: err && err.cancelled ? 'cancelled' : 'failed',
+      total: (created && created.total) || (ShopApp.getCartTotal() + deliveryCharge(ShopApp.getCartTotal())),
+      reason: err.message || 'Could not complete payment.'
+    });
+    showToast(err.message || 'Could not place order', 'error');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 }
 
 function closeOrderConfirm() {
@@ -1444,69 +2531,216 @@ function orderItemsLabel(order) {
   }).join(', ');
 }
 
+function paymentBadgeText(order) {
+  const ps = String(order.paymentStatus || '').toLowerCase();
+  const pm = String(order.paymentMethod || '').toUpperCase();
+  if (ps === 'paid') return 'Paid' + (pm ? ' · ' + pm : '');
+  if (ps === 'cod' || pm === 'COD') return 'Cash on Delivery';
+  if (ps === 'refunded') return 'Refunded';
+  if (ps === 'failed') return 'Payment Failed';
+  return 'Payment Pending';
+}
+
+function paymentBadgeClass(order) {
+  const ps = String(order.paymentStatus || '').toLowerCase();
+  if (ps === 'paid') return 'is-paid';
+  if (ps === 'failed') return 'is-failed';
+  if (ps === 'refunded') return 'is-refunded';
+  return 'is-cod';
+}
+
 function renderOrderCard(order) {
-  const thumbs = (order.items || []).slice(0, 4).map(it => {
+  const items = Array.isArray(order.items) ? order.items : [];
+  const totalUnits = items.reduce((s, it) => s + Number(it.qty || it.quantity || 1), 0);
+  const shownThumbs = items.slice(0, 4);
+  const extraCount = items.length - shownThumbs.length;
+
+  const thumbs = shownThumbs.map(it => {
     const p = findProduct(it.productId);
+    const label = it.name || (p ? p.name : it.productId);
+    const qty = Number(it.qty || it.quantity || 1);
     return (
-      '<div class="order-product-thumb">' +
-        (p ? '<img src="' + esc(p.img) + '" alt="">' : '') +
-        '<span>' + esc(p ? p.name : it.productId) + ' ×' + it.qty + '</span>' +
-      '</div>'
+      '<button type="button" class="order-product-thumb" data-open-product="' + esc(it.productId) + '">' +
+        (p ? '<img src="' + esc(safeImgUrl(p.img)) + '" alt="">' : '') +
+        '<span>' + esc(label) + ' ×' + qty + '</span>' +
+      '</button>'
+    );
+  }).join('') + (extraCount > 0 ? '<span class="order-more-chip">+' + extraCount + ' more</span>' : '');
+
+  const receiptRows = items.map(it => {
+    const p = findProduct(it.productId);
+    const name = it.name || (p ? p.name : it.productId);
+    const qty = Number(it.qty || it.quantity || 1);
+    const unitPrice = Number(it.price || (p ? p.price : 0));
+    const lineTotal = Number(it.lineTotal || unitPrice * qty);
+    return (
+      '<tr>' +
+        '<td><button type="button" class="order-receipt-link" data-open-product="' + esc(it.productId) + '">' + esc(name) + '</button>' +
+          (it.unit ? ' <small>(' + esc(it.unit) + ')</small>' : '') +
+        '</td>' +
+        '<td>' + qty + ' × ' + money(unitPrice) + '</td>' +
+        '<td><strong>' + money(lineTotal) + '</strong></td>' +
+      '</tr>'
     );
   }).join('');
+
+  const subtotal = order.subtotal != null ? Number(order.subtotal) : items.reduce((s, it) => s + Number(it.lineTotal || (it.price || 0) * (it.qty || 1)), 0);
+  const deliveryFee = order.deliveryFee != null ? Number(order.deliveryFee) : Math.max(0, Number(order.total || 0) - subtotal);
+  const porter = order.porter || {};
 
   return (
     '<article class="order-card" data-order-id="' + esc(order.id) + '">' +
       '<div class="order-card__header">' +
-        '<span class="order-card__id">' + esc(order.id) + '</span>' +
-        '<span class="order-card__date">' + esc(order.date) + '</span>' +
-        '<span class="order-card__status ' + statusClass(order.status) + '">' + esc(order.status) + '</span>' +
+        '<div class="order-card__id-group">' +
+          '<span class="order-card__id">' + esc(order.id) + '</span>' +
+          '<span class="order-card__date">' + esc(formatOrderDateIN(order.date)) + ' · ' + totalUnits + (totalUnits === 1 ? ' item' : ' items') + '</span>' +
+        '</div>' +
+        '<div class="order-card__badges">' +
+          '<span class="order-card__status ' + statusClass(order.status) + '">' + esc(order.status) + '</span>' +
+          '<span class="order-pay-pill ' + paymentBadgeClass(order) + '">' + esc(paymentBadgeText(order)) + '</span>' +
+        '</div>' +
         '<span class="order-card__total">' + money(order.total) + '</span>' +
       '</div>' +
       '<div class="order-card__products">' + thumbs + '</div>' +
       '<div class="order-card__details" hidden>' +
-        '<p><b>Payment:</b> ' + esc(order.paymentMethod || '—') + ' (' + esc(order.paymentStatus || '—') + ')</p>' +
-        '<p><b>Address:</b> ' + esc(order.deliveryAddress || '—') + '</p>' +
-        '<p><b>Items:</b> ' + esc(orderItemsLabel(order)) + '</p>' +
+        '<div class="order-receipt-table-wrap">' +
+          '<table class="order-receipt-table">' +
+            '<thead><tr><th>Item</th><th>Qty &amp; Rate</th><th>Amount</th></tr></thead>' +
+            '<tbody>' + receiptRows + '</tbody>' +
+            '<tfoot>' +
+              '<tr><td colspan="2">Subtotal</td><td>' + money(subtotal) + '</td></tr>' +
+              '<tr><td colspan="2">Delivery</td><td>' + (deliveryFee === 0 ? 'Free' : money(deliveryFee)) + '</td></tr>' +
+              '<tr class="is-grand"><td colspan="2">Grand Total</td><td>' + money(order.total) + '</td></tr>' +
+            '</tfoot>' +
+          '</table>' +
+        '</div>' +
+        '<div class="order-details-meta">' +
+          '<p><b>Payment:</b> ' + esc(paymentBadgeText(order)) + '</p>' +
+          '<p><b>Deliver to:</b> ' + esc((order.customerName ? order.customerName + ' · ' : '') + (order.deliveryAddress || '—')) + '</p>' +
+          (order.customerPhone ? '<p><b>Phone:</b> ' + esc(order.customerPhone) + '</p>' : '') +
+          '<p><b>Delivery Status:</b> ' + esc(String(porter.status || 'awaiting_quote').replace(/_/g, ' ').replace(/\b\w/g, m => m.toUpperCase())) +
+            (porter.trackingId ? ' (Tracking: ' + esc(porter.trackingId) + ')' : '') +
+          '</p>' +
+          '<div style="margin-top:10px;"><button type="button" class="btn-outline btn-sm" data-order-action="modify">Select Items to Reorder →</button></div>' +
+        '</div>' +
       '</div>' +
       '<div class="order-card__actions">' +
-        '<button type="button" class="btn-outline" data-order-action="details">View Details</button>' +
-        '<button type="button" class="btn-outline" data-order-action="track">Track</button>' +
         '<button type="button" class="btn-primary" data-order-action="again">Buy Again</button>' +
-        '<button type="button" class="btn-outline" data-order-action="modify">Modify → Cart</button>' +
+        '<button type="button" class="btn-outline" data-order-action="details" aria-expanded="false">View Details</button>' +
+        (String(order.paymentStatus || '').toLowerCase() === 'pending' && String(order.paymentMethod || '').toUpperCase() !== 'COD'
+          ? '<button type="button" class="btn-outline" data-order-action="check-payment">Check Payment Status</button>'
+          : '') +
+        '<button type="button" class="btn-outline" data-order-action="track">Track Order</button>' +
+        '<button type="button" class="btn-outline" data-order-action="support">Need Help</button>' +
       '</div>' +
       '<div class="order-modify-panel" hidden></div>' +
     '</article>'
   );
 }
 
+function renderOrderFilters(allOrders) {
+  const statsBar = document.getElementById('orderStatsBar');
+  const tabsBar = document.getElementById('orderFilterTabs');
+  const statuses = ['All', 'Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
+  const counts = {};
+  statuses.forEach(s => { counts[s] = 0; });
+  allOrders.forEach(o => {
+    counts.All++;
+    const match = statuses.slice(1).find(s => s.toLowerCase() === String(o.status || '').toLowerCase());
+    if (match) counts[match]++;
+  });
+
+  if (statsBar) {
+    if (allOrders.length) {
+      const activeCount = (counts.Pending || 0) + (counts.Processing || 0) + (counts['Out for Delivery'] || 0);
+      const totalSpend = allOrders
+        .filter(o => String(o.status || '').toLowerCase() !== 'cancelled')
+        .reduce((sum, o) => sum + Number(o.total || 0), 0);
+      statsBar.hidden = false;
+      statsBar.removeAttribute('hidden');
+      statsBar.innerHTML =
+        '<div class="order-stat-chip"><span>Total Orders</span><strong>' + allOrders.length + '</strong></div>' +
+        '<div class="order-stat-chip"><span>In Progress</span><strong>' + activeCount + '</strong></div>' +
+        '<div class="order-stat-chip"><span>Delivered</span><strong>' + (counts.Delivered || 0) + '</strong></div>' +
+        '<div class="order-stat-chip"><span>Total Spent</span><strong>' + money(totalSpend) + '</strong></div>';
+    } else {
+      statsBar.hidden = true;
+      statsBar.setAttribute('hidden', '');
+    }
+  }
+
+  if (tabsBar) {
+    if (!allOrders.length) {
+      tabsBar.innerHTML = '';
+      return;
+    }
+    tabsBar.innerHTML = statuses
+      .filter(s => s === 'All' || counts[s] > 0)
+      .map(s => (
+        '<button type="button" role="tab" class="order-filter-tab' + (UI.orderStatusFilter === s ? ' active' : '') +
+          '" data-order-status-tab="' + esc(s) + '" aria-selected="' + (UI.orderStatusFilter === s) + '">' +
+          esc(s) + ' <span class="tab-count">(' + counts[s] + ')</span>' +
+        '</button>'
+      )).join('');
+  }
+}
+
 function renderHistory(filterQ) {
   const container = document.getElementById('ordersContainer');
   const empty = document.getElementById('ordersEmpty');
+  const emptyTitle = document.getElementById('ordersEmptyTitle');
+  const emptyText = document.getElementById('ordersEmptyText');
+  const emptyAction = document.getElementById('ordersEmptyAction');
   if (!container) return;
 
-  const q = (filterQ != null
+  const rawSearch = filterQ != null
     ? filterQ
-    : ((document.getElementById('orderSearchInput') || {}).value || '')
-  ).trim().toLowerCase();
+    : ((document.getElementById('orderSearchInput') || {}).value || '');
+  const q = rawSearch.trim().toLowerCase();
+  const orderClear = document.getElementById('orderSearchClear');
+  if (orderClear) orderClear.hidden = !q;
 
-  let orders = getCustomerOrders();
+  const allOrders = getCustomerOrders();
+  renderOrderFilters(allOrders);
+
+  let orders = allOrders;
+  if (UI.orderStatusFilter && UI.orderStatusFilter !== 'All') {
+    orders = orders.filter(o => String(o.status || '').toLowerCase() === UI.orderStatusFilter.toLowerCase());
+  }
   if (q) {
+    const tokens = window.GoOrganicSearch ? window.GoOrganicSearch.tokenizeQuery(q) : [q];
     orders = orders.filter(o => {
       const hay = [
         o.id,
         o.status,
         o.date,
+        formatOrderDateIN(o.date),
         o.paymentStatus,
+        o.paymentMethod,
+        o.deliveryAddress,
         orderItemsLabel(o)
       ].join(' ').toLowerCase();
-      return hay.includes(q);
+      return tokens.every(tok => hay.includes(tok));
     });
   }
 
   if (!orders.length) {
     container.innerHTML = '';
-    if (empty) { empty.hidden = false; empty.removeAttribute('hidden'); }
+    if (empty) {
+      empty.hidden = false;
+      empty.removeAttribute('hidden');
+      const filteredOut = allOrders.length > 0;
+      if (emptyTitle) emptyTitle.textContent = filteredOut ? 'No matching orders' : 'No orders yet';
+      if (emptyText) {
+        emptyText.textContent = filteredOut
+          ? 'No orders matched your current search or status filter.'
+          : 'Your organic shopping journey starts here.';
+      }
+      if (emptyAction) {
+        emptyAction.textContent = filteredOut ? 'Clear Order Filters' : 'Start Shopping →';
+        emptyAction.setAttribute('data-clear-order-filters', filteredOut ? '1' : '0');
+      }
+    }
     return;
   }
 
@@ -1517,8 +2751,13 @@ function renderHistory(filterQ) {
 function quietAddToCart(productId, qty) {
   if (!productId || qty < 1) return false;
   const p = findProduct(productId);
-  if (!p || p.inStock === false) return false;
-  ShopApp.cart[productId] = (ShopApp.cart[productId] || 0) + qty;
+  const limit = cartStockLimit(p);
+  if (!p || limit === 0) return false;
+  const nextQty = Math.min(limit, (ShopApp.cart[productId] || 0) + qty);
+  ShopApp.cart[productId] = nextQty;
+  if (window.GoOrganicBackend) {
+    window.GoOrganicBackend.upsertCartItemDb(productId, nextQty);
+  }
   return true;
 }
 
@@ -1577,7 +2816,7 @@ function toggleModifyPanel(card, order) {
 const FAQ_DATA = [
   {
     id: 'orders',
-    icon: '📦',
+    iconName: 'package',
     label: 'Orders',
     items: [
       { q: 'How do I place an order?', a: 'Browse the Shop, add items to your cart, then proceed to checkout. Confirm your address and place the order. You will receive an order ID instantly.' },
@@ -1586,25 +2825,25 @@ const FAQ_DATA = [
   },
   {
     id: 'delivery',
-    icon: '🚚',
+    iconName: 'truck',
     label: 'Delivery',
     items: [
       { q: 'What are the delivery charges?', a: 'Delivery is free for orders above ₹500. Orders below ₹500 have a ₹50 delivery charge.' },
-      { q: 'Which areas do you deliver to?', a: 'We primarily deliver across Chennai. For other locations, message us with your PIN code and we will confirm availability.' }
+      { q: 'Which areas do you deliver to?', a: 'We primarily deliver across Chennai via Porter doorstep delivery. You can pin your current location via GPS right on the checkout form.' }
     ]
   },
   {
     id: 'payments',
-    icon: '💳',
+    iconName: 'credit-card',
     label: 'Payments',
     items: [
-      { q: 'Which payment methods are accepted?', a: 'Cash on Delivery and UPI / online payment options are available at checkout. Online gateway integration is rolling out in phases.' },
-      { q: 'Is my payment secure?', a: 'Yes. Online payments use trusted payment partners. We never ask for OTP or UPI PIN over phone or email.' }
+      { q: 'Which payment methods are accepted?', a: 'Cash on Delivery and online payments via Razorpay (UPI, Visa/MasterCard/RuPay Cards, Net Banking, and Wallets) are accepted at checkout.' },
+      { q: 'Is my payment secure?', a: 'Yes. Online payments are verified server-side with Razorpay signatures before confirming your order. We never ask for OTP or UPI PIN over phone or email.' }
     ]
   },
   {
     id: 'returns',
-    icon: '↩️',
+    iconName: 'rotate-ccw',
     label: 'Returns',
     items: [
       { q: 'What is your return policy?', a: 'If an item arrives damaged or incorrect, contact us within 48 hours with photos and your order ID. Eligible returns are refunded or replaced.' },
@@ -1613,34 +2852,34 @@ const FAQ_DATA = [
   },
   {
     id: 'products',
-    icon: '🌿',
+    iconName: 'leaf',
     label: 'Products',
     items: [
       { q: 'Are your products organic / traditional?', a: 'We focus on organic and traditionally prepared staples. Product pages describe sourcing and preparation without inventing nutrition claims.' },
-      { q: 'How do I find traditional picks?', a: 'Use Shop filters → Traditional Picks, or open the Traditional collection from the home page.' }
+      { q: 'How do I find traditional picks?', a: 'Use Shop filters → Traditional Picks to browse traditional items, or search by Tamil / local names in the top search bar.' }
     ]
   },
   {
     id: 'account',
-    icon: '👤',
+    iconName: 'user',
     label: 'Account',
     items: [
-      { q: 'How do I update my profile?', a: 'Open Profile from the header avatar. You can manage personal details, addresses, and notification preferences there.' },
-      { q: 'I forgot my password.', a: 'Use the login recovery flow on the intro page. From Profile → Login & Security you can also request a demo password reset toast while signed in.' }
+      { q: 'How do I update my profile?', a: 'Open Profile from the header avatar. You can manage personal details, saved addresses, and notification preferences there.' },
+      { q: 'I forgot my password.', a: 'Use the "Forgot password?" option on the login page to receive a secure password reset email from Supabase Auth, or contact support if you need help.' }
     ]
   },
   {
     id: 'wishlist',
-    icon: '♥',
+    iconName: 'heart',
     label: 'Wishlist & Cart',
     items: [
-      { q: 'Is my wishlist saved?', a: 'Yes. Wishlist and cart are stored in your browser (localStorage) while you stay signed in on this device.' },
+      { q: 'Is my wishlist saved?', a: 'Yes. Your cart, wishlist, saved addresses, and order history are synced securely to your Supabase account across sessions.' },
       { q: 'Can I move wishlist items to cart?', a: 'Open Wishlist and use Add to Cart on individual cards, or Add All to Cart from the actions bar.' }
     ]
   },
   {
     id: 'support',
-    icon: '☎',
+    iconName: 'headphones',
     label: 'Support',
     items: [
       { q: 'How can I contact GoOrganic?', a: 'Call +91 91760 28198 / 044 615 0609, email goorganic101@gmail.com, or use the support form on this page. Store hours: daily 9:30 AM – 9:00 PM.' },
@@ -1655,65 +2894,122 @@ const TROUBLESHOOTING = [
   { q: 'Cannot find a product', a: 'Clear Shop filters, then search by name or category. Some items may be temporarily out of stock.' }
 ];
 
+async function loadMySupportTickets() {
+  const card = document.getElementById('mySupportTicketsCard');
+  const listEl = document.getElementById('mySupportTicketsList');
+  if (!card || !listEl) return;
+  try {
+    const backend = await whenBackendReady();
+    if (!backend.fetchMySupportTickets) return;
+    const tickets = await backend.fetchMySupportTickets();
+    if (!Array.isArray(tickets) || !tickets.length) {
+      card.hidden = true;
+      card.setAttribute('hidden', '');
+      listEl.innerHTML = '';
+      return;
+    }
+    card.hidden = false;
+    card.removeAttribute('hidden');
+    listEl.innerHTML = tickets.slice(0, 6).map(t => (
+      '<div class="support-ticket-item">' +
+        '<div class="support-ticket-top">' +
+          '<strong>' + esc(t.subject) + '</strong>' +
+          '<span class="support-ticket-status is-' + esc(t.status || 'open') + '">' + esc(String(t.status || 'open').replace(/_/g, ' ')) + '</span>' +
+        '</div>' +
+        '<div class="support-ticket-meta">' +
+          esc(t.category || 'Support') +
+          (t.orderId ? ' · ' + esc(t.orderId) : '') +
+          ' · ' + esc(formatOrderDateIN(t.createdAt)) +
+        '</div>' +
+      '</div>'
+    )).join('');
+  } catch {
+    // Non-fatal
+  }
+}
+
 function renderHelp(filterQ) {
   const wrap = document.getElementById('faqSectionWrap');
   if (!wrap) return;
 
-  const q = (filterQ != null
+  const rawQ = filterQ != null
     ? filterQ
-    : ((document.getElementById('helpSearchInput') || {}).value || '')
-  ).trim().toLowerCase();
+    : ((document.getElementById('helpSearchInput') || {}).value || '');
+  const q = rawQ.trim().toLowerCase();
+  const helpClear = document.getElementById('helpSearchClear');
+  if (helpClear) helpClear.hidden = !q;
+
+  const tokens = q && window.GoOrganicSearch ? window.GoOrganicSearch.tokenizeQuery(q) : (q ? [q] : []);
+  const hl = (txt) => (q && window.GoOrganicSearch ? window.GoOrganicSearch.highlightMatch(txt, rawQ) : esc(txt));
 
   const cats = FAQ_DATA.map(cat => {
-    const items = cat.items.filter(it =>
-      !q || it.q.toLowerCase().includes(q) || it.a.toLowerCase().includes(q) || cat.label.toLowerCase().includes(q)
-    );
+    const items = cat.items.filter(it => {
+      if (!tokens.length) return true;
+      const hay = (it.q + ' ' + it.a + ' ' + cat.label).toLowerCase();
+      return tokens.every(tok => hay.includes(tok));
+    });
     return { ...cat, items };
   }).filter(cat => cat.items.length);
 
-  const troubleshooting = TROUBLESHOOTING.filter(it =>
-    !q || it.q.toLowerCase().includes(q) || it.a.toLowerCase().includes(q)
-  );
+  const troubleshooting = TROUBLESHOOTING.filter(it => {
+    if (!tokens.length) return true;
+    const hay = (it.q + ' ' + it.a).toLowerCase();
+    return tokens.every(tok => hay.includes(tok));
+  });
+
+  const isSearching = Boolean(q);
+  const activeTopic = !isSearching ? (UI.activeFaqCat || '') : '';
+  const visibleCats = activeTopic ? cats.filter(c => c.id === activeTopic) : cats;
 
   wrap.innerHTML =
-    '<div class="faq-categories">' +
-      FAQ_DATA.map(cat => (
-        '<button type="button" class="faq-cat-card" data-faq-jump="' + esc(cat.id) + '">' +
-          '<span class="faq-cat-card__icon">' + cat.icon + '</span>' +
-          '<span class="faq-cat-card__label">' + esc(cat.label) + '</span>' +
-        '</button>'
-      )).join('') +
+    '<div class="faq-topic-bar" role="tablist" aria-label="Help topics">' +
+      '<button type="button" class="faq-topic-tab' + (!activeTopic ? ' active' : '') + '" data-faq-jump="">' +
+        '<span>All Topics</span>' +
+      '</button>' +
+      FAQ_DATA.map(cat => {
+        const isActive = activeTopic === cat.id;
+        return (
+          '<button type="button" class="faq-topic-tab' + (isActive ? ' active' : '') + '" data-faq-jump="' + esc(cat.id) + '">' +
+            uiIcon(cat.iconName, 15) +
+            '<span>' + esc(cat.label) + '</span>' +
+          '</button>'
+        );
+      }).join('') +
     '</div>' +
-    (cats.length ? cats.map(cat => (
+    (visibleCats.length ? visibleCats.map(cat => (
       '<section class="faq-accordion" id="faq-cat-' + esc(cat.id) + '">' +
-        '<h3>' + cat.icon + ' ' + esc(cat.label) + '</h3>' +
-        cat.items.map((it, i) => (
-          '<div class="faq-item" data-faq-item>' +
+        '<h3>' + uiIcon(cat.iconName, 19) + ' ' + esc(cat.label) + '</h3>' +
+        cat.items.map((it) => (
+          '<div class="faq-item' + (isSearching || activeTopic ? ' open' : '') + '" data-faq-item>' +
             '<button type="button" class="faq-item__question">' +
-              '<span>' + esc(it.q) + '</span>' +
-              '<span class="faq-item__icon">▾</span>' +
+              '<span>' + hl(it.q) + '</span>' +
+              '<span class="faq-item__icon">' + uiIcon('chevron-down', 16) + '</span>' +
             '</button>' +
-            '<div class="faq-item__answer"><div class="faq-item__answer-inner">' + esc(it.a) + '</div></div>' +
+            '<div class="faq-item__answer"><div class="faq-item__answer-inner">' + hl(it.a) + '</div></div>' +
           '</div>'
         )).join('') +
       '</section>'
-    )).join('') : '<p>No FAQ matches your search.</p>') +
-    (troubleshooting.length
+    )).join('') : '<div class="empty-state" style="padding:28px 16px;"><p>No FAQ matched “' + esc(rawQ.trim()) + '”.</p><button type="button" class="btn-outline btn-sm" id="clearHelpEmptyBtn">Show All FAQs</button></div>') +
+    (!activeTopic && troubleshooting.length
       ? '<section class="faq-accordion" id="faq-troubleshooting">' +
-          '<h3>🛠 Troubleshooting</h3>' +
+          '<h3>' + uiIcon('wrench', 19) + ' Troubleshooting</h3>' +
           troubleshooting.map(it => (
-            '<div class="faq-item" data-faq-item>' +
+            '<div class="faq-item' + (isSearching ? ' open' : '') + '" data-faq-item>' +
               '<button type="button" class="faq-item__question">' +
-                '<span>' + esc(it.q) + '</span>' +
-                '<span class="faq-item__icon">▾</span>' +
+                '<span>' + hl(it.q) + '</span>' +
+                '<span class="faq-item__icon">' + uiIcon('chevron-down', 16) + '</span>' +
               '</button>' +
-              '<div class="faq-item__answer"><div class="faq-item__answer-inner">' + esc(it.a) + '</div></div>' +
+              '<div class="faq-item__answer"><div class="faq-item__answer-inner">' + hl(it.a) + '</div></div>' +
             '</div>'
           )).join('') +
         '</section>'
       : '');
 
   UI.helpBuilt = true;
+  if (!UI.helpTicketsLoaded) {
+    UI.helpTicketsLoaded = true;
+    loadMySupportTickets();
+  }
 }
 
 /* ============================================================
@@ -1759,7 +3055,7 @@ function renderTrackResult(order) {
 
   const timeline = cancelled
     ? '<div class="track-timeline">' +
-        '<div class="track-step done"><span class="track-step__dot">✓</span>' +
+        '<div class="track-step done"><span class="track-step__dot">' + uiIcon('check', 13) + '</span>' +
           '<span class="track-step__title">Order Placed</span>' +
           '<span class="track-step__desc">Order was received on ' + esc(order.date) + '.</span></div>' +
         '<div class="track-step current"><span class="track-step__dot">!</span>' +
@@ -1773,7 +3069,7 @@ function renderTrackResult(order) {
           else if (i === idx) cls = 'current';
           return (
             '<div class="track-step ' + cls + '">' +
-              '<span class="track-step__dot">' + (cls === 'done' ? '✓' : i + 1) + '</span>' +
+              '<span class="track-step__dot">' + (cls === 'done' ? uiIcon('check', 13) : i + 1) + '</span>' +
               '<span class="track-step__title">' + esc(step.title) + '</span>' +
               '<span class="track-step__desc">' + esc(step.desc) + '</span>' +
             '</div>'
@@ -1781,22 +3077,46 @@ function renderTrackResult(order) {
         }).join('') +
       '</div>';
 
+  const porter = order.porter || {};
+  const hasPartnerInfo = Boolean(porter.trackingId || porter.quoteId || porter.fareInr != null || porter.eta);
+  const ps = String(order.paymentStatus || '').toLowerCase();
+  const trackMood = (cancelled || ps === 'failed') ? 'crying' : (ps === 'paid' || ps === 'cod' ? 'excited' : '');
+
   result.innerHTML =
     '<div class="track-order-info">' +
-      '<div>' +
-        '<div class="track-order-id">' + esc(order.id) + '</div>' +
-        '<p>Status: <b>' + esc(order.status) + '</b> · ' + esc(order.date) + '</p>' +
+      '<div class="track-info-left">' +
+        (trackMood ? '<div class="track-mascot-wrap">' + carrotMascotHTML(trackMood, 72) + '</div>' : '') +
+        '<div>' +
+          '<div class="track-order-id">' + esc(order.id) + '</div>' +
+          '<p>Status: <b>' + esc(order.status) + '</b> · ' + esc(order.date) + ' · ' + money(order.total) + ' (' + esc(paymentBadgeText(order)) + ')</p>' +
+          (order.deliveryAddress ? '<p class="track-order-addr">Deliver to: ' + esc(order.deliveryAddress) + '</p>' : '') +
+        '</div>' +
       '</div>' +
-      '<div class="order-card__status ' + statusClass(order.status) + '">' + esc(order.status) + '</div>' +
+      '<div class="track-header-actions">' +
+        '<div class="order-card__status ' + statusClass(order.status) + '">' + esc(order.status) + '</div>' +
+        '<button type="button" class="btn-outline btn-sm" id="trackCheckPaymentBtn" data-track-order-id="' + esc(order.id) + '">↻ Check Payment Status</button>' +
+        '<button type="button" class="btn-outline btn-sm" data-nav="history">← All Orders</button>' +
+      '</div>' +
     '</div>' +
     timeline +
     '<div class="porter-placeholder" style="margin-top:20px">' +
-      '<span>🚚</span>' +
+      '<span>' + uiIcon('truck', 20) + '</span>' +
       '<div>' +
         '<b>Porter delivery</b>' +
-        '<p>Partner assignment and live tracking appear here once a courier is allocated. We do not show placeholder phone numbers.</p>' +
+        '<p>' +
+          (hasPartnerInfo
+            ? [
+                porter.trackingId ? 'Tracking ID: ' + esc(porter.trackingId) : '',
+                porter.eta ? 'ETA: ' + esc(porter.eta) : '',
+                porter.fareInr != null ? 'Delivery Partner Fare: ' + money(porter.fareInr) : ''
+              ].filter(Boolean).join(' · ')
+            : 'Partner assignment and live tracking appear here once a courier is dispatched from our Anna Nagar store.') +
+        '</p>' +
+        (porter.trackingUrl && /^https?:\/\//i.test(porter.trackingUrl)
+          ? '<p><a href="' + esc(porter.trackingUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:#173f2b;">Open Live Porter Tracking ↗</a></p>'
+          : '') +
         '<span class="status-pill">' +
-          (idx >= 2 && !cancelled ? 'DELIVERY IN PROGRESS' : 'AWAITING DELIVERY ASSIGNMENT') +
+          esc(String(porter.status || (idx >= 2 && !cancelled ? 'DELIVERY IN PROGRESS' : 'AWAITING DELIVERY ASSIGNMENT')).replace(/_/g, ' ').toUpperCase()) +
         '</span>' +
       '</div>' +
     '</div>';
@@ -1870,22 +3190,31 @@ function renderProfileSection(section) {
   }
 
   if (UI.profileSection === 'addresses') {
-    const addresses = readJSON(STORAGE.addresses, []);
     content.innerHTML =
       '<h2>Saved Addresses</h2>' +
       '<div id="addressList">' +
-        (addresses.length
-          ? addresses.map((a, i) => (
+        (LIVE_ADDRESSES.length
+          ? LIVE_ADDRESSES.map(a => (
               '<div class="security-info-row">' +
-                '<div><p class="security-info-row__value"><b>' + esc(a.label || 'Address') + '</b><br>' + esc(a.line) + '</p></div>' +
-                '<button type="button" class="btn-outline security-info-row__btn" data-del-address="' + i + '">Remove</button>' +
+                '<div><p class="security-info-row__value"><b>' + esc(a.label || 'Address') + '</b><br>' +
+                  esc([a.line1, a.city, a.pincode].filter(Boolean).join(', ')) + '</p></div>' +
+                '<button type="button" class="btn-outline security-info-row__btn" data-del-address="' + esc(a.id) + '">Remove</button>' +
               '</div>'
             )).join('')
           : '<p>No saved addresses yet.</p>') +
       '</div>' +
       '<form id="addressForm" class="profile-form">' +
         '<label>Label <input id="addrLabel" placeholder="Home / Work" required></label>' +
-        '<label>Address <textarea id="addrLine" rows="3" required placeholder="House / street, area, city, PIN"></textarea></label>' +
+        '<div class="gps-locate-row">' +
+          '<span>Street Address</span>' +
+          '<button type="button" class="gps-locate-btn" id="addrUseGpsBtn">' +
+            uiIcon('map-pin', 14) + ' Use Current GPS Location' +
+          '</button>' +
+        '</div>' +
+        '<textarea id="addrLine" rows="2" required placeholder="House / street, area" aria-label="Address"></textarea>' +
+        '<p class="gps-status-note" id="addrGpsStatus" hidden></p>' +
+        '<label>City <input id="addrCity" value="Chennai" required></label>' +
+        '<label>Pincode <input id="addrPincode" pattern="[1-9][0-9]{5}" inputmode="numeric" placeholder="600101" required></label>' +
         '<button type="submit" class="btn-primary">Add address</button>' +
       '</form>';
     return;
@@ -1896,14 +3225,14 @@ function renderProfileSection(section) {
       '<h2>Login &amp; Security</h2>' +
       '<div class="security-info-row">' +
         '<div><b>Password</b><p class="security-info-row__value">••••••••</p></div>' +
-        '<button type="button" class="btn-outline security-info-row__btn" id="demoPasswordBtn">Change password</button>' +
+        '<button type="button" class="btn-outline security-info-row__btn" id="demoPasswordBtn">Send password reset email</button>' +
       '</div>' +
-      '<p style="margin-top:12px;color:#788076">Password changes are demo-only in this frontend build.</p>';
+      '<p style="margin-top:12px;color:#788076">A password reset link will be sent to your registered email address.</p>';
     return;
   }
 
   if (UI.profileSection === 'notifications') {
-    const prefs = readJSON(STORAGE.notif, { order: true, offers: true, newsletter: false });
+    const prefs = LIVE_NOTIF_PREFS;
     content.innerHTML =
       '<h2>Notifications</h2>' +
       '<form id="notifForm" class="profile-form">' +
@@ -1918,9 +3247,16 @@ function renderProfileSection(section) {
   if (UI.profileSection === 'privacy') {
     content.innerHTML =
       '<h2>Privacy &amp; Account</h2>' +
-      '<p>You can clear local shopping data on this device. This demo does not call a backend delete API.</p>' +
-      '<button type="button" class="btn-outline" id="clearLocalDataBtn">Clear cart, wishlist &amp; local orders</button>' +
-      '<button type="button" class="btn-primary" id="deleteAccountBtn" style="margin-left:8px;background:#c94444">Delete account (demo)</button>';
+      '<p>Review our policies or manage your local session and account preferences.</p>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 18px;">' +
+        '<a href="/privacy" class="btn-outline">Privacy Policy ↗</a>' +
+        '<a href="/terms" class="btn-outline">Terms &amp; Conditions ↗</a>' +
+        '<a href="/cookies" class="btn-outline">Cookie Policy ↗</a>' +
+        '<a href="/refunds" class="btn-outline">Refund &amp; Shipping Policy ↗</a>' +
+      '</div>' +
+      '<p style="font-size:13.5px;color:#788076;margin-bottom:14px;">To request permanent account &amp; profile deletion under DPDPA 2023, email <a href="mailto:goorganic101@gmail.com" style="text-decoration:underline;">goorganic101@gmail.com</a> from your registered address.</p>' +
+      '<button type="button" class="btn-outline" id="clearLocalDataBtn">Clear cart, wishlist &amp; local data</button>' +
+      '<button type="button" class="btn-primary" id="deleteAccountBtn" style="margin-left:8px;background:#c94444">Sign out &amp; clear device session</button>';
     return;
   }
 
@@ -2012,9 +3348,51 @@ function renderProfile() {
    17. GLOBAL EVENT BINDING (once)
    ============================================================ */
 
+function syncCartButtonStates() {
+  document.querySelectorAll('[data-cart-control]').forEach(el => {
+    const pid = el.getAttribute('data-cart-control');
+    const layout = el.getAttribute('data-layout') || 'grid';
+    const p = findProduct(pid);
+    if (!p) return;
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderCardCartControlHTML(p, layout);
+    if (tmp.firstElementChild) {
+      el.replaceWith(tmp.firstElementChild);
+    }
+  });
+
+  document.querySelectorAll('[data-suggest-add]').forEach(btn => {
+    const pid = btn.getAttribute('data-suggest-add');
+    const qty = Number(ShopApp.cart[pid] || 0);
+    btn.classList.toggle('is-in-cart', qty > 0);
+    btn.textContent = qty > 0 ? '✓ ' + qty + ' · +1' : '+ Add';
+  });
+
+  const pdpBtn = document.getElementById('productPageAddBtn');
+  const pdpNote = document.getElementById('productPageCartNote');
+  if (pdpBtn) {
+    const pid = pdpBtn.getAttribute('data-pid');
+    const p = findProduct(pid);
+    if (p) {
+      const qtyVal = Math.max(1, Number((document.getElementById('productQtyValue') || {}).textContent || 1));
+      const inCartQty = Number(ShopApp.cart[pid] || 0);
+      pdpBtn.classList.toggle('is-added', inCartQty > 0);
+      pdpBtn.innerHTML = inCartQty > 0
+        ? uiIcon('check', 15) + ' Added (' + inCartQty + ' in cart) · Add ' + qtyVal + ' more · ' + money(p.price * qtyVal)
+        : 'Add to Cart · ' + money(p.price * qtyVal);
+      if (pdpNote) {
+        pdpNote.hidden = inCartQty <= 0;
+        const strong = pdpNote.querySelector('strong');
+        if (strong) strong.textContent = String(inCartQty);
+      }
+    }
+  }
+}
+
 function bindGlobalEvents() {
   if (UI.eventsBound) return;
   UI.eventsBound = true;
+  window.addEventListener('goorganic:cart-updated', syncCartButtonStates);
 
   // Delegated clicks
   document.addEventListener('click', e => {
@@ -2059,6 +3437,16 @@ function bindGlobalEvents() {
       return;
     }
 
+    // All Products category shortcut -> dedicated All Products Shop page
+    const allCatBtn = t.closest('[data-all-products-cat]');
+    if (allCatBtn) {
+      e.preventDefault();
+      closeCatDropdown();
+      resetShopFiltersSoft();
+      navigate('shop', { pushHistory: true });
+      return;
+    }
+
     // Category select (home carousel / nav dropdown only)
     // Do NOT intercept shop sidebar / drawer checkboxes — those support multi-select
     const catBtn = t.closest('[data-cat-id]');
@@ -2088,21 +3476,52 @@ function bindGlobalEvents() {
       return;
     }
 
+    // Card inline add-more / decrement stepper
+    const cardDelta = t.closest('[data-card-delta]');
+    if (cardDelta) {
+      e.preventDefault();
+      e.stopPropagation();
+      const pid = cardDelta.getAttribute('data-pid');
+      const delta = Number(cardDelta.getAttribute('data-card-delta'));
+      const p = findProduct(pid);
+      if (!p) return;
+      const current = Number(ShopApp.cart[pid] || 0);
+      if (delta > 0) {
+        const limit = cartStockLimit(p);
+        if (limit > 0 && current >= limit) {
+          showToast('Maximum available quantity reached for this item', 'info');
+          return;
+        }
+        ShopApp.addToCart(pid, delta);
+      } else {
+        ShopApp.updateQty(pid, current + delta);
+      }
+      if (ShopApp.activeView === 'cart') renderCart();
+      return;
+    }
+
     // Add to cart
     const addBtn = t.closest('[data-add-id]');
     if (addBtn) {
       e.preventDefault();
       e.stopPropagation();
-      ShopApp.addToCart(addBtn.getAttribute('data-add-id'), 1);
+      const pid = addBtn.getAttribute('data-add-id');
+      const p = findProduct(pid);
+      const limit = p ? cartStockLimit(p) : 20;
+      if (limit > 0 && Number(ShopApp.cart[pid] || 0) >= limit) {
+        showToast('Maximum available quantity reached for this item', 'info');
+        return;
+      }
+      ShopApp.addToCart(pid, 1);
       if (ShopApp.activeView === 'cart') renderCart();
       return;
     }
 
-    // Open product
+    // Open product page
     const openBtn = t.closest('[data-open-product]');
     if (openBtn) {
       e.preventDefault();
-      openProductModal(openBtn.getAttribute('data-open-product'));
+      openProductPage(openBtn.getAttribute('data-open-product'));
       return;
     }
 
@@ -2113,20 +3532,112 @@ function bindGlobalEvents() {
       return;
     }
 
-    // Cart qty / remove
+    // Cart qty / move to wishlist / remove
     const cartDelta = t.closest('[data-cart-delta]');
     if (cartDelta) {
       const id = cartDelta.getAttribute('data-id');
       const delta = Number(cartDelta.getAttribute('data-cart-delta'));
-      const next = (ShopApp.cart[id] || 0) + delta;
+      const p = findProduct(id);
+      const limit = cartStockLimit(p);
+      const rawNext = (ShopApp.cart[id] || 0) + delta;
+      const next = delta > 0 && limit > 0 ? Math.min(limit, rawNext) : rawNext;
+      if (delta > 0 && (ShopApp.cart[id] || 0) >= limit) {
+        showToast('Maximum available quantity reached for this item', 'info');
+        return;
+      }
       ShopApp.updateQty(id, next);
       renderCart();
+      return;
+    }
+    const moveWishBtn = t.closest('[data-move-wish]');
+    if (moveWishBtn) {
+      const id = moveWishBtn.getAttribute('data-move-wish');
+      if (!ShopApp.isInWishlist(id)) {
+        ShopApp.wishlist.push(id);
+        ShopApp.saveWishlist();
+        if (window.GoOrganicBackend) window.GoOrganicBackend.addWishlistDb(id);
+      }
+      ShopApp.removeFromCart(id);
+      renderCart();
+      showToast('Moved item to wishlist', 'success');
       return;
     }
     const removeBtn = t.closest('[data-remove-id]');
     if (removeBtn) {
       ShopApp.removeFromCart(removeBtn.getAttribute('data-remove-id'));
       renderCart();
+      return;
+    }
+
+    // Checkout saved address chip
+    const addrChip = t.closest('[data-fill-address]');
+    if (addrChip) {
+      const addrInput = document.getElementById('coAddress');
+      if (addrInput) addrInput.value = addrChip.getAttribute('data-fill-address') || '';
+      UI.checkoutCoords = null;
+      const coStatus = document.getElementById('coLocationStatus');
+      if (coStatus) { coStatus.hidden = true; coStatus.setAttribute('hidden', ''); coStatus.textContent = ''; }
+      $$('.co-addr-chip').forEach(el => el.classList.toggle('active', el === addrChip));
+      return;
+    }
+
+    // Checkout GPS button
+    const coGpsBtn = t.closest('#coUseGpsBtn');
+    if (coGpsBtn) {
+      e.preventDefault();
+      const statusEl = document.getElementById('coLocationStatus');
+      const addrInput = document.getElementById('coAddress');
+      const origHtml = coGpsBtn.innerHTML;
+      coGpsBtn.disabled = true;
+      coGpsBtn.textContent = 'Detecting GPS location…';
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.removeAttribute('hidden');
+        statusEl.classList.remove('is-error');
+        statusEl.textContent = 'Waiting for browser location permission…';
+      }
+      (async () => {
+        try {
+          const backend = await whenBackendReady();
+          const loc = await backend.requestCurrentGpsAddress();
+          UI.checkoutCoords = { lat: loc.lat, lng: loc.lng };
+          if (addrInput) addrInput.value = loc.fullAddress || loc.line1 || `${loc.lat}, ${loc.lng}`;
+          if (statusEl) {
+            statusEl.textContent = `GPS pinned (${loc.lat}, ${loc.lng})` + (loc.accuracyMeters ? ` · ±${loc.accuracyMeters}m accuracy` : '') + ' — review street details above if needed.';
+          }
+          $$('.co-addr-chip').forEach(el => el.classList.remove('active'));
+          showToast('Delivery location detected via GPS', 'success');
+        } catch (err) {
+          if (err && err.coords) UI.checkoutCoords = { lat: err.coords.lat, lng: err.coords.lng };
+          if (statusEl) {
+            statusEl.classList.add('is-error');
+            statusEl.textContent = err.message || 'Could not detect GPS location.';
+          }
+          showToast(err.message || 'Could not detect GPS location', 'error');
+        } finally {
+          coGpsBtn.disabled = false;
+          coGpsBtn.innerHTML = origHtml;
+        }
+      })();
+      return;
+    }
+
+    // Order status filter tab
+    const statusTab = t.closest('[data-order-status-tab]');
+    if (statusTab) {
+      UI.orderStatusFilter = statusTab.getAttribute('data-order-status-tab') || 'All';
+      renderHistory();
+      return;
+    }
+
+    // Clear order search / filter from empty state
+    const clearOrderFiltersBtn = t.closest('[data-clear-order-filters="1"]');
+    if (clearOrderFiltersBtn) {
+      e.preventDefault();
+      UI.orderStatusFilter = 'All';
+      const searchEl = document.getElementById('orderSearchInput');
+      if (searchEl) searchEl.value = '';
+      renderHistory('');
       return;
     }
 
@@ -2145,6 +3656,8 @@ function bindGlobalEvents() {
           details.hidden = hide;
           if (hide) details.setAttribute('hidden', '');
           else details.removeAttribute('hidden');
+          orderAction.textContent = hide ? 'View Details' : 'Hide Details';
+          orderAction.setAttribute('aria-expanded', hide ? 'false' : 'true');
         }
       } else if (action === 'track') {
         navigate('track');
@@ -2153,6 +3666,42 @@ function bindGlobalEvents() {
         buyAgainOrder(order);
       } else if (action === 'modify') {
         toggleModifyPanel(card, order);
+      } else if (action === 'check-payment') {
+        orderAction.disabled = true;
+        orderAction.textContent = 'Checking…';
+        (async () => {
+          try {
+            const backend = await whenBackendReady();
+            const checked = await backend.checkOrderPaymentStatus({ orderId: order.id });
+            LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+            const targetOrder = LIVE_ORDERS.find(o => o.id === order.id);
+            if (targetOrder) {
+              targetOrder.status = checked.orderStatus || targetOrder.status;
+              targetOrder.paymentStatus = checked.paymentStatus || targetOrder.paymentStatus;
+            }
+            renderHistory();
+            if (checked.paymentStatus === 'paid') {
+              showToast('Payment confirmed for ' + order.id + '!', 'success');
+            } else if (checked.paymentStatus === 'failed' || checked.orderStatus === 'Cancelled') {
+              showToast('Payment status: ' + (checked.paymentStatus || 'failed').toUpperCase(), 'error');
+            } else {
+              showToast('Status is currently ' + (checked.paymentStatus || 'pending').toUpperCase(), 'info');
+            }
+          } catch (err) {
+            showToast(err.message || 'Could not check payment status', 'error');
+            renderHistory();
+          }
+        })();
+      } else if (action === 'support') {
+        navigate('help');
+        const catEl = document.getElementById('issueCategory');
+        const oidEl = document.getElementById('supportOrderId');
+        const subjEl = document.getElementById('supportSubject');
+        const msgEl = document.getElementById('supportMessage');
+        if (catEl) catEl.value = 'Order & Delivery';
+        if (oidEl) oidEl.value = order.id;
+        if (subjEl && !subjEl.value) subjEl.value = 'Help with order ' + order.id;
+        if (msgEl) msgEl.focus();
       }
       return;
     }
@@ -2185,19 +3734,36 @@ function bindGlobalEvents() {
 
     const faqJump = t.closest('[data-faq-jump]');
     if (faqJump) {
-      const target = document.getElementById('faq-cat-' + faqJump.getAttribute('data-faq-jump'));
-      if (target) target.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      const catId = faqJump.getAttribute('data-faq-jump') || '';
+      UI.activeFaqCat = (UI.activeFaqCat === catId) ? '' : catId;
+      const hs = document.getElementById('helpSearchInput');
+      if (hs && hs.value) hs.value = '';
+      renderHelp('');
+      return;
+    }
+
+    if (t.closest('#clearHelpEmptyBtn')) {
+      const hs = document.getElementById('helpSearchInput');
+      if (hs) hs.value = '';
+      renderHelp('');
       return;
     }
 
     // Profile address delete
     const delAddr = t.closest('[data-del-address]');
     if (delAddr) {
-      const addresses = readJSON(STORAGE.addresses, []);
-      addresses.splice(Number(delAddr.getAttribute('data-del-address')), 1);
-      writeJSON(STORAGE.addresses, addresses);
-      renderProfileSection('addresses');
-      showToast('Address removed', 'info');
+      const addrId = delAddr.getAttribute('data-del-address');
+      (async () => {
+        try {
+          const backend = await whenBackendReady();
+          await backend.deleteAddress(addrId);
+          LIVE_ADDRESSES = LIVE_ADDRESSES.filter(a => a.id !== addrId);
+          renderProfileSection('addresses');
+          showToast('Address removed', 'info');
+        } catch (err) {
+          showToast(err.message || 'Could not remove address', 'error');
+        }
+      })();
       return;
     }
 
@@ -2207,15 +3773,17 @@ function bindGlobalEvents() {
     }
   });
 
-  // Categories button
+  // Categories button (ignore events originating inside the nested #catDropdown menu)
   const catBtn = document.getElementById('navCategoriesBtn');
   if (catBtn) {
     catBtn.addEventListener('click', e => {
+      if (e.target.closest('#catDropdown')) return;
       e.preventDefault();
       e.stopPropagation();
       toggleCatDropdown();
     });
     catBtn.addEventListener('keydown', e => {
+      if (e.target.closest('#catDropdown')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         toggleCatDropdown();
@@ -2223,7 +3791,21 @@ function bindGlobalEvents() {
     });
   }
 
-  // Brand link is handled via data-nav="home" in the delegated click handler
+  const catDropSearch = document.getElementById('catDropSearchInput');
+  if (catDropSearch) {
+    catDropSearch.addEventListener('click', e => e.stopPropagation());
+    catDropSearch.addEventListener('input', () => populateCatDropdown(catDropSearch.value));
+  }
+  const catDropAllBtn = document.getElementById('catDropAllBtn');
+  if (catDropAllBtn) {
+    catDropAllBtn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      closeCatDropdown();
+      resetShopFiltersSoft();
+      navigate('shop');
+    });
+  }
 
   // Home scroll arrows
   const homeCatPrev = document.getElementById('homeCatPrev');
@@ -2241,8 +3823,32 @@ function bindGlobalEvents() {
   // Shop filters
   const filterList = document.getElementById('filterCategoryList');
   if (filterList) {
-    filterList.addEventListener('change', () => {
-      readFiltersFromDOM();
+    filterList.addEventListener('change', e => {
+      const cb = e.target && e.target.closest('input[type="checkbox"][data-cat-id]');
+      if (cb) {
+        const cid = cb.getAttribute('data-cat-id');
+        const next = new Set(ShopApp.filters.categories || []);
+        if (cb.checked) next.add(cid);
+        else next.delete(cid);
+        ShopApp.filters.categories = Array.from(next);
+        syncFilterControlsFromState();
+      } else {
+        readFiltersFromDOM();
+      }
+      renderShopProducts();
+    });
+  }
+  const sidebarCatSearch = document.getElementById('sidebarCatSearch');
+  if (sidebarCatSearch) {
+    sidebarCatSearch.addEventListener('input', () => buildCategoryFilters(sidebarCatSearch.value));
+  }
+  const clearCatFiltersBtn = document.getElementById('clearCatFiltersBtn');
+  if (clearCatFiltersBtn) {
+    clearCatFiltersBtn.addEventListener('click', () => {
+      ShopApp.filters.categories = [];
+      if (sidebarCatSearch) sidebarCatSearch.value = '';
+      buildCategoryFilters('');
+      syncFilterControlsFromState();
       renderShopProducts();
     });
   }
@@ -2264,10 +3870,21 @@ function bindGlobalEvents() {
   if (clearAll) clearAll.addEventListener('click', clearAllFilters);
 
   const shopSearch = document.getElementById('shopSearchInput');
+  const shopSearchClear = document.getElementById('shopSearchClear');
   if (shopSearch) {
     shopSearch.addEventListener('input', () => {
-      ShopApp.filters.search = shopSearch.value.trim();
+      const val = shopSearch.value;
+      ShopApp.filters.search = val.trim();
+      syncSearchInputs(val);
       renderShopProducts();
+    });
+  }
+  if (shopSearchClear) {
+    shopSearchClear.addEventListener('click', () => {
+      ShopApp.filters.search = '';
+      syncSearchInputs('');
+      renderShopProducts();
+      if (shopSearch) shopSearch.focus();
     });
   }
   const sortSelect = document.getElementById('sortSelect');
@@ -2310,18 +3927,24 @@ function bindGlobalEvents() {
     });
   }
 
-  // Modals
-  const productClose = document.getElementById('productModalClose');
-  if (productClose) productClose.addEventListener('click', closeProductModal);
-  const productOverlay = document.getElementById('productModalOverlay');
-  if (productOverlay) {
-    productOverlay.addEventListener('click', e => {
-      if (e.target === productOverlay) closeProductModal();
-    });
-  }
+  // Checkout & filter overlays
 
   const checkoutBtn = document.getElementById('checkoutBtn');
   if (checkoutBtn) checkoutBtn.addEventListener('click', openCheckoutModal);
+  const cartContinueBtn = document.getElementById('cartContinueBtn');
+  if (cartContinueBtn) cartContinueBtn.addEventListener('click', () => navigate('shop'));
+  const cartClearBtn = document.getElementById('cartClearBtn');
+  if (cartClearBtn) {
+    cartClearBtn.addEventListener('click', async () => {
+      if (!ShopApp.getCartCount()) return;
+      if (!confirm('Remove all items from your cart?')) return;
+      ShopApp.cart = {};
+      ShopApp.saveCart();
+      if (window.GoOrganicBackend) await window.GoOrganicBackend.clearCartDb().catch(() => {});
+      renderCart();
+      showToast('Cart cleared', 'info');
+    });
+  }
   const checkoutClose = document.getElementById('checkoutModalClose');
   if (checkoutClose) checkoutClose.addEventListener('click', closeCheckoutModal);
   const checkoutOverlay = document.getElementById('checkoutModalOverlay');
@@ -2333,6 +3956,12 @@ function bindGlobalEvents() {
 
   const checkoutForm = document.getElementById('checkoutForm');
   if (checkoutForm) {
+    checkoutForm.querySelectorAll('input[name="payment"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        const total = ShopApp.getCartTotal() + deliveryCharge(ShopApp.getCartTotal());
+        updateCheckoutSubmitLabel(total);
+      });
+    });
     checkoutForm.addEventListener('submit', e => {
       e.preventDefault();
       const paymentEl = checkoutForm.querySelector('input[name="payment"]:checked');
@@ -2348,10 +3977,129 @@ function bindGlobalEvents() {
 
   const orderConfirmClose = document.getElementById('orderConfirmClose');
   if (orderConfirmClose) orderConfirmClose.addEventListener('click', closeOrderConfirm);
-  const goHistory = document.getElementById('goToHistoryBtn');
-  if (goHistory) goHistory.addEventListener('click', () => { closeOrderConfirm(); navigate('history'); });
-  const continueShop = document.getElementById('continueShoppingBtn');
-  if (continueShop) continueShop.addEventListener('click', () => { closeOrderConfirm(); navigate('shop'); });
+
+  const orderConfirmBody = document.getElementById('orderConfirmBody');
+  if (orderConfirmBody) {
+    orderConfirmBody.addEventListener('click', async e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.id === 'goToHistoryBtn') {
+        closeOrderConfirm();
+        navigate('history');
+      } else if (btn.id === 'continueShoppingBtn') {
+        closeOrderConfirm();
+        const isFailed = UI.lastPaymentOutcome && (UI.lastPaymentOutcome.kind === 'failed' || UI.lastPaymentOutcome.kind === 'cancelled');
+        navigate(isFailed ? 'cart' : 'shop');
+      } else if (btn.id === 'retryPaymentBtn') {
+        closeOrderConfirm();
+        openCheckoutModal();
+      } else if (btn.id === 'retryCodBtn') {
+        closeOrderConfirm();
+        openCheckoutModal();
+        const codRadio = document.querySelector('#checkoutForm input[name="payment"][value="cod"]');
+        if (codRadio) {
+          codRadio.checked = true;
+          const total = ShopApp.getCartTotal() + deliveryCharge(ShopApp.getCartTotal());
+          updateCheckoutSubmitLabel(total);
+        }
+      } else if (btn.id === 'checkPaymentStatusBtn') {
+        const outcome = UI.lastPaymentOutcome || {};
+        if (!outcome.orderId) return;
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Checking payment status…';
+        try {
+          const backend = await whenBackendReady();
+          const checked = await backend.checkOrderPaymentStatus({
+            orderId: outcome.orderId,
+            gatewayOrderId: outcome.gatewayOrderId
+          });
+          LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+          const nextKind = checked.paymentStatus === 'paid'
+            ? 'paid'
+            : (checked.paymentMethod === 'cod' ? 'cod' : (checked.orderStatus === 'Cancelled' ? 'cancelled' : 'failed'));
+          if (checked.paymentStatus === 'paid') {
+            ShopApp.cart = {};
+            ShopApp.saveCart();
+            await backend.clearCartDb().catch(() => {});
+          }
+          renderPaymentOutcome({
+            kind: nextKind,
+            orderId: checked.orderId,
+            gatewayOrderId: checked.gatewayOrderId || outcome.gatewayOrderId,
+            paymentId: checked.gatewayPaymentId || outcome.paymentId,
+            paymentMethod: String(checked.paymentMethod || outcome.paymentMethod || '').toUpperCase(),
+            paymentStatus: checked.paymentStatus,
+            total: checked.total || outcome.total,
+            reason: nextKind === 'paid' || nextKind === 'cod' ? '' : (outcome.reason || 'Payment was not completed at the gateway.')
+          });
+          showToast(
+            checked.paymentStatus === 'paid' ? 'Payment verified as PAID!' : 'Payment status: ' + String(checked.paymentStatus || 'unknown').toUpperCase(),
+            checked.paymentStatus === 'paid' ? 'success' : 'info'
+          );
+        } catch (err) {
+          showToast(err.message || 'Could not verify payment status', 'error');
+          btn.disabled = false;
+          btn.textContent = orig;
+        }
+      }
+    });
+  }
+
+  // Track order payment check button
+  const trackResult = document.getElementById('trackResult');
+  if (trackResult) {
+    trackResult.addEventListener('click', async e => {
+      const btn = e.target.closest('#trackCheckPaymentBtn');
+      if (!btn) return;
+      const orderId = btn.getAttribute('data-track-order-id');
+      if (!orderId) return;
+      btn.disabled = true;
+      btn.textContent = 'Checking…';
+      try {
+        const backend = await whenBackendReady();
+        const checked = await backend.checkOrderPaymentStatus({ orderId });
+        LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+        const existing = LIVE_ORDERS.find(o => o.id === orderId);
+        if (existing) {
+          existing.status = checked.orderStatus || existing.status;
+          existing.paymentStatus = checked.paymentStatus || existing.paymentStatus;
+          renderTrackResult(existing);
+        }
+        showToast('Latest status: ' + String(checked.paymentStatus || 'unknown').toUpperCase(), checked.paymentStatus === 'paid' ? 'success' : 'info');
+      } catch (err) {
+        showToast(err.message || 'Could not check payment status', 'error');
+      }
+    });
+  }
+
+  // Refresh Orders Status button
+  const refreshOrdersBtn = document.getElementById('refreshOrdersBtn');
+  if (refreshOrdersBtn) {
+    refreshOrdersBtn.addEventListener('click', async () => {
+      refreshOrdersBtn.disabled = true;
+      const orig = refreshOrdersBtn.textContent;
+      refreshOrdersBtn.textContent = 'Checking…';
+      try {
+        const backend = await whenBackendReady();
+        LIVE_ORDERS = await backend.fetchMyOrders();
+        const pendingOrders = LIVE_ORDERS.filter(o => String(o.paymentStatus || '').toLowerCase() === 'pending' && String(o.paymentMethod || '').toUpperCase() !== 'COD');
+        for (const ord of pendingOrders.slice(0, 5)) {
+          await backend.checkOrderPaymentStatus({ orderId: ord.id }).catch(() => null);
+        }
+        if (pendingOrders.length) {
+          LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+        }
+        renderHistory();
+        showToast('Order & payment statuses updated', 'success');
+      } catch (err) {
+        showToast(err.message || 'Could not refresh orders', 'error');
+      } finally {
+        refreshOrdersBtn.disabled = false;
+        refreshOrdersBtn.textContent = orig;
+      }
+    });
+  }
 
   // Wishlist add all
   const addAll = document.getElementById('addAllToCart');
@@ -2373,21 +4121,64 @@ function bindGlobalEvents() {
 
   // History search
   const orderSearch = document.getElementById('orderSearchInput');
+  const orderSearchClear = document.getElementById('orderSearchClear');
   if (orderSearch) {
     orderSearch.addEventListener('input', () => renderHistory(orderSearch.value));
+  }
+  if (orderSearchClear) {
+    orderSearchClear.addEventListener('click', () => {
+      if (orderSearch) orderSearch.value = '';
+      renderHistory('');
+      if (orderSearch) orderSearch.focus();
+    });
   }
 
   // Help
   const helpSearch = document.getElementById('helpSearchInput');
+  const helpSearchClear = document.getElementById('helpSearchClear');
   if (helpSearch) {
     helpSearch.addEventListener('input', () => renderHelp(helpSearch.value));
   }
+  if (helpSearchClear) {
+    helpSearchClear.addEventListener('click', () => {
+      if (helpSearch) helpSearch.value = '';
+      renderHelp('');
+      if (helpSearch) helpSearch.focus();
+    });
+  }
+  const refreshTicketsBtn = document.getElementById('refreshTicketsBtn');
+  if (refreshTicketsBtn) {
+    refreshTicketsBtn.addEventListener('click', loadMySupportTickets);
+  }
   const supportForm = document.getElementById('supportForm');
   if (supportForm) {
-    supportForm.addEventListener('submit', e => {
+    supportForm.addEventListener('submit', async e => {
       e.preventDefault();
-      showToast('Message sent — our team will get back to you (demo)', 'success');
-      supportForm.reset();
+      const submitBtn = supportForm.querySelector('button[type="submit"]');
+      const origText = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending…';
+      }
+      try {
+        const backend = await whenBackendReady();
+        await backend.submitSupportTicket({
+          category: (document.getElementById('issueCategory') || {}).value || 'Other',
+          orderId: (document.getElementById('supportOrderId') || {}).value || null,
+          subject: (document.getElementById('supportSubject') || {}).value || '',
+          message: (document.getElementById('supportMessage') || {}).value || ''
+        });
+        showToast('Message sent — our team will get back to you', 'success');
+        supportForm.reset();
+        await loadMySupportTickets();
+      } catch (err) {
+        showToast(err.message || 'Could not send message', 'error');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origText || 'Send Message ↗';
+        }
+      }
     });
   }
   const draftEmail = document.getElementById('draftEmailBtn');
@@ -2441,64 +4232,126 @@ function bindGlobalEvents() {
 
   const profileContent = document.getElementById('profileContent');
   if (profileContent) {
-    profileContent.addEventListener('submit', e => {
+    profileContent.addEventListener('submit', async e => {
       const form = e.target;
       if (form.id === 'profilePersonalForm') {
         e.preventDefault();
-        const updated = Object.assign({}, ShopApp.currentUser || {}, {
-          name: (document.getElementById('pfName') || {}).value || '',
-          email: (document.getElementById('pfEmail') || {}).value || '',
-          phone: (document.getElementById('pfPhone') || {}).value || ''
-        });
-        ShopApp.currentUser = updated;
-        writeJSON('goorganic-user', updated);
-        setAvatarInitials();
-        showToast('Profile updated', 'success');
+        try {
+          const backend = await whenBackendReady();
+          const updated = await backend.updateOwnProfile({
+            name: (document.getElementById('pfName') || {}).value || '',
+            phone: (document.getElementById('pfPhone') || {}).value || ''
+          });
+          if (updated) ShopApp.currentUser = updated;
+          setAvatarInitials();
+          showToast('Profile updated', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not update profile', 'error');
+        }
       }
       if (form.id === 'addressForm') {
         e.preventDefault();
-        const addresses = readJSON(STORAGE.addresses, []);
-        addresses.push({
-          label: (document.getElementById('addrLabel') || {}).value || 'Address',
-          line: (document.getElementById('addrLine') || {}).value || ''
-        });
-        writeJSON(STORAGE.addresses, addresses);
-        showToast('Address saved', 'success');
-        renderProfileSection('addresses');
+        try {
+          const backend = await whenBackendReady();
+          const created = await backend.createAddress({
+            label: (document.getElementById('addrLabel') || {}).value || 'Home',
+            line1: (document.getElementById('addrLine') || {}).value || '',
+            city: (document.getElementById('addrCity') || {}).value || 'Chennai',
+            pincode: (document.getElementById('addrPincode') || {}).value || ''
+          });
+          if (created) LIVE_ADDRESSES.unshift(created);
+          showToast('Address saved', 'success');
+          renderProfileSection('addresses');
+        } catch (err) {
+          showToast(err.message || 'Could not save address', 'error');
+        }
       }
       if (form.id === 'notifForm') {
         e.preventDefault();
-        writeJSON(STORAGE.notif, {
+        const prefs = {
           order: !!(document.getElementById('notifOrder') || {}).checked,
           offers: !!(document.getElementById('notifOffers') || {}).checked,
           newsletter: !!(document.getElementById('notifNews') || {}).checked
-        });
-        showToast('Notification preferences saved', 'success');
+        };
+        try {
+          const backend = await whenBackendReady();
+          await backend.saveNotificationPrefs(prefs);
+          LIVE_NOTIF_PREFS = prefs;
+          showToast('Notification preferences saved', 'success');
+        } catch (err) {
+          showToast(err.message || 'Could not save preferences', 'error');
+        }
       }
     });
 
-    profileContent.addEventListener('click', e => {
+    profileContent.addEventListener('click', async e => {
+      const addrGpsBtn = e.target.closest('#addrUseGpsBtn');
+      if (addrGpsBtn) {
+        e.preventDefault();
+        const statusEl = document.getElementById('addrGpsStatus');
+        const lineEl = document.getElementById('addrLine');
+        const cityEl = document.getElementById('addrCity');
+        const pinEl = document.getElementById('addrPincode');
+        const origHtml = addrGpsBtn.innerHTML;
+        addrGpsBtn.disabled = true;
+        addrGpsBtn.textContent = 'Detecting GPS…';
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.removeAttribute('hidden');
+          statusEl.classList.remove('is-error');
+          statusEl.textContent = 'Waiting for browser location permission…';
+        }
+        try {
+          const backend = await whenBackendReady();
+          const loc = await backend.requestCurrentGpsAddress();
+          if (lineEl && (loc.line1 || loc.fullAddress)) lineEl.value = loc.line1 || loc.fullAddress;
+          if (cityEl && loc.city) cityEl.value = loc.city;
+          if (pinEl && loc.pincode) pinEl.value = loc.pincode;
+          if (statusEl) {
+            statusEl.textContent = `GPS pinned (${loc.lat}, ${loc.lng}) — confirm house/flat number above.`;
+          }
+          showToast('Address filled from GPS', 'success');
+        } catch (err) {
+          if (statusEl) {
+            statusEl.classList.add('is-error');
+            statusEl.textContent = err.message || 'Could not detect GPS location.';
+          }
+          showToast(err.message || 'Could not detect GPS location', 'error');
+        } finally {
+          addrGpsBtn.disabled = false;
+          addrGpsBtn.innerHTML = origHtml;
+        }
+        return;
+      }
       if (e.target.id === 'demoPasswordBtn') {
-        showToast('Password reset link sent (demo)', 'info');
+        try {
+          const backend = await whenBackendReady();
+          const email = ShopApp.currentUser && ShopApp.currentUser.email;
+          if (!email) throw new Error('No email found on account');
+          await backend.requestPasswordRecovery(email);
+          showToast('Password reset link sent to ' + email, 'info');
+        } catch (err) {
+          showToast(err.message || 'Could not send reset email', 'error');
+        }
       }
       if (e.target.id === 'clearLocalDataBtn') {
-        if (!confirm('Clear cart, wishlist and locally saved orders on this device?')) return;
+        if (!confirm('Clear cart and wishlist?')) return;
         ShopApp.cart = {};
         ShopApp.wishlist = [];
         ShopApp.saveCart();
         ShopApp.saveWishlist();
-        localStorage.removeItem(STORAGE.orders);
-        showToast('Local shopping data cleared', 'info');
+        if (window.GoOrganicBackend) {
+          await Promise.all([
+            window.GoOrganicBackend.clearCartDb(),
+            window.GoOrganicBackend.clearWishlistDb && window.GoOrganicBackend.clearWishlistDb()
+          ]).catch(() => {});
+        }
+        showToast('Shopping data cleared', 'info');
         renderProfileSection('activity');
       }
       if (e.target.id === 'deleteAccountBtn') {
-        if (!confirm('Delete this demo account and sign out?')) return;
-        localStorage.removeItem('goorganic-user');
-        localStorage.removeItem('goorganic-cart');
-        localStorage.removeItem('goorganic-wishlist');
-        localStorage.removeItem(STORAGE.orders);
-        showToast('Account deleted (demo)', 'info');
-        setTimeout(() => { window.location.href = 'index.html#login'; }, 700);
+        if (!confirm('Sign out and clear local session data?')) return;
+        await ShopApp.logout();
       }
     });
   }
@@ -2506,7 +4359,7 @@ function bindGlobalEvents() {
   // Newsletter
   const newsletter = document.getElementById('newsletterForm');
   if (newsletter) {
-    newsletter.addEventListener('submit', e => {
+    newsletter.addEventListener('submit', async e => {
       e.preventDefault();
       const emailInput = newsletter.querySelector('input[type="email"]');
       const val = emailInput ? emailInput.value.trim() : '';
@@ -2514,8 +4367,14 @@ function bindGlobalEvents() {
         showToast('Please enter a valid email', 'error');
         return;
       }
-      showToast('Subscribed — welcome to the list (demo)', 'success');
-      newsletter.reset();
+      try {
+        const backend = await whenBackendReady();
+        await backend.subscribeNewsletter(val);
+        showToast('Subscribed — welcome to the list', 'success');
+        newsletter.reset();
+      } catch (err) {
+        showToast(err.message || 'Could not subscribe', 'error');
+      }
     });
   }
 
@@ -2530,6 +4389,7 @@ function bindGlobalEvents() {
   });
 
   window.addEventListener('hashchange', () => routeFromHash());
+  window.addEventListener('popstate', () => routeFromHash());
 
   bindHeaderSearch();
   populateCatDropdown();
@@ -2539,7 +4399,7 @@ function bindGlobalEvents() {
    18. INIT
    ============================================================ */
 
-function boot() {
+async function boot() {
   if (!authGuard()) return;
 
   ShopApp.init();
@@ -2557,13 +4417,83 @@ function boot() {
 
   setAvatarInitials();
   bindGlobalEvents();
-
-  // Ensure price bounds before first shop render
-  const bounds = productPriceBounds();
-  ShopApp.filters.priceMin = Math.floor(bounds.min / 10) * 10;
-  ShopApp.filters.priceMax = Math.ceil(bounds.max / 10) * 10;
-
   routeFromHash();
+
+  try {
+    const backend = await whenBackendReady();
+    await backend.handleOAuthCallback().catch(() => null);
+    const token = await backend.getValidAccessToken();
+    const devActive = Boolean(!token && backend.isDevUserActive && backend.isDevUserActive());
+    if (!token && !devActive) {
+      localStorage.removeItem('goorganic-user');
+      window.location.href = 'index.html#login';
+      return;
+    }
+
+    const [profile, catalog, dbCart, dbWishlist, dbOrders, dbAddresses, dbPrefs] = await Promise.all([
+      devActive ? null : backend.fetchOwnProfile().catch(() => null),
+      backend.fetchPublicCatalog().catch(() => ({ categories: [], products: [] })),
+      devActive ? null : backend.fetchCartFromDb().catch(() => null),
+      devActive ? null : backend.fetchWishlistFromDb().catch(() => null),
+      devActive ? [] : backend.fetchMyOrders().catch(() => []),
+      devActive ? [] : backend.fetchAddresses().catch(() => []),
+      devActive ? { order: true, offers: true, newsletter: false } : backend.fetchNotificationPrefs().catch(() => ({ order: true, offers: true, newsletter: false }))
+    ]);
+
+    if (profile) {
+      ShopApp.currentUser = profile;
+      setAvatarInitials();
+    }
+
+    ShopApp.setCatalog(catalog.categories, catalog.products);
+
+    ['goorganic-orders', 'goo-addresses', 'goo-notif-prefs', 'goorganic-site-config'].forEach(k => {
+      try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
+    });
+
+    if (!devActive && backend.syncGuestStateToDb) {
+      const synced = await backend.syncGuestStateToDb({
+        localCart: ShopApp.cart,
+        dbCart,
+        localWishlist: ShopApp.wishlist,
+        dbWishlist
+      });
+      if (dbCart !== null) {
+        ShopApp.cart = synced.cart;
+        ShopApp.saveCart();
+      }
+      if (Array.isArray(dbWishlist)) {
+        ShopApp.wishlist = synced.wishlist;
+        ShopApp.saveWishlist();
+      }
+    } else {
+      if (dbCart !== null && typeof dbCart === 'object') {
+        ShopApp.cart = dbCart;
+        ShopApp.saveCart();
+      }
+      if (Array.isArray(dbWishlist)) {
+        ShopApp.wishlist = dbWishlist;
+        ShopApp.saveWishlist();
+      }
+    }
+    LIVE_ORDERS = Array.isArray(dbOrders) ? dbOrders : [];
+    LIVE_ADDRESSES = Array.isArray(dbAddresses) ? dbAddresses : [];
+    LIVE_NOTIF_PREFS = dbPrefs || LIVE_NOTIF_PREFS;
+
+    populateCatDropdown();
+    UI.filtersBuilt = false;
+    const bounds = productPriceBounds();
+    ShopApp.filters.priceMin = Math.floor(bounds.min / 10) * 10;
+    ShopApp.filters.priceMax = Math.ceil(bounds.max / 10) * 10;
+
+    if (parseHash().view === 'product') {
+      routeFromHash();
+    } else {
+      navigate(ShopApp.activeView || 'home', { skipHash: true });
+    }
+  } catch (err) {
+    console.warn('[GoOrganic] Backend sync notice:', err);
+  }
 }
 
 if (document.readyState === 'loading') {
@@ -2577,6 +4507,7 @@ if (document.readyState === 'loading') {
    ============================================================ */
 
 window.navigate = navigate;
+window.openProductPage = openProductPage;
 window.openProductModal = openProductModal;
 window.closeProductModal = closeProductModal;
 window.showToast = showToast;

@@ -7,13 +7,47 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta http-equiv="X-Frame-Options" content="DENY">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com; connect-src 'self' https://api.razorpay.com; frame-src 'self' https://api.razorpay.com; object-src 'none';">
-  <title>GoOrganic — Shop Organic & Traditional</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https: https://www.google-analytics.com; connect-src 'self' https://*.supabase.co https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com https://www.google-analytics.com https://region1.google-analytics.com; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com; object-src 'none';">
+  <title>GoOrganic</title>
+  <meta name="description" content="Shop traditional Tamil heirloom rice, native millets, wood-pressed oils, wild honey &amp; organic pantry staples from GoOrganic Store, Anna Nagar, Chennai.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://goorganic.co.in/shop">
+  <meta property="og:site_name" content="GoOrganic Store">
+  <meta property="og:locale" content="en_IN">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="GoOrganic — Organic &amp; Traditional Groceries Online">
+  <meta property="og:description" content="Browse 400+ organic grains, heirloom rice, native millets, cold-pressed oils &amp; traditional groceries from GoOrganic Anna Nagar, Chennai.">
+  <meta property="og:url" content="https://goorganic.co.in/shop">
+  <meta property="og:image" content="https://goorganic.co.in/assets/images/hero-slide-1.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" as="image" href="assets/images/hero-slide-1.jpg" fetchpriority="high">
+  <link rel="icon" type="image/png" href="/media/go%20favicon%20icon.png">
+  <link rel="apple-touch-icon" href="/media/go%20favicon%20icon.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "GroceryStore",
+    "name": "GoOrganic Store",
+    "url": "https://goorganic.co.in/shop",
+    "logo": "https://goorganic.co.in/media/goorganic%20navigation%20icon.png",
+    "telephone": "+91-91760-28198",
+    "email": "goorganic101@gmail.com",
+    "priceRange": "₹₹",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "No. GA/580, School Road, Anna Nagar West Extension, Opp. SBOA School",
+      "addressLocality": "Chennai",
+      "addressRegion": "Tamil Nadu",
+      "postalCode": "600101",
+      "addressCountry": "IN"
+    }
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,600&family=Outfit:wght@500;600;700;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="src/shared/styles/styles.css?v=shop9">
-  <link rel="stylesheet" href="src/storefront/shop-app.css?v=shop9">
+  <link rel="stylesheet" href="src/shared/styles/styles.css?v=shop16">
+  <link rel="stylesheet" href="src/storefront/shop-app.css?v=shop16">
 </head>
 <body class="shop-app-page">
 
@@ -23,8 +57,7 @@
   <header class="app-header" id="appHeader">
     <!-- Left: Brand (same mark as intro) -->
     <a class="brand" href="#home" id="brandLink" data-nav="home" aria-label="GoOrganic home">
-      <span class="brand-mark">g<span>o</span></span>
-      <span class="brand-name">goorganic<small>GOODNESS, GROWN NATURALLY</small></span>
+      <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic">
     </a>
 
     <!-- Middle: Search -->
@@ -85,8 +118,18 @@
           <!-- Categories dropdown -->
           <div class="cat-dropdown" id="catDropdown" hidden>
             <div class="cat-dropdown-inner">
+              <div class="cat-dropdown__top">
+                <div>
+                  <span class="cat-dropdown__heading">Shop by Collection</span>
+                  <span class="cat-dropdown__count" id="catDropdownCount"></span>
+                </div>
+                <div class="cat-dropdown__controls">
+                  <input type="search" id="catDropSearchInput" class="cat-dropdown__search" placeholder="Filter collections…" autocomplete="off" aria-label="Filter collections">
+                  <button type="button" class="btn-outline btn-sm" id="catDropAllBtn">All Products</button>
+                </div>
+              </div>
               <div class="cat-dropdown-grid" id="catDropdownGrid">
-                <!-- JS renders 13 category items here -->
+                <!-- JS renders category items here -->
               </div>
             </div>
           </div>
@@ -186,7 +229,7 @@
       <section class="home-categories-section section-pad">
         <div class="section-heading">
           <p class="eyebrow">OUR COLLECTIONS</p>
-          <h2>Explore Our <em>Collection</em></h2>
+          <h1>Explore Our <em>Collection</em></h1>
           <p class="section-subtext">Discover traditional essentials and thoughtfully selected products for everyday living.</p>
         </div>
         <div class="category-carousel-wrap">
@@ -200,21 +243,6 @@
         </div>
       </section>
 
-      <!-- Paper torn: categories → featured -->
-      <div class="home-torn-divider" aria-hidden="true">
-        <div class="home-torn-wrap">
-          <svg class="home-torn-svg" viewBox="0 0 1440 28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <filter id="homeTorn2" x="-2%" y="-20%" width="104%" height="140%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.06 0.11" numOctaves="5" seed="62" result="n"/>
-                <feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/>
-              </filter>
-            </defs>
-            <path filter="url(#homeTorn2)" fill="#fcfbf7" d="M0,10 L20,9 L40,11 L60,8.5 L80,11.2 L100,9 L120,10.8 L140,8.2 L160,11 L180,9.1 L200,10.6 L220,8.4 L240,11.3 L260,9 L280,10.7 L300,8.3 L320,11 L340,9.2 L360,10.9 L380,8.1 L400,11.2 L420,9 L440,10.5 L460,8.6 L480,11 L500,9.3 L520,10.8 L540,8.2 L560,11.1 L580,9 L600,10.6 L620,8.5 L640,11.3 L660,9.1 L680,10.7 L700,8.3 L720,11 L740,9.2 L760,10.9 L780,8.4 L800,11.2 L820,9 L840,10.5 L860,8.6 L880,11 L900,9.3 L920,10.8 L940,8.2 L960,11.1 L980,9 L1000,10.6 L1020,8.5 L1040,11.3 L1060,9.1 L1080,10.7 L1100,8.3 L1120,11 L1140,9.2 L1160,10.9 L1180,8.4 L1200,11.2 L1220,9 L1240,10.5 L1260,8.6 L1280,11 L1300,9.3 L1320,10.8 L1340,8.2 L1360,11.1 L1380,9 L1400,10.6 L1420,8.7 L1440,10.2 L1440,28 L0,28 Z"/>
-          </svg>
-        </div>
-      </div>
-
       <!-- Featured Products -->
       <section class="home-featured-section section-pad">
         <div class="products-glass-box">
@@ -223,9 +251,6 @@
             <h2>Thoughtfully Selected <em>for Your Home</em></h2>
           </div>
           <div class="products-grid" id="homeFeaturedGrid"></div>
-          <div class="center-link">
-            <a href="#shop" class="under-link" data-nav="shop">View all products <span>↗</span></a>
-          </div>
         </div>
       </section>
 
@@ -261,192 +286,104 @@
         </div>
       </section>
 
-      <!-- Paper torn: bestsellers → collections -->
-      <div class="home-torn-divider" aria-hidden="true">
-        <div class="home-torn-wrap">
-          <svg class="home-torn-svg" viewBox="0 0 1440 28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <filter id="homeTorn4" x="-2%" y="-20%" width="104%" height="140%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.06 0.11" numOctaves="5" seed="88" result="n"/>
-                <feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/>
-              </filter>
-            </defs>
-            <path filter="url(#homeTorn4)" fill="#fcfbf7" d="M0,10 L20,9 L40,11 L60,8.5 L80,11.2 L100,9 L120,10.8 L140,8.2 L160,11 L180,9.1 L200,10.6 L220,8.4 L240,11.3 L260,9 L280,10.7 L300,8.3 L320,11 L340,9.2 L360,10.9 L380,8.1 L400,11.2 L420,9 L440,10.5 L460,8.6 L480,11 L500,9.3 L520,10.8 L540,8.2 L560,11.1 L580,9 L600,10.6 L620,8.5 L640,11.3 L660,9.1 L680,10.7 L700,8.3 L720,11 L740,9.2 L760,10.9 L780,8.4 L800,11.2 L820,9 L840,10.5 L860,8.6 L880,11 L900,9.3 L920,10.8 L940,8.2 L960,11.1 L980,9 L1000,10.6 L1020,8.5 L1040,11.3 L1060,9.1 L1080,10.7 L1100,8.3 L1120,11 L1140,9.2 L1160,10.9 L1180,8.4 L1200,11.2 L1220,9 L1240,10.5 L1260,8.6 L1280,11 L1300,9.3 L1320,10.8 L1340,8.2 L1360,11.1 L1380,9 L1400,10.6 L1420,8.7 L1440,10.2 L1440,28 L0,28 Z"/>
-          </svg>
-        </div>
-      </div>
-
-      <!-- Curated Collections -->
-      <section class="home-collections-section section-pad">
-        <div class="section-heading">
-          <p class="eyebrow">CURATED FOR YOU</p>
-          <h2>Shop by <em>Collection</em></h2>
-        </div>
-        <div class="collections-grid">
-          <article class="collection-card" data-nav="shop" data-filter="traditional">
-            <div class="collection-card-img" style="background-image: url('assets/images/favourites-bg.jpg')"></div>
-            <div class="collection-card-body">
-              <h3>Everyday Traditional Essentials</h3>
-              <p>Heritage grains, traditional oils, and native spices for conscious everyday cooking.</p>
-              <a href="#shop" class="btn-outline" data-nav="shop" data-filter="traditional">Shop Now →</a>
-            </div>
-          </article>
-          <article class="collection-card" data-nav="shop" data-category="Oils">
-            <div class="collection-card-img" style="background-image: url('assets/images/slide-3-oils.png')"></div>
-            <div class="collection-card-body">
-              <h3>The Natural Kitchen</h3>
-              <p>Wood-pressed oils, aromatic spices, and protein-rich pulses — the heart of traditional cooking.</p>
-              <a href="#shop" class="btn-outline" data-nav="shop" data-category="Oils">Shop Now →</a>
-            </div>
-          </article>
-          <article class="collection-card" data-nav="shop" data-category="Skin Care">
-            <div class="collection-card-img" style="background-image: url('assets/images/categories-bg.jpg')"></div>
-            <div class="collection-card-body">
-              <h3>Natural Self-Care</h3>
-              <p>Handcrafted soaps, herbal skincare, and botanical body care rooted in Ayurvedic wisdom.</p>
-              <a href="#shop" class="btn-outline" data-nav="shop" data-category="Skin Care">Shop Now →</a>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <!-- Paper torn: collections → journal -->
-      <div class="home-torn-divider" aria-hidden="true">
-        <div class="home-torn-wrap">
-          <svg class="home-torn-svg" viewBox="0 0 1440 28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <filter id="homeTorn5" x="-2%" y="-20%" width="104%" height="140%">
-                <feTurbulence type="fractalNoise" baseFrequency="0.06 0.11" numOctaves="5" seed="99" result="n"/>
-                <feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/>
-              </filter>
-            </defs>
-            <path filter="url(#homeTorn5)" fill="#f7f5ed" d="M0,10 L20,9 L40,11 L60,8.5 L80,11.2 L100,9 L120,10.8 L140,8.2 L160,11 L180,9.1 L200,10.6 L220,8.4 L240,11.3 L260,9 L280,10.7 L300,8.3 L320,11 L340,9.2 L360,10.9 L380,8.1 L400,11.2 L420,9 L440,10.5 L460,8.6 L480,11 L500,9.3 L520,10.8 L540,8.2 L560,11.1 L580,9 L600,10.6 L620,8.5 L640,11.3 L660,9.1 L680,10.7 L700,8.3 L720,11 L740,9.2 L760,10.9 L780,8.4 L800,11.2 L820,9 L840,10.5 L860,8.6 L880,11 L900,9.3 L920,10.8 L940,8.2 L960,11.1 L980,9 L1000,10.6 L1020,8.5 L1040,11.3 L1060,9.1 L1080,10.7 L1100,8.3 L1120,11 L1140,9.2 L1160,10.9 L1180,8.4 L1200,11.2 L1220,9 L1240,10.5 L1260,8.6 L1280,11 L1300,9.3 L1320,10.8 L1340,8.2 L1360,11.1 L1380,9 L1400,10.6 L1420,8.7 L1440,10.2 L1440,28 L0,28 Z"/>
-          </svg>
-        </div>
-      </div>
-
-      <!-- Journal & Reels -->
-      <section class="journal-section section-pad home-journal-section">
-        <div class="section-heading journal-heading">
-          <div class="journal-title-wrap">
-            <p class="eyebrow">FROM OUR JOURNAL</p>
-            <h2>Our Latest <em>Journal & Reels.</em></h2>
-          </div>
-          <p class="journal-sub-desc">Explore traditional Tamil kitchen crafts, authentic recipes, and thoughtful harvest stories from GoOrganic.</p>
-        </div>
-        <div class="reel-grid">
-          <article class="reel-card reel-card-1">
-            <div class="reel-thumb-box">
-              <img src="https://images.unsplash.com/photo-1596040033229-a9821ebd058d?auto=format&fit=crop&w=800&q=85" alt="Sun-dried spices and native masalas" loading="lazy">
-              <a href="#" class="reel-play-btn" aria-label="Play Know your spices reel"><span class="play-icon">▶</span></a>
-            </div>
-            <div class="reel-info"><h3 class="reel-title"><a href="#">Know your spices</a></h3></div>
-          </article>
-          <article class="reel-card reel-card-2">
-            <div class="reel-thumb-box">
-              <img src="https://images.unsplash.com/photo-1587049352851-8d4e89133924?auto=format&fit=crop&w=800&q=85" alt="Pure raw honey" loading="lazy">
-              <a href="#" class="reel-play-btn" aria-label="Play From hive to home"><span class="play-icon">▶</span></a>
-            </div>
-            <div class="reel-info"><h3 class="reel-title"><a href="#">From hive to home</a></h3></div>
-          </article>
-          <article class="reel-card reel-card-3">
-            <div class="reel-thumb-box">
-              <img src="assets/images/appalam-traditional.jpg" alt="Handcrafted sun-dried appalam" loading="lazy">
-              <a href="#" class="reel-play-btn" aria-label="Play Made the traditional way"><span class="play-icon">▶</span></a>
-            </div>
-            <div class="reel-info"><h3 class="reel-title"><a href="#">Made the traditional way</a></h3></div>
-          </article>
-        </div>
-      </section>
-
     </section><!-- /view-home -->
 
     <!-- ─────────────────────────────────────────────────────────────
-         VIEW: SHOP
+         VIEW: ALL PRODUCTS / SHOP PAGE
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-shop" role="main">
-      <div class="shop-layout shop-layout--flush" id="shopLayout">
-        <!-- Left Sidebar -->
-        <aside class="shop-sidebar" id="shopSidebar">
-          <div class="sidebar-header">
-            <h3>Browse Products</h3>
-            <button class="clear-all-btn" id="clearAllFilters">Clear All</button>
-          </div>
-          <!-- Active Filters Chips -->
-          <div class="active-filters" id="activeFilters" hidden></div>
-          <!-- Categories -->
-          <div class="filter-section">
-            <h4 class="filter-title">Categories</h4>
-            <div class="filter-category-list" id="filterCategoryList">
-              <!-- JS renders checkboxes for each category -->
+      <div class="page-hero page-hero--compact">
+        <h2>All Products &amp; <em>Store Prices</em></h2>
+      </div>
+      <section class="home-shop-section section-pad" id="shopCatalogueSection">
+        <div class="shop-layout shop-layout--flush" id="shopLayout">
+          <!-- Left Sidebar -->
+          <aside class="shop-sidebar" id="shopSidebar">
+            <div class="sidebar-header">
+              <h3>Browse Products</h3>
+              <button class="clear-all-btn" id="clearAllFilters">Clear All</button>
             </div>
-          </div>
-          <!-- Price Range -->
-          <div class="filter-section">
-            <h4 class="filter-title">Price Range</h4>
-            <div class="price-range-wrap">
-              <div class="price-display">
-                <span id="priceMinDisplay">₹0</span>
-                <span>—</span>
-                <span id="priceMaxDisplay">₹2000</span>
+            <!-- Active Filters Chips -->
+            <div class="active-filters" id="activeFilters" hidden></div>
+            <!-- Categories -->
+            <div class="filter-section">
+              <div class="filter-title-row">
+                <h4 class="filter-title">Categories</h4>
+                <button type="button" class="filter-clear-mini" id="clearCatFiltersBtn" hidden>Reset</button>
               </div>
-              <input type="range" id="priceMinSlider" min="0" max="2000" value="0" step="10" class="price-slider" aria-label="Minimum price">
-              <input type="range" id="priceMaxSlider" min="0" max="2000" value="2000" step="10" class="price-slider" aria-label="Maximum price">
-            </div>
-          </div>
-          <!-- Availability & Other Filters -->
-          <div class="filter-section">
-            <h4 class="filter-title">Filter By</h4>
-            <label class="filter-checkbox-label">
-              <input type="checkbox" id="filterInStock"> In Stock Only
-            </label>
-            <label class="filter-checkbox-label">
-              <input type="checkbox" id="filterDiscounted"> On Offer
-            </label>
-            <label class="filter-checkbox-label">
-              <input type="checkbox" id="filterNew"> New Arrivals
-            </label>
-            <label class="filter-checkbox-label">
-              <input type="checkbox" id="filterTraditional"> Traditional Picks
-            </label>
-          </div>
-        </aside>
-        <!-- Right: Products -->
-        <div class="shop-content">
-          <!-- Toolbar -->
-          <div class="shop-toolbar">
-            <div class="toolbar-left">
-              <span class="result-count" id="resultCount">Showing 0 products</span>
-            </div>
-            <div class="toolbar-right">
-              <div class="shop-search-wrap">
-                <input type="search" id="shopSearchInput" placeholder="Search in catalogue..." aria-label="Search catalogue">
+              <input type="search" id="sidebarCatSearch" class="sidebar-cat-search" placeholder="Filter categories…" autocomplete="off" aria-label="Filter categories">
+              <div class="filter-category-list" id="filterCategoryList">
+                <!-- JS renders checkboxes for each category -->
               </div>
-              <select id="sortSelect" class="sort-select" aria-label="Sort products">
-                <option value="default">Sort: Default</option>
-                <option value="price-asc">Price: Low to High</option>
-                <option value="price-desc">Price: High to Low</option>
-                <option value="new">New Arrivals</option>
-              </select>
-              <div class="view-toggle" role="group" aria-label="View mode">
-                <button class="view-btn active" id="viewGrid" aria-label="Grid view" title="Grid view">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </div>
+            <!-- Price Range -->
+            <div class="filter-section">
+              <h4 class="filter-title">Price Range</h4>
+              <div class="price-range-wrap">
+                <div class="price-display">
+                  <span id="priceMinDisplay">₹0</span>
+                  <span>—</span>
+                  <span id="priceMaxDisplay">₹2000</span>
+                </div>
+                <input type="range" id="priceMinSlider" min="0" max="2000" value="0" step="10" class="price-slider" aria-label="Minimum price">
+                <input type="range" id="priceMaxSlider" min="0" max="2000" value="2000" step="10" class="price-slider" aria-label="Maximum price">
+              </div>
+            </div>
+            <!-- Availability & Other Filters -->
+            <div class="filter-section">
+              <h4 class="filter-title">Filter By</h4>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" id="filterInStock"> In Stock Only
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" id="filterDiscounted"> On Offer
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" id="filterNew"> New Arrivals
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" id="filterTraditional"> Traditional Picks
+              </label>
+            </div>
+          </aside>
+          <!-- Right: Products -->
+          <div class="shop-content">
+            <!-- Toolbar -->
+            <div class="shop-toolbar">
+              <div class="toolbar-left">
+                <span class="result-count" id="resultCount">Showing 0 products</span>
+              </div>
+              <div class="toolbar-right">
+                <div class="shop-search-wrap">
+                  <input type="search" id="shopSearchInput" placeholder="Search grains, honey, Tamil names, unit..." autocomplete="off" aria-label="Search catalogue">
+                  <button type="button" class="shop-search-clear" id="shopSearchClear" aria-label="Clear catalogue search" hidden>×</button>
+                </div>
+                <select id="sortSelect" class="sort-select" aria-label="Sort products">
+                  <option value="default">Sort: Default</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                  <option value="new">New Arrivals</option>
+                </select>
+                <div class="view-toggle" role="group" aria-label="View mode">
+                  <button class="view-btn active" id="viewGrid" aria-label="Grid view" title="Grid view">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                  </button>
+                  <button class="view-btn" id="viewList" aria-label="List view" title="List view">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  </button>
+                </div>
+                <button class="filter-mobile-btn" id="filterMobileBtn" aria-label="Open filters">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                  Filters
                 </button>
-                <button class="view-btn" id="viewList" aria-label="List view" title="List view">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-                </button>
               </div>
-              <button class="filter-mobile-btn" id="filterMobileBtn" aria-label="Open filters">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-                Filters
-              </button>
             </div>
-          </div>
-          <div class="products-container" id="productsContainer">
-            <!-- JS renders product cards/list items here -->
+            <div class="products-container" id="productsContainer">
+              <!-- JS renders product cards/list items here -->
+            </div>
           </div>
         </div>
-      </div>
+      </section>
     </section><!-- /view-shop -->
 
     <!-- ─────────────────────────────────────────────────────────────
@@ -454,7 +391,7 @@
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-wishlist" role="main">
       <div class="page-hero page-hero--compact">
-        <h1>Saved for <em>Later</em></h1>
+        <h2>Saved for <em>Later</em></h2>
       </div>
       <div class="section-pad wishlist-page">
         <div class="wishlist-actions-bar" id="wishlistActionsBar" hidden>
@@ -465,9 +402,9 @@
           <!-- JS renders -->
         </div>
         <div class="empty-state" id="wishlistEmpty" hidden>
-          <div class="empty-icon">🌿</div>
+          <div class="empty-icon"><svg class="ui-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></div>
           <h3>Your wishlist is empty</h3>
-          <p>Browse our organic collection and tap ♡ to save your favourites here.</p>
+          <p>Browse our organic collection and tap the heart icon to save your favourites here.</p>
           <a href="#shop" class="btn-primary" data-nav="shop">Shop Now →</a>
         </div>
       </div>
@@ -478,15 +415,22 @@
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-cart" role="main">
       <div class="page-hero page-hero--compact">
-        <h1>Your <em>Cart</em></h1>
+        <h2>Your <em>Cart</em></h2>
       </div>
       <div class="section-pad cart-page">
         <div class="cart-layout" id="cartLayout">
           <!-- Cart Items -->
           <div class="cart-items-col">
+            <div class="cart-top-bar" id="cartTopBar" hidden>
+              <span id="cartTopCount">0 item(s)</span>
+              <div class="cart-top-actions">
+                <button type="button" class="btn-outline btn-sm" id="cartContinueBtn">← Continue Shopping</button>
+                <button type="button" class="cart-clear-btn" id="cartClearBtn">Clear Cart</button>
+              </div>
+            </div>
             <div id="cartItemsList"></div>
             <div class="empty-state" id="cartEmpty" hidden>
-              <div class="empty-icon">🛒</div>
+              <div class="empty-icon"><svg class="ui-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
               <h3>Your cart is empty</h3>
               <p>Add wholesome organic staples to get started.</p>
               <a href="#shop" class="btn-primary" data-nav="shop">Start Shopping →</a>
@@ -496,11 +440,18 @@
           <aside class="cart-summary-col" id="cartSummaryCol">
             <div class="cart-summary-box">
               <h3>Order Summary</h3>
+              <div class="cart-free-delivery" id="cartFreeDeliveryBox">
+                <p class="cart-free-delivery__text" id="cartFreeDeliveryText">Free delivery on orders of ₹500+</p>
+                <div class="cart-free-delivery__track" aria-hidden="true">
+                  <div class="cart-free-delivery__fill" id="cartFreeDeliveryFill"></div>
+                </div>
+              </div>
               <div class="summary-row"><span>Items</span><span id="summaryItemCount">0</span></div>
               <div class="summary-row"><span>Subtotal</span><span id="summarySubtotal">₹0</span></div>
+              <div class="summary-row summary-savings" id="summarySavingsRow" hidden><span>MRP Savings</span><span id="summarySavings">−₹0</span></div>
               <div class="summary-row"><span>Delivery</span><span id="summaryDelivery">₹50</span></div>
               <div class="summary-row summary-total"><span>Total</span><span id="summaryTotal">₹0</span></div>
-              <p class="delivery-note">Free delivery on orders above ₹500</p>
+              <p class="delivery-note">Verified prices and stock calculated securely at checkout.</p>
               <button class="btn-primary full-width" id="checkoutBtn">Proceed to Checkout ↗</button>
             </div>
           </aside>
@@ -513,26 +464,32 @@
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-history" role="main">
       <div class="page-hero page-hero--compact">
-        <h1>Your <em>Orders</em></h1>
+        <h2>Your <em>Orders</em></h2>
       </div>
       <div class="section-pad history-page">
+        <div class="order-stats-bar" id="orderStatsBar" hidden></div>
         <!-- Order Search -->
         <div class="order-search-wrap">
           <div class="order-search-bar">
             <svg class="order-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="search" id="orderSearchInput" placeholder="Search by Order ID, product name or status..." aria-label="Search orders">
+            <input type="search" id="orderSearchInput" placeholder="Search by Order ID, product name, address, payment or status..." autocomplete="off" aria-label="Search orders">
+            <button type="button" class="shop-search-clear" id="orderSearchClear" aria-label="Clear order search" hidden>×</button>
+          </div>
+          <div class="order-tabs-row">
+            <div class="order-filter-tabs" id="orderFilterTabs" role="tablist" aria-label="Filter orders by status"></div>
+            <button type="button" class="btn-outline btn-sm" id="refreshOrdersBtn">↻ Refresh Payment Status</button>
           </div>
         </div>
         <div id="ordersContainer">
           <!-- JS renders order cards -->
         </div>
         <div class="empty-state" id="ordersEmpty" hidden>
-          <div class="empty-icon">📦</div>
-          <h3>No orders yet</h3>
-          <p>Your organic shopping journey starts here.</p>
-          <a href="#shop" class="btn-primary" data-nav="shop">Start Shopping →</a>
+          <div class="empty-icon"><svg class="ui-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 9.4 7.55 4.24"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.29 7 12 12 20.71 7"/><line x1="12" y1="22" x2="12" y2="12"/></svg></div>
+          <h3 id="ordersEmptyTitle">No orders yet</h3>
+          <p id="ordersEmptyText">Your organic shopping journey starts here.</p>
+          <a href="#shop" class="btn-primary" id="ordersEmptyAction" data-nav="shop">Start Shopping →</a>
         </div>
       </div>
     </section><!-- /view-history -->
@@ -542,7 +499,7 @@
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-help" role="main">
       <div class="page-hero page-hero--compact help-hero">
-        <h1>How Can We <em>Help You?</em></h1>
+        <h2>How Can We <em>Help You?</em></h2>
       </div>
       <div class="section-pad help-page">
         <!-- Help Search -->
@@ -551,7 +508,8 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="search" id="helpSearchInput" placeholder="Search for help — orders, delivery, returns, products..." aria-label="Search help">
+            <input type="search" id="helpSearchInput" placeholder="Search for help — orders, delivery, GPS, Razorpay, returns..." autocomplete="off" aria-label="Search help">
+            <button type="button" class="shop-search-clear" id="helpSearchClear" aria-label="Clear help search" hidden>×</button>
           </div>
         </div>
         <div class="help-layout">
@@ -564,24 +522,32 @@
             <div class="contact-info-card">
               <h3>Contact Us</h3>
               <div class="contact-item">
-                <span>📞</span>
+                <span><svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
                 <div>
                   <a href="tel:+919176028198">+91 91760 28198</a>
                   <a href="tel:0446150609">044 615 0609</a>
                 </div>
               </div>
               <div class="contact-item">
-                <span>✉</span>
+                <span><svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg></span>
                 <a href="mailto:goorganic101@gmail.com">goorganic101@gmail.com</a>
               </div>
               <div class="contact-item">
-                <span>📍</span>
+                <span><svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></span>
                 <p>No. GA/580, School Rd, Anna Nagar West Extn, Opp. SBOA School, Chennai 600101</p>
               </div>
               <div class="contact-item">
-                <span>🕐</span>
+                <span><svg class="ui-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
                 <p>Daily, 9:30 AM – 9:00 PM</p>
               </div>
+            </div>
+            <!-- Submitted Support Tickets (Supabase) -->
+            <div class="support-tickets-card" id="mySupportTicketsCard" hidden>
+              <div class="support-tickets-head">
+                <h3>Your Support Tickets</h3>
+                <button type="button" class="text-link" id="refreshTicketsBtn">↻ Refresh</button>
+              </div>
+              <div id="mySupportTicketsList"></div>
             </div>
             <!-- Support Form -->
             <div class="support-form-card">
@@ -599,7 +565,7 @@
                   </select>
                 </label>
                 <label>Order ID (if applicable)
-                  <input type="text" id="supportOrderId" placeholder="e.g. GO-20241105">
+                  <input type="text" id="supportOrderId" placeholder="Order ID">
                 </label>
                 <label>Subject
                   <input type="text" id="supportSubject" required placeholder="Brief description of your issue">
@@ -621,7 +587,7 @@
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-track" role="main">
       <div class="page-hero page-hero--compact">
-        <h1>Track Your <em>Order</em></h1>
+        <h2>Track Your <em>Order</em></h2>
       </div>
       <div class="section-pad track-page">
         <!-- Track Search -->
@@ -630,7 +596,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="text" id="trackOrderInput" placeholder="Enter your Order ID (e.g. GO-20241105)" aria-label="Enter order ID">
+            <input type="text" id="trackOrderInput" placeholder="Enter your Order ID" aria-label="Enter order ID">
             <button class="btn-primary" id="trackSearchBtn">Track →</button>
           </div>
           <div class="track-select-wrap">
@@ -643,7 +609,7 @@
           <!-- JS renders tracking info + timeline -->
         </div>
         <div class="track-empty" id="trackEmpty">
-          <div class="empty-icon">🚚</div>
+          <div class="empty-icon"><svg class="ui-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div>
           <p>Enter your Order ID above to track your delivery.</p>
         </div>
       </div>
@@ -654,7 +620,7 @@
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-profile" role="main">
       <div class="page-hero page-hero--compact">
-        <h1>Your <em>Profile</em></h1>
+        <h2>Your <em>Profile</em></h2>
       </div>
       <div class="section-pad profile-page">
         <div class="profile-layout">
@@ -705,19 +671,25 @@
       </div>
     </section><!-- /view-profile -->
 
-  </main><!-- /app-views-wrap -->
-
-  <!-- ═══════════════════════════════════════════════════════════════
-       PRODUCT DETAIL MODAL
-  ═══════════════════════════════════════════════════════════════ -->
-  <div class="modal-overlay" id="productModalOverlay" hidden>
-    <div class="product-modal-wrap" id="productModal" role="dialog" aria-modal="true" aria-label="Product Details">
-      <button class="modal-close-btn" id="productModalClose" aria-label="Close">×</button>
-      <div class="product-modal-body" id="productModalBody">
-        <!-- JS renders content -->
+    <!-- ─────────────────────────────────────────────────────────────
+         VIEW: DEDICATED CATEGORY SHOPPING PAGE
+    ───────────────────────────────────────────────────────────── -->
+    <section class="view" id="view-category" role="main">
+      <div class="section-pad category-page-wrap" id="categoryPageBody">
+        <!-- JS renders dedicated category shopping page -->
       </div>
-    </div>
-  </div>
+    </section><!-- /view-category -->
+
+    <!-- ─────────────────────────────────────────────────────────────
+         VIEW: PRODUCT DETAIL PAGE
+    ───────────────────────────────────────────────────────────── -->
+    <section class="view" id="view-product" role="main">
+      <div class="section-pad product-page-wrap" id="productPageBody">
+        <!-- JS renders dedicated product page and similar products grid below -->
+      </div>
+    </section><!-- /view-product -->
+
+  </main><!-- /app-views-wrap -->
 
   <!-- ═══════════════════════════════════════════════════════════════
        CHECKOUT MODAL
@@ -729,44 +701,63 @@
         <p class="eyebrow">ALMOST THERE</p>
         <h2>Complete Your <em>Order</em></h2>
         <form id="checkoutForm">
-          <label>Full Name <input id="coName" required placeholder="Your full name"></label>
+          <div class="co-order-summary" id="coOrderSummary"></div>
+          <label>Full Name <input id="coName" required maxlength="80" placeholder="Your full name"></label>
           <label>Mobile Number <input id="coPhone" type="tel" required placeholder="+91 98765 43210"></label>
-          <label>Email <input id="coEmail" type="email" required placeholder="you@example.com"></label>
-          <label>Delivery Address <textarea id="coAddress" required rows="3" placeholder="House / street, area, city, PIN code"></textarea></label>
+          <label>Email <input id="coEmail" type="email" required maxlength="100" placeholder="you@example.com"></label>
+          <div class="co-saved-addresses" id="coSavedAddresses" hidden></div>
+          <div class="gps-locate-row">
+            <span>Delivery Address</span>
+            <button type="button" class="gps-locate-btn" id="coUseGpsBtn">
+              <svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              Use Current GPS Location
+            </button>
+          </div>
+          <textarea id="coAddress" required rows="3" maxlength="160" placeholder="House / street, area, city, 6-digit PIN code" aria-label="Delivery Address"></textarea>
+          <p class="gps-status-note" id="coLocationStatus" hidden></p>
           <div class="payment-choice">
             <b>Payment Method</b>
             <label><input type="radio" name="payment" value="cod" checked> Cash on Delivery</label>
-            <label><input type="radio" name="payment" value="upi"> UPI / Online Payment</label>
-            <small>Online payment integration coming soon. Placing a demo order.</small>
+            <label><input type="radio" name="payment" value="upi"> Online Payment (UPI, Cards, Net Banking · Razorpay)</label>
+            <small>Select your preferred payment method.</small>
           </div>
-          <button type="submit" class="btn-primary full-width">Place Order · <span id="checkoutTotal">₹0</span> ↗</button>
+          <button type="submit" class="btn-primary full-width" id="checkoutSubmitBtn">Place Order · <span id="checkoutTotal">₹0</span> ↗</button>
+          <p style="font-size:12px;color:#788076;margin-top:10px;text-align:center;">
+            By placing an order, you agree to our <a href="/terms" style="text-decoration:underline;color:#173f2b;">Terms</a>, <a href="/privacy" style="text-decoration:underline;color:#173f2b;">Privacy Policy</a> &amp; <a href="/refunds" style="text-decoration:underline;color:#173f2b;">Refund Policy</a>.
+          </p>
         </form>
       </div>
     </div>
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════
-       ORDER CONFIRMATION MODAL
+       PAYMENT & ORDER OUTCOME MODAL
   ═══════════════════════════════════════════════════════════════ -->
   <div class="modal-overlay" id="orderConfirmOverlay" hidden>
-    <div class="product-modal-wrap order-confirm-modal" role="dialog" aria-modal="true" aria-label="Order Confirmed">
+    <div class="product-modal-wrap order-confirm-modal" role="dialog" aria-modal="true" aria-label="Payment and Order Status">
       <button class="modal-close-btn" id="orderConfirmClose" aria-label="Close">×</button>
-      <div class="order-confirm-body">
-        <div class="order-success-mark">✓</div>
-        <p class="eyebrow">ORDER PLACED</p>
-        <h2>Thank you for <em>choosing well.</em></h2>
-        <p>Your order has been placed successfully.</p>
+      <div class="order-confirm-body" id="orderConfirmBody">
+        <div class="payment-outcome-head">
+          <div id="paymentOutcomeMascot"></div>
+          <span class="payment-outcome-badge is-paid" id="paymentOutcomeBadge">PAYMENT CONFIRMED</span>
+          <p class="eyebrow" id="paymentOutcomeEyebrow">ORDER PLACED</p>
+          <h2 id="paymentOutcomeTitle">Thank you for <em>choosing well.</em></h2>
+          <p id="paymentOutcomeSubtitle">Your order has been placed successfully.</p>
+        </div>
         <div class="order-id-display" id="orderIdDisplay"></div>
-        <div class="porter-placeholder">
-          <span>🚚</span>
+        <p class="order-confirm-meta" id="orderConfirmMeta"></p>
+        <div class="payment-outcome-reason" id="paymentOutcomeReason" hidden></div>
+        <div class="porter-placeholder" id="orderConfirmPorter">
+          <span><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
           <div>
             <b>Delivery tracking</b>
             <p>Porter delivery integration active. Your delivery partner and live tracking will appear once assigned.</p>
             <span class="status-pill">AWAITING DELIVERY ASSIGNMENT</span>
           </div>
         </div>
-        <div class="order-confirm-actions">
+        <div class="order-confirm-actions" id="orderConfirmActions">
           <button class="btn-primary" id="goToHistoryBtn">View Order History →</button>
+          <button class="btn-outline" id="checkPaymentStatusBtn">Check Payment Status</button>
           <button class="btn-outline" id="continueShoppingBtn">Continue Shopping</button>
         </div>
       </div>
@@ -802,7 +793,7 @@
           <img src="assets/images/newsletter-decor.png" alt="Organic spices, grains and native oils" class="newsletter-decor-img">
         </div>
         <div class="newsletter-content">
-          <div class="newsletter-icon">✉</div>
+          <div class="newsletter-icon"><svg class="ui-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg></div>
           <div class="newsletter-text">
             <h3>Subscribe to our Newsletter:</h3>
             <p>Get the latest updates, seasonal harvest arrivals &amp; traditional food insights.</p>
@@ -818,60 +809,73 @@
     <div class="footer-body">
       <div class="footer-col footer-about">
         <div class="footer-card">
-          <div class="footer-logo">
-            <span class="logo-leaf">🌿</span>
-            <span class="logo-text">goorganic<small>STORE</small></span>
+          <div class="footer-logo footer-logo--image">
+            <img src="/media/goorganic%20footer.png" alt="GoOrganic at Anna Nagar" class="footer-logo-img">
           </div>
           <p class="footer-desc">
             We work with a passion for preserving traditional agricultural wisdom, chemical-free native foods, and
             building healthy connections between conscious farmers and families.
           </p>
           <div class="footer-social-strip">
-            <a href="https://www.facebook.com/goorganicstore" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><span>f</span></a>
-            <a href="https://www.instagram.com/gotoorganic/" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><span>📷</span></a>
-            <a href="https://www.youtube.com/channel/UCSdhKdz5SrCZdSu9moZMQAQ" target="_blank" rel="noopener noreferrer" aria-label="YouTube"><span>▶</span></a>
+            <a href="https://www.facebook.com/goorganicstore" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.1H7.8v3h2.4V21h3.3z"/></svg>
+            </a>
+            <a href="https://www.instagram.com/gotoorganic/" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>
+            </a>
+            <a href="https://www.youtube.com/channel/UCSdhKdz5SrCZdSu9moZMQAQ" target="_blank" rel="noopener noreferrer" aria-label="YouTube">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5A2.7 2.7 0 0 0 2.4 7.2C1.9 8.9 1.9 12 1.9 12s0 3.1.5 4.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.5-1.7.5-4.8.5-4.8s0-3.1-.5-4.8zM10 15.2V8.8L15.6 12 10 15.2z"/></svg>
+            </a>
           </div>
         </div>
       </div>
 
       <div class="footer-col footer-links">
         <div class="footer-card">
-          <h4 class="col-title">Links</h4>
+          <h4 class="col-title">Explore</h4>
           <ul class="col-list">
             <li><a href="#home" data-nav="home">Home</a></li>
             <li><a href="#shop" data-nav="shop">Shop</a></li>
-            <li><a href="#shop" data-nav="shop" data-filter="traditional">Collections</a></li>
+            <li><a href="/shop">Public Catalogue</a></li>
             <li><a href="#history" data-nav="history">Order History</a></li>
-            <li><a href="#help" data-nav="help">Help &amp; Support</a></li>
             <li><a href="#track" data-nav="track">Track Order</a></li>
-            <li><a href="#wishlist" data-nav="wishlist">Wishlist</a></li>
+            <li><a href="#help" data-nav="help">Help &amp; Support</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms &amp; Conditions</a></li>
+            <li><a href="/refunds">Shipping &amp; Refunds</a></li>
           </ul>
         </div>
       </div>
 
       <div class="footer-col footer-info">
         <div class="footer-card">
-          <h4 class="col-title">Official info:</h4>
+          <h4 class="col-title">Visit &amp; Contact</h4>
           <div class="info-block">
             <div class="info-item">
-              <span class="info-icon">📍</span>
+              <span class="info-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              </span>
               <div>
                 <a href="https://maps.app.goo.gl/PQFC13Cgidmx1zEJ6" target="_blank" rel="noopener noreferrer" class="map-link">
                   <b>Go Organic Store — Anna Nagar</b>
                   <p>No. GA/580, School Road,<br>Anna Nagar West Extension,<br>Opp. SBOA School, Chennai – 600101</p>
-                  <span class="view-map-btn">📍 View on Google Maps ↗</span>
+                  <span class="view-map-btn">View on Google Maps ↗</span>
                 </a>
               </div>
             </div>
             <div class="info-item">
-              <span class="info-icon">📞</span>
+              <span class="info-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              </span>
               <div>
                 <a href="tel:+919176028198">+91 91760 28198</a>
                 <a href="tel:0446150609" class="alt-phone">044 615 0609</a>
               </div>
             </div>
             <div class="info-item">
-              <span class="info-icon">✉</span>
+              <span class="info-icon" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>
+              </span>
               <div>
                 <a href="mailto:goorganic101@gmail.com">goorganic101@gmail.com</a>
               </div>
@@ -882,14 +886,14 @@
 
       <div class="footer-col footer-hours">
         <div class="footer-card">
-          <h4 class="col-title">Open Hours:</h4>
+          <h4 class="col-title">Store Hours</h4>
           <div class="hours-card">
             <div class="hours-row">
-              <span class="day">Monday – Saturday:</span>
+              <span class="day">Monday – Saturday</span>
               <span class="time">9:30 AM – 9:00 PM</span>
             </div>
             <div class="hours-row">
-              <span class="day">Sunday:</span>
+              <span class="day">Sunday</span>
               <span class="time">9:30 AM – 9:00 PM</span>
             </div>
             <div class="hours-badge">
@@ -903,13 +907,8 @@
 
     <div class="footer-bar">
       <div class="footer-bar-inner">
-        <p class="copyright">© 2026 <b>GoOrganic Store</b> — Anna Nagar. All rights reserved.</p>
-        <div class="payment-trust">
-          <span class="badge-pay">VISA</span>
-          <span class="badge-pay">MasterCard</span>
-          <span class="badge-pay">UPI</span>
-          <span class="badge-pay">Razorpay</span>
-        </div>
+        <p class="copyright footer-copyright">© 2026 <b>GoOrganic Store</b> — Anna Nagar. All rights reserved.</p>
+        <a href="#appHeader" class="back-to-top">Back to top ↑</a>
       </div>
     </div>
   </footer>
@@ -917,9 +916,13 @@
   <!-- ═══════════════════════════════════════════════════════════════
        SCRIPTS
   ═══════════════════════════════════════════════════════════════ -->
-  <script src="src/storefront/shop-data.js?v=shop10"></script>
-  <script src="src/storefront/shop-app.js?v=shop10"></script>
+  <script type="module" src="/src/shared/lib/supabase-client.js"></script>
+  <script src="src/shared/lib/icons.js?v=2"></script>
+  <script src="src/shared/lib/search.js?v=1"></script>
+  <script src="src/storefront/shop-data.js?v=shop16"></script>
+  <script src="src/storefront/shop-app.js?v=shop16"></script>
   <script type="module" src="/src/shared/lib/apply-site-config.js"></script>
+  <script type="module" src="/src/shared/lib/seo-meta.js"></script>
 
 </body>
 </html>

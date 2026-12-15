@@ -9,7 +9,7 @@ import { formatINR } from '../shared/lib/format.js';
 export function mountDeliveryTracker(root) {
   root.innerHTML = `
     <header>
-      <a class="brand" href="/"><span class="brand-mark">g<span>o</span></span><span class="brand-name">goorganic<small>DELIVERY</small></span></a>
+      <a class="brand" href="/"><img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic"></a>
       <a href="/home#track">Order tracking</a>
     </header>
     <h1>Porter delivery</h1>

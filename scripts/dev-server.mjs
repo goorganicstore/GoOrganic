@@ -2,6 +2,9 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadLocalEnv } from '../server/supabase.js';
+
+loadLocalEnv();
 
 const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const staticRoot = process.env.NODE_ENV === 'production'
@@ -20,7 +23,16 @@ const rewrites = new Map([
   ['/home', '/home.html'],
   ['/checkout', '/checkout.html'],
   ['/admin', '/admin.html'],
-  ['/delivery', '/delivery.html']
+  ['/delivery', '/delivery.html'],
+  ['/privacy', '/privacy.html'],
+  ['/privacy-policy', '/privacy.html'],
+  ['/terms', '/terms.html'],
+  ['/terms-and-conditions', '/terms.html'],
+  ['/cookies', '/cookies.html'],
+  ['/cookie-policy', '/cookies.html'],
+  ['/refunds', '/refunds.html'],
+  ['/refund-policy', '/refunds.html'],
+  ['/shipping-policy', '/refunds.html']
 ]);
 
 const adminSubdomainRewrites = new Map([
@@ -28,9 +40,11 @@ const adminSubdomainRewrites = new Map([
   ['/overview', '/admin.html'],
   ['/orders', '/admin.html'],
   ['/products', '/admin.html'],
+  ['/categories', '/admin.html'],
   ['/inventory', '/admin.html'],
   ['/dispatch', '/admin.html'],
   ['/customers', '/admin.html'],
+  ['/support', '/admin.html'],
   ['/settings', '/admin.html'],
   ['/customizer', '/admin.html'],
   ['/login', '/admin.html']
@@ -42,15 +56,34 @@ function isAdminSubdomainHost(hostHeader) {
 }
 
 const apiRoutes = new Map([
+  ['/api/public-config', '../api/public-config.js'],
+  ['/api/catalog', '../api/catalog.js'],
+  ['/api/location/reverse', '../api/location/reverse.js'],
   ['/api/checkout/create-order', '../api/checkout/create-order.js'],
+  ['/api/checkout/verify-payment', '../api/checkout/verify-payment.js'],
+  ['/api/checkout/cancel-payment', '../api/checkout/cancel-payment.js'],
+  ['/api/checkout/order-status', '../api/checkout/order-status.js'],
   ['/api/checkout/verify-webhook', '../api/checkout/verify-webhook.js'],
   ['/api/porter/get-quote', '../api/porter/get-quote.js'],
   ['/api/porter/create-order', '../api/porter/create-order.js'],
-  ['/api/site-config', '../api/site-config.js']
+  ['/api/site-config', '../api/site-config.js'],
+  ['/api/orders/my-orders', '../api/orders/my-orders.js'],
+  ['/api/support/tickets', '../api/support/tickets.js'],
+  ['/api/newsletter/subscribe', '../api/newsletter/subscribe.js'],
+  ['/api/admin/products', '../api/admin/products.js'],
+  ['/api/admin/categories', '../api/admin/categories.js'],
+  ['/api/admin/inventory', '../api/admin/inventory.js'],
+  ['/api/admin/orders', '../api/admin/orders.js'],
+  ['/api/admin/upload', '../api/admin/upload.js'],
+  ['/api/sitemap', '../api/sitemap.js'],
+  ['/sitemap.xml', '../api/sitemap.js'],
+  ['/api/catalog-page', '../api/catalog-page.js']
 ]);
 
 const types = {
   '.html': 'text/html; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -67,9 +100,11 @@ function applyHeaders(res, filePath) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(self)');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(self)');
   if (filePath && filePath.includes(`${path.sep}assets${path.sep}`)) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  } else if (filePath && path.extname(filePath) === '.html') {
+    res.setHeader('Cache-Control', 'no-store');
   }
 }
 
@@ -97,6 +132,14 @@ const server = http.createServer(async (req, res) => {
     return mod.default(req, res);
   }
 
+  if (
+    !adminSubdomain &&
+    (url.pathname === '/shop' || /^\/category\/[a-z0-9-]+$/i.test(url.pathname) || /^\/product\/[a-z0-9-]+$/i.test(url.pathname))
+  ) {
+    const mod = await import('../api/catalog-page.js');
+    return mod.default(req, res);
+  }
+
   if (url.pathname === '/healthz') {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -118,7 +161,11 @@ const server = http.createServer(async (req, res) => {
       res.end('Not found');
       return;
     }
-    res.setHeader('Content-Type', types[path.extname(filePath)] || 'application/octet-stream');
+    const ext = path.extname(filePath);
+    if (ext === '.html') {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    res.setHeader('Content-Type', types[ext] || 'application/octet-stream');
     res.end(data);
   });
 });

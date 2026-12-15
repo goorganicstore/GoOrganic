@@ -1,0 +1,149 @@
+import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
+import { requireAdmin, supabaseRest, supabaseRpc, mapDbOrder } from '../../server/supabase.js';
+
+const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
+const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'cod'];
+const DELIVERY_PROVIDERS = ['porter', 'self', 'store_pickup'];
+const DELIVERY_STATUSES = ['awaiting_quote', 'quoted', 'assigned', 'picked_up', 'in_transit', 'delivered', 'cancelled'];
+
+export default async function handler(req, res) {
+  try {
+    await requireAdmin(req);
+
+    if (req.method === 'GET') {
+      const [rows, profileRows] = await Promise.all([
+        supabaseRest('orders', {
+          query: {
+            select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(provider,quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta)',
+            order: 'created_at.desc'
+          },
+          useSecret: true
+        }),
+        supabaseRest('profiles', {
+          query: {
+            select: 'id,full_name,email,phone,role,created_at',
+            order: 'created_at.desc'
+          },
+          useSecret: true
+        }).catch(() => [])
+      ]);
+      return sendJson(res, 200, {
+        ok: true,
+        orders: (Array.isArray(rows) ? rows : []).map(mapDbOrder),
+        profiles: Array.isArray(profileRows) ? profileRows.map((p) => ({
+          id: p.id,
+          name: p.full_name || '',
+          email: p.email || '',
+          phone: p.phone || '',
+          role: p.role || 'customer',
+          createdAt: p.created_at
+        })) : []
+      });
+    }
+
+    if (req.method === 'PATCH') {
+      const body = await readJson(req);
+      const orderId = String(body.orderId || '').trim();
+      if (!orderId) {
+        return sendJson(res, 400, { error: 'orderId is required' });
+      }
+
+      const status = body.status !== undefined ? String(body.status).trim() : undefined;
+      const paymentStatus = body.paymentStatus !== undefined ? String(body.paymentStatus).trim().toLowerCase() : undefined;
+      const dispatch = body.dispatch && typeof body.dispatch === 'object' ? body.dispatch : null;
+
+      if (status !== undefined && !ORDER_STATUSES.includes(status)) {
+        return sendJson(res, 400, { error: 'Invalid order status' });
+      }
+      if (paymentStatus !== undefined && !PAYMENT_STATUSES.includes(paymentStatus)) {
+        return sendJson(res, 400, { error: 'Invalid payment status' });
+      }
+      if (status === undefined && paymentStatus === undefined && !dispatch) {
+        return sendJson(res, 400, { error: 'Provide status, paymentStatus, or dispatch updates' });
+      }
+
+      if (status === 'Cancelled') {
+        await supabaseRpc('cancel_order_and_restore_stock', { p_order_id: orderId }, { useSecret: true });
+      }
+
+      const orderPatch = {};
+      if (status !== undefined && status !== 'Cancelled') {
+        orderPatch.status = status;
+      }
+      if (paymentStatus !== undefined) {
+        orderPatch.payment_status = paymentStatus;
+      }
+
+      if (Object.keys(orderPatch).length > 0) {
+        await supabaseRest('orders', {
+          method: 'PATCH',
+          query: { id: `eq.${orderId}` },
+          body: orderPatch,
+          useSecret: true
+        });
+      }
+
+      if (status === 'Delivered' && !dispatch) {
+        await supabaseRest('deliveries', {
+          method: 'PATCH',
+          query: { order_id: `eq.${orderId}` },
+          body: { status: 'delivered' },
+          useSecret: true
+        }).catch(() => {});
+      }
+
+      if (dispatch) {
+        const provider = DELIVERY_PROVIDERS.includes(dispatch.provider) ? dispatch.provider : 'self';
+        const dStatus = DELIVERY_STATUSES.includes(dispatch.status) ? dispatch.status : 'assigned';
+        const fareRaw = dispatch.fareInr !== undefined && dispatch.fareInr !== '' && dispatch.fareInr !== null
+          ? Math.max(0, Math.round(Number(dispatch.fareInr)))
+          : null;
+        if (fareRaw !== null && !Number.isFinite(fareRaw)) {
+          return sendJson(res, 400, { error: 'Delivery fare must be a non-negative number' });
+        }
+
+        const deliveryRow = {
+          order_id: orderId,
+          provider,
+          status: dStatus,
+          tracking_id: dispatch.trackingId != null ? String(dispatch.trackingId).trim().slice(0, 120) || null : null,
+          tracking_url: dispatch.trackingUrl != null ? String(dispatch.trackingUrl).trim().slice(0, 500) || null : null,
+          fare_inr: fareRaw,
+          eta: dispatch.eta != null ? String(dispatch.eta).trim().slice(0, 80) || null : null
+        };
+
+        await supabaseRest('deliveries', {
+          method: 'POST',
+          query: { on_conflict: 'order_id' },
+          prefer: 'resolution=merge-duplicates,return=representation',
+          body: deliveryRow,
+          useSecret: true
+        });
+      }
+
+      const updatedRows = await supabaseRest('orders', {
+        query: {
+          select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(provider,quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta)',
+          id: `eq.${orderId}`
+        },
+        useSecret: true
+      });
+      const updatedOrder = Array.isArray(updatedRows) && updatedRows[0] ? mapDbOrder(updatedRows[0]) : null;
+      if (!updatedOrder) {
+        return sendJson(res, 404, { error: 'Order not found' });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        orderId,
+        status: updatedOrder.status,
+        paymentStatus: updatedOrder.paymentStatus,
+        order: updatedOrder
+      });
+    }
+
+    return methodNotAllowed(res, ['GET', 'PATCH']);
+  } catch (error) {
+    return sendJson(res, error.status || 500, { error: error.message || 'Admin orders error' });
+  }
+}

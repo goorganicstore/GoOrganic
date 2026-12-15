@@ -1,8 +1,9 @@
+import { getValidAccessToken, getAdminAccessToken } from './supabase-client.js';
+
 /**
- * Browser API wrapper. Same-origin by default (`/api/...` on Vercel).
+ * Browser API wrapper. Same-origin by default (`/api/...` on Vercel/Render).
  * Optional `window.GOORGANIC_API_URL` overrides the origin. Never put secrets here.
  */
-
 export function getApiBase() {
   if (typeof window === 'undefined' || !window.GOORGANIC_API_URL) return '';
   return String(window.GOORGANIC_API_URL).replace(/\/$/, '');
@@ -14,6 +15,12 @@ export function getApiBase() {
  */
 export async function apiRequest(path, options = {}) {
   const headers = { Accept: 'application/json', ...(options.headers || {}) };
+  const useAdmin = Boolean(options.admin) || path.startsWith('/api/admin/') || path.startsWith('/api/porter/create-order');
+  const token = await (useAdmin ? getAdminAccessToken() : getValidAccessToken()).catch(() => null);
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   /** @type {RequestInit} */
   const init = {
     method: options.method || 'GET',

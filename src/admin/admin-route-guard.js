@@ -1,21 +1,25 @@
-import { sanitizeLine } from '../shared/lib/sanitize.js';
+import {
+  getValidAccessToken,
+  fetchOwnProfile,
+  signInWithPassword,
+  signInWithGoogle,
+  handleOAuthCallback,
+  signOutSession,
+  isLocalDevHost,
+  isDevAdminActive,
+  signInDevAdmin
+} from '../shared/lib/supabase-client.js';
 
 const USER_KEY = 'goorganic-user';
 const ADMIN_SESSION_KEY = 'goorganic-admin-session';
 
-/**
- * Returns true when the dashboard is served from an `admin.*` subdomain
- * (e.g. `admin.goorganic.in`, `admin.localhost`, `admin.127.0.0.1.nip.io`).
- */
+export { isLocalDevHost };
+
 export function isAdminSubdomain() {
   const host = (window.location.hostname || '').toLowerCase();
   return host === 'admin.localhost' || host.startsWith('admin.');
 }
 
-/**
- * Computes the main storefront origin from the current location.
- * Strips the leading `admin.` label when running on the admin subdomain.
- */
 export function getStorefrontOrigin() {
   const { protocol, host, hostname, port } = window.location;
   if (isAdminSubdomain()) {
@@ -26,7 +30,6 @@ export function getStorefrontOrigin() {
   return `${protocol}//${host}`;
 }
 
-/** @returns {import('../shared/types/domain.js').User | null} */
 export function readSessionUser() {
   for (const key of [ADMIN_SESSION_KEY, USER_KEY]) {
     try {
@@ -42,48 +45,59 @@ export function readSessionUser() {
 }
 
 /**
- * Stores an admin session on the current origin (important for `admin.*` subdomain,
- * since `localStorage` is not shared across subdomains).
- * @param {{ name?: string, email: string }} credentials
- * @returns {import('../shared/types/domain.js').User}
+ * Authenticates admin against Supabase Auth and enforces profiles.role === 'admin',
+ * or activates localhost-only dev admin login when email is "dev".
+ * @param {{ email: string, password?: string }} credentials
  */
-export function signInAdmin({ name, email }) {
-  const cleanEmail = sanitizeLine(email, 120).toLowerCase();
-  const fallbackName = cleanEmail.split('@')[0] || 'Admin';
-  const cleanName = sanitizeLine(name, 80) || fallbackName;
-
-  /** @type {import('../shared/types/domain.js').User} */
-  const adminUser = {
-    name: cleanName,
-    email: cleanEmail,
-    role: 'admin'
-  };
-
-  localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(adminUser));
-  localStorage.setItem(USER_KEY, JSON.stringify(adminUser));
-  return adminUser;
+export async function signInAdmin({ email, password }) {
+  const cleanEmail = String(email || '').trim();
+  if (cleanEmail.toLowerCase() === 'dev') {
+    return signInDevAdmin();
+  }
+  const profile = await signInWithPassword({ email: cleanEmail, password });
+  if (!profile || profile.role !== 'admin') {
+    await signOutSession();
+    throw new Error('This account does not have admin privileges (profiles.role must be "admin").');
+  }
+  return profile;
 }
 
-/** Clears admin session from the current origin. */
-export function signOutAdmin() {
-  localStorage.removeItem(ADMIN_SESSION_KEY);
-  try {
-    const user = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
-    if (user && user.role === 'admin') {
-      localStorage.removeItem(USER_KEY);
-    }
-  } catch {
-    localStorage.removeItem(USER_KEY);
-  }
+export async function signInAdminWithGoogle() {
+  await signInWithGoogle({
+    redirectTo: `${window.location.origin}${window.location.pathname}`
+  });
+}
+
+export async function signOutAdmin() {
+  await signOutSession();
 }
 
 /**
- * Admin pages render only when the stored session has role === 'admin'.
- * Customer sessions from the intro login stay role-less and are refused.
+ * Verifies live Supabase JWT (or localhost dev admin session) and confirms role === 'admin'.
  */
-export function guardAdminRoute() {
-  const user = readSessionUser();
-  if (!user || !user.email) {
+export async function guardAdminRoute() {
+  try {
+    await handleOAuthCallback();
+  } catch (err) {
+    return {
+      allowed: false,
+      reason: err.message || 'Google sign-in failed. Please try again.'
+    };
+  }
+
+  const token = await getValidAccessToken().catch(() => null);
+  if (!token) {
+    if (isDevAdminActive()) {
+      const devAdmin = readSessionUser() || {
+        id: 'dev-local-admin',
+        name: 'Dev Admin',
+        fullName: 'Dev Admin',
+        email: 'dev@localhost',
+        role: 'admin',
+        isDev: true
+      };
+      return { allowed: true, user: devAdmin };
+    }
     return {
       allowed: false,
       reason: isAdminSubdomain()
@@ -91,12 +105,22 @@ export function guardAdminRoute() {
         : 'Sign in with an admin account to access the dashboard.'
     };
   }
-  if (user.role !== 'admin') {
+
+  const profile = await fetchOwnProfile().catch(() => null);
+  if (!profile || !profile.email) {
+    return {
+      allowed: false,
+      reason: 'Could not verify your Supabase profile. Please sign in again.'
+    };
+  }
+
+  if (profile.role !== 'admin') {
     return {
       allowed: false,
       isCustomerSession: true,
-      reason: `Signed in as ${user.email} (customer). Switch to an account with role "admin" to continue.`
+      reason: `Signed in as ${profile.email} (customer). Switch to an account with role "admin" to continue.`
     };
   }
-  return { allowed: true, user };
+
+  return { allowed: true, user: profile };
 }

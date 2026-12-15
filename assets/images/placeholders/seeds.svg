@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+  <defs>
+    <linearGradient id="g_seeds" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#eef3ea"/>
+      <stop offset="100%" stop-color="#fcfbf7"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#g_seeds)"/>
+  <rect x="28" y="28" width="744" height="544" rx="8" fill="none" stroke="#173f2b" stroke-opacity="0.12" stroke-width="1.5"/>
+  <circle cx="400" cy="255" r="112" fill="#c89b4b" fill-opacity="0.10" stroke="#6c8c53" stroke-opacity="0.35" stroke-width="1.5"/>
+  <g transform="translate(400 255)" fill="none" stroke="#173f2b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-26 36 C-28 -18, 8 -54, 48 -56 C46 -8, 12 34, -26 36 Z" fill="#c89b4b" fill-opacity="0.18"/>
+    <path d="M-26 36 L26 -24"/>
+    <path d="M-42 52 C-20 40, 12 36, 44 48" stroke="#6c8c53" stroke-width="2.5"/>
+    <circle cx="-4" cy="14" r="2.5" fill="#6c8c53" stroke="none"/>
+  </g>
+  <text x="400" y="420" text-anchor="middle" font-family="Georgia, 'Playfair Display', serif" font-size="22" font-weight="700" letter-spacing="3" fill="#173f2b">SEEDS</text>
+  <text x="400" y="454" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" letter-spacing="2.5" fill="#c89b4b">GOORGANIC ANNA NAGAR · IMAGE PLACEHOLDER</text>
+</svg>

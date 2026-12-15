@@ -4,6 +4,21 @@ let currentUser = JSON.parse(localStorage.getItem('goorganic-user') || 'null');
 let cart = JSON.parse(localStorage.getItem('goorganic-cart') || '{}');
 let wishlist = JSON.parse(localStorage.getItem('goorganic-wishlist') || '[]');
 let authMode = 'signin', heroIndex = 0, heroTimer;
+const uiIcon = (name, size, cls) => (window.GoOrganicIcons ? window.GoOrganicIcons.svg(name, size, cls) : '');
+
+const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#eef2ea"/><circle cx="200" cy="145" r="46" fill="#dce5d3"/><path d="M200 118c18 10 26 28 18 46-12 6-28 2-36-10 2-18 8-28 18-36z" fill="#6c8c53"/></svg>');
+
+function safeImgUrl(url) {
+  const clean = String(url || '').trim();
+  return clean || FALLBACK_IMG;
+}
+
+function whenBackendReady() {
+  if (window.GoOrganicBackend) return Promise.resolve(window.GoOrganicBackend);
+  return new Promise(resolve => {
+    window.addEventListener('goorganic:backend-ready', e => resolve(e.detail), { once: true });
+  });
+}
 
 function esc(str) {
   return String(str == null ? '' : str)
@@ -23,9 +38,30 @@ function toast(msg) {
   setTimeout(() => t.classList.remove('show'), 2300);
 }
 
+function syncIntroCartButtons() {
+  document.querySelectorAll('[data-add]').forEach(btn => {
+    const id = btn.dataset.add;
+    const qty = Number(cart[id] || 0);
+    btn.classList.toggle('is-added', qty > 0);
+    if (btn.classList.contains('detail-add')) {
+      const p = products.find(x => x.id === id);
+      if (p) {
+        btn.textContent = qty > 0
+          ? `✓ In cart (${qty}) · Add more · ${money(p.price)} ↗`
+          : `Add to cart · ${money(p.price)} ↗`;
+      }
+    } else if (btn.classList.contains('mini-add-btn')) {
+      btn.textContent = qty > 0 ? `✓ In cart (${qty}) · +1` : '+ Move to cart';
+    } else {
+      btn.textContent = qty > 0 ? `✓ Added (${qty}) · +` : '+ ADD';
+    }
+  });
+}
+
 function saveCart() {
   localStorage.setItem('goorganic-cart', JSON.stringify(cart));
   renderCartCount();
+  syncIntroCartButtons();
 }
 
 function saveWishlist() {
@@ -66,10 +102,12 @@ function toggleWishlist(id) {
   let idx = wishlist.indexOf(id);
   if (idx > -1) {
     wishlist.splice(idx, 1);
+    if (window.GoOrganicBackend) window.GoOrganicBackend.removeWishlistDb(id);
     toast('Removed from wishlist');
   } else {
     wishlist.push(id);
-    toast('Saved to wishlist ♡');
+    if (window.GoOrganicBackend) window.GoOrganicBackend.addWishlistDb(id);
+    toast('Saved to wishlist');
   }
   saveWishlist();
   renderProducts();
@@ -83,29 +121,30 @@ function enterShopApp(extraHash) {
 
 function categoryMarkup(c) {
   const shopHref = currentUser ? 'home.html#shop' : '#login';
-  return `<article class="category-card" data-intro-category="${c[0]}">
+  return `<article class="category-card" data-intro-category="${esc(c[0])}">
     <div class="category-card-thumb">
       <div class="thumb-circle-decor"></div>
-      <img src="${c[2]}" alt="${c[0]}" loading="lazy">
+      <img src="${esc(safeImgUrl(c[2]))}" alt="${esc(c[0])}" loading="lazy">
     </div>
     <div class="category-card-body">
-      <h3>${c[0]}</h3>
-      <a href="${shopHref}" class="category-cta-link shop-now-btn" data-category="${c[0]}" onclick="event.stopPropagation()">Shop Now <span>↗</span></a>
+      <h3>${esc(c[0])}</h3>
+      <a href="${shopHref}" class="category-cta-link shop-now-btn" data-category="${esc(c[0])}" onclick="event.stopPropagation()">Shop Now <span>↗</span></a>
     </div>
   </article>`;
 }
 
 function productMarkup(p, isShop = false) {
+  const imgSrc = esc(safeImgUrl(p.img));
   if (!currentUser) {
     // Guest view: previews product with Login to Shop button; no wishlist or cart
     return `<article class="product-card">
       <div class="product-image">
-        <img src="${p.img}" alt="${p.name}" loading="lazy">
-        <span class="product-tag">${p.tag}</span>
+        <img src="${imgSrc}" alt="${esc(p.name)}" loading="lazy">
+        ${p.tag ? `<span class="product-tag">${esc(p.tag)}</span>` : ''}
       </div>
       <div class="product-info">
-        <small>${p.category.toUpperCase()} · ${p.unit.toUpperCase()}</small>
-        <h3>${p.name}</h3>
+        <small>${esc(p.category.toUpperCase())}${p.unit ? ` · ${esc(p.unit.toUpperCase())}` : ''}</small>
+        <h3>${esc(p.name)}</h3>
         <div class="product-buy">
           <b>${money(p.price)}</b>
           <a class="add-btn login-btn-card" href="#login">LOGIN ↗</a>
@@ -117,21 +156,21 @@ function productMarkup(p, isShop = false) {
   // Registered user view: allows full Add to Cart, Wishlist & Detailed View
   let inWish = wishlist.includes(p.id);
   return `<article class="product-card">
-    <div class="product-image" onclick="showProductDetails('${p.id}')" style="cursor:pointer" title="Click for detailed description">
-      <img src="${p.img}" alt="${p.name}" loading="lazy">
-      <span class="product-tag">${p.tag}</span>
-      <button class="wishlist-toggle-icon ${inWish ? 'active' : ''}" onclick="event.stopPropagation(); toggleWishlist('${p.id}')" title="${inWish ? 'Remove from wishlist' : 'Add to wishlist'}">
-        ${inWish ? '♥' : '♡'}
+    <div class="product-image" onclick="showProductDetails('${esc(p.id)}')" style="cursor:pointer" title="Click for detailed description">
+      <img src="${imgSrc}" alt="${esc(p.name)}" loading="lazy">
+      ${p.tag ? `<span class="product-tag">${esc(p.tag)}</span>` : ''}
+      <button class="wishlist-toggle-icon ${inWish ? 'active' : ''}" onclick="event.stopPropagation(); toggleWishlist('${esc(p.id)}')" title="${inWish ? 'Remove from wishlist' : 'Add to wishlist'}">
+        ${uiIcon('heart', 15)}
       </button>
     </div>
     <div class="product-info">
-      <small>${p.category.toUpperCase()} · ${p.unit.toUpperCase()}</small>
-      <h3 onclick="showProductDetails('${p.id}')" style="cursor:pointer">${p.name}</h3>
+      <small>${esc(p.category.toUpperCase())}${p.unit ? ` · ${esc(p.unit.toUpperCase())}` : ''}</small>
+      <h3 onclick="showProductDetails('${esc(p.id)}')" style="cursor:pointer">${esc(p.name)}</h3>
       <div class="product-buy">
         <b>${money(p.price)}</b>
         <div class="shop-card-btns">
-          <button class="detail-btn" onclick="showProductDetails('${p.id}')" title="Details">ℹ</button>
-          <button class="add-btn" data-add="${p.id}">+ ADD</button>
+          <button class="detail-btn" onclick="showProductDetails('${esc(p.id)}')" title="Details">${uiIcon('info', 15)}</button>
+          <button class="add-btn${Number(cart[p.id] || 0) > 0 ? ' is-added' : ''}" data-add="${esc(p.id)}">${Number(cart[p.id] || 0) > 0 ? `✓ Added (${cart[p.id]}) · +` : '+ ADD'}</button>
         </div>
       </div>
     </div>
@@ -157,14 +196,14 @@ function showProductDetails(id) {
         <b class="detail-price">${money(p.price)}</b>
         <p class="detail-description">${p.desc}</p>
         <div class="detail-highlights">
-          <div>✓ Grown without chemical pesticides</div>
-          <div>✓ Direct farmer sourcing</div>
-          <div>✓ Anna Nagar store fresh stock</div>
+          <div>${uiIcon('check', 15)} Grown without chemical pesticides</div>
+          <div>${uiIcon('check', 15)} Direct farmer sourcing</div>
+          <div>${uiIcon('check', 15)} Anna Nagar store fresh stock</div>
         </div>
         <div class="detail-actions-row">
-          <button class="primary-btn detail-add" data-add="${p.id}">Add to cart · ${money(p.price)} ↗</button>
+          <button class="primary-btn detail-add${Number(cart[p.id] || 0) > 0 ? ' is-added' : ''}" data-add="${p.id}">${Number(cart[p.id] || 0) > 0 ? `✓ In cart (${cart[p.id]}) · Add more · ${money(p.price)} ↗` : `Add to cart · ${money(p.price)} ↗`}</button>
           <button class="wishlist-action-btn ${inWish ? 'active' : ''}" onclick="toggleWishlist('${p.id}'); showProductDetails('${p.id}')">
-            ${inWish ? '♥ Saved in Wishlist' : '♡ Save to Wishlist'}
+            ${uiIcon('heart', 15)} ${inWish ? 'Saved in Wishlist' : 'Save to Wishlist'}
           </button>
         </div>
       </div>
@@ -174,15 +213,47 @@ function showProductDetails(id) {
 }
 
 function renderProducts() {
-  $('#productTrack').innerHTML = products.slice(0, 6).map(p => productMarkup(p, false)).join('');
+  const track = $('#productTrack');
+  const prev = $('#productPrev');
+  const next = $('#productNext');
+  if (track) {
+    track.innerHTML = products.length
+      ? products.slice(0, 6).map(p => productMarkup(p, false)).join('')
+      : '<p class="empty-note" style="color:rgba(255,255,255,0.85);text-align:center;width:100%;padding:24px 0;">No products available yet.</p>';
+  }
+  if (prev) prev.hidden = !products.length;
+  if (next) next.hidden = !products.length;
   if (currentUser) {
-    $('#shopGrid').innerHTML = products.map(p => productMarkup(p, true)).join('');
-    $('#categoryFilter').innerHTML = '<option value="all">All collections</option>' + categories.map(c => `<option>${c[0]}</option>`).join('');
+    const shopGrid = $('#shopGrid');
+    const catFilter = $('#categoryFilter');
+    if (shopGrid) {
+      shopGrid.innerHTML = products.length
+        ? products.map(p => productMarkup(p, true)).join('')
+        : '<p class="no-products">No products available yet.</p>';
+    }
+    if (catFilter) {
+      catFilter.innerHTML = '<option value="all">All collections</option>' + categories.map(c => `<option>${c[0]}</option>`).join('');
+    }
   }
 }
 
 function renderCategories() {
-  $('#categoryTrack').innerHTML = categories.map(categoryMarkup).join('');
+  const track = $('#categoryTrack');
+  const prev = $('#catPrev');
+  const next = $('#catNext');
+  const hint = $('.track-hint');
+  if (!track) return;
+  if (!categories.length) {
+    track.innerHTML = '<p class="empty-note" style="color:rgba(255,255,255,0.85);text-align:center;width:100%;padding:24px 0;">No categories available yet.</p>';
+    if (prev) prev.hidden = true;
+    if (next) next.hidden = true;
+    if (hint) hint.hidden = true;
+    return;
+  }
+  if (prev) prev.hidden = false;
+  if (next) next.hidden = false;
+  if (hint) hint.hidden = false;
+  track.innerHTML = categories.map(categoryMarkup).join('');
 }
 
 function renderWishlist() {
@@ -201,7 +272,7 @@ function renderWishlist() {
         </div>
       </div>
       <strong>${money(p.price)}</strong>
-    </div>`).join('') : '<p class="cart-empty">Your wishlist is empty. Browse products and tap ♡ to save favourites.</p>';
+    </div>`).join('') : '<p class="cart-empty">Your wishlist is empty. Browse products and tap the heart icon to save favourites.</p>';
   renderWishlistCount();
 }
 
@@ -281,6 +352,7 @@ function addProduct(id) {
   }
   cart[id] = (cart[id] || 0) + 1;
   saveCart();
+  if (window.GoOrganicBackend) window.GoOrganicBackend.upsertCartItemDb(id, cart[id]);
   renderCart();
   toast('Added to your cart');
 }
@@ -379,10 +451,41 @@ function route() {
 }
 
 function renderShop() {
-  let term = ($('#productSearch')?.value || '').toLowerCase();
+  let rawTerm = ($('#productSearch')?.value || '').trim();
   let cat = $('#categoryFilter')?.value || 'all';
-  let list = products.filter(p => (cat === 'all' || p.category === cat) && (`${p.name} ${p.category}`).toLowerCase().includes(term));
+  let base = cat === 'all' ? products : products.filter(p => p.category === cat);
+  let list = rawTerm
+    ? (window.GoOrganicSearch
+        ? window.GoOrganicSearch.searchProducts(base, rawTerm)
+        : base.filter(p => (`${p.name} ${p.category} ${p.unit || ''} ${p.desc || ''}`).toLowerCase().includes(rawTerm.toLowerCase())))
+    : base;
   $('#shopGrid').innerHTML = list.length ? list.map(p => productMarkup(p, true)).join('') : '<p class="no-products">No organic products match your search.</p>';
+}
+
+function isLocalHostEnv() {
+  const host = (window.location.hostname || '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost');
+}
+
+function syncDevLoginFields() {
+  const emailVal = ($('#authEmail')?.value || '').trim().toLowerCase();
+  const isDevTrigger = isLocalHostEnv() && emailVal === 'dev';
+  const passEl = $('#authPassword');
+  const nameEl = $('#authName');
+  const phoneEl = $('#authPhone');
+  const msgEl = $('#authMessage');
+
+  if (passEl) {
+    passEl.required = !isDevTrigger;
+    if (isDevTrigger) passEl.removeAttribute('minlength');
+    else passEl.setAttribute('minlength', '6');
+  }
+  if (nameEl) nameEl.required = !isDevTrigger && authMode === 'signup';
+  if (phoneEl) phoneEl.required = !isDevTrigger && authMode === 'signup';
+  if (msgEl && (isDevTrigger || msgEl.dataset.devHint === '1')) {
+    msgEl.textContent = isDevTrigger ? 'Local dev login active — password & account not required.' : '';
+    msgEl.dataset.devHint = isDevTrigger ? '1' : '';
+  }
 }
 
 function setAuthMode(mode) {
@@ -394,10 +497,11 @@ function setAuthMode(mode) {
   $('#authSub').textContent = signup ? 'Create an account to make thoughtful shopping easier.' : 'Sign in to continue your journey with GoOrganic.';
   $('#nameLabel').hidden = !signup;
   $('#phoneLabel').hidden = !signup;
-  $('#authName').required = signup;
-  $('#authPhone').required = signup;
+  const forgotBtn = $('#forgotPasswordBtn');
+  if (forgotBtn) forgotBtn.hidden = signup;
   $('#authSubmit').innerHTML = signup ? 'Create account <span>↗</span>' : 'Sign in <span>↗</span>';
   $('#authMessage').textContent = '';
+  syncDevLoginFields();
 }
 
 function showModal(id) { $(id).classList.add('show'); }
@@ -424,12 +528,12 @@ if (heroSec) {
 }
 
 // Featured Carousel
-$('#productPrev').onclick = () => $('#productTrack').scrollBy({ left: -500, behavior: 'smooth' });
-$('#productNext').onclick = () => $('#productTrack').scrollBy({ left: 500, behavior: 'smooth' });
+if ($('#productPrev')) $('#productPrev').onclick = () => $('#productTrack').scrollBy({ left: -500, behavior: 'smooth' });
+if ($('#productNext')) $('#productNext').onclick = () => $('#productTrack').scrollBy({ left: 500, behavior: 'smooth' });
 
 // Categories Carousel Arrow Navigation
-$('#catPrev').onclick = () => $('#categoryTrack').scrollBy({ left: -220, behavior: 'smooth' });
-$('#catNext').onclick = () => $('#categoryTrack').scrollBy({ left: 220, behavior: 'smooth' });
+if ($('#catPrev')) $('#catPrev').onclick = () => $('#categoryTrack').scrollBy({ left: -220, behavior: 'smooth' });
+if ($('#catNext')) $('#catNext').onclick = () => $('#categoryTrack').scrollBy({ left: 220, behavior: 'smooth' });
 
 // Back to Top Button
 let backToTopBtn = $('.back-to-top');
@@ -482,7 +586,12 @@ document.addEventListener('click', e => {
   if (qty) {
     let id = qty.dataset.qty;
     cart[id] = Math.max(0, (cart[id] || 0) + Number(qty.dataset.delta));
-    if (!cart[id]) delete cart[id];
+    if (!cart[id]) {
+      delete cart[id];
+      if (window.GoOrganicBackend) window.GoOrganicBackend.removeCartItemDb(id);
+    } else if (window.GoOrganicBackend) {
+      window.GoOrganicBackend.upsertCartItemDb(id, cart[id]);
+    }
     saveCart();
     renderCart();
   }
@@ -540,75 +649,302 @@ $('#continueShopping').onclick = () => {
   else location.hash = '#login';
 };
 
-$('#checkoutForm').onsubmit = e => {
+let introCheckoutCoords = null;
+const introGpsBtn = $('#introUseGpsBtn');
+if (introGpsBtn) {
+  introGpsBtn.addEventListener('click', async () => {
+    const statusEl = $('#introLocationStatus');
+    const addrEl = $('#checkoutAddress');
+    const origText = introGpsBtn.textContent;
+    introGpsBtn.disabled = true;
+    introGpsBtn.textContent = 'Detecting GPS…';
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.classList.remove('is-error');
+      statusEl.textContent = 'Waiting for browser location permission…';
+    }
+    try {
+      const backend = await whenBackendReady();
+      const loc = await backend.requestCurrentGpsAddress();
+      introCheckoutCoords = { lat: loc.lat, lng: loc.lng };
+      if (addrEl) addrEl.value = loc.fullAddress || loc.line1 || `${loc.lat}, ${loc.lng}`;
+      if (statusEl) statusEl.textContent = `GPS pinned (${loc.lat}, ${loc.lng}) — review details above.`;
+      toast('Delivery location detected via GPS');
+    } catch (err) {
+      if (err && err.coords) introCheckoutCoords = { lat: err.coords.lat, lng: err.coords.lng };
+      if (statusEl) {
+        statusEl.classList.add('is-error');
+        statusEl.textContent = err.message || 'Could not detect GPS location.';
+      }
+      toast(err.message || 'Could not detect GPS location');
+    } finally {
+      introGpsBtn.disabled = false;
+      introGpsBtn.textContent = origText;
+    }
+  });
+}
+
+function renderIntroOutcome({ kind, orderId, paymentId, reason }) {
+  const isSuccess = kind === 'paid';
+  const mascotEl = $('#introOutcomeMascot');
+  const badgeEl = $('#introOutcomeBadge');
+  const eyebrowEl = $('#introOutcomeEyebrow');
+  const titleEl = $('#introOutcomeTitle');
+  const msgEl = $('#introOutcomeMsg');
+  const porterEl = $('#introPorterPlaceholder');
+  const continueBtn = $('#continueShopping');
+
+  if (mascotEl && window.GoOrganicIcons && window.GoOrganicIcons.carrotMascot) {
+    mascotEl.innerHTML = window.GoOrganicIcons.carrotMascot(isSuccess ? 'excited' : 'crying', 112);
+  }
+  if (badgeEl) {
+    badgeEl.className = 'payment-outcome-badge ' + (isSuccess ? 'is-paid' : 'is-failed');
+    badgeEl.textContent = isSuccess ? 'PAYMENT RECEIVED · PAID' : (kind === 'cancelled' ? 'PAYMENT CANCELLED' : 'PAYMENT UNSUCCESSFUL');
+  }
+  if (eyebrowEl) eyebrowEl.textContent = isSuccess ? 'ORDER CONFIRMED' : 'PAYMENT NOT COMPLETED';
+  if (titleEl) {
+    titleEl.innerHTML = isSuccess
+      ? 'Yay! <em>Order Confirmed.</em>'
+      : 'Oh no — payment<br><em>was not completed.</em>';
+  }
+  if (msgEl) {
+    msgEl.textContent = isSuccess
+      ? 'Your online payment succeeded and your order is confirmed.'
+      : (reason || 'Your payment was cancelled or unsuccessful. Your cart items are still saved.');
+  }
+  $('#orderId').textContent = orderId
+    ? ('ORDER REFERENCE · ' + orderId + (paymentId ? ' · REF ' + paymentId : ''))
+    : 'PAYMENT CANCELLED';
+  if (porterEl) porterEl.hidden = !isSuccess;
+  if (continueBtn) {
+    continueBtn.textContent = isSuccess ? 'Continue shopping ↗' : 'Back to Cart / Retry →';
+  }
+  showModal('#orderModal');
+}
+
+$('#checkoutForm').onsubmit = async e => {
   e.preventDefault();
   if (!countCart()) return;
-  let order = 'GO-' + Date.now().toString().slice(-8);
-  $('#orderId').textContent = 'ORDER REFERENCE · ' + order;
-  let payload = {
-    orderId: order,
-    customer: $('#checkoutName').value,
-    phone: $('#checkoutPhone').value,
-    email: $('#checkoutEmail').value,
-    address: $('#checkoutAddress').value,
-    items: cart,
-    total: Object.entries(cart).reduce((s, [id, q]) => s + products.find(p => p.id === id).price * q, 0),
-    paymentMode: 'RAZORPAY_TEST',
-    delivery: { provider: 'PORTER_PENDING', status: 'AWAITING_ASSIGNMENT' }
-  };
-  console.log('Demo order payload — connect backend here:', payload);
-  cart = {};
-  saveCart();
-  renderCart();
-  hideModal('#checkoutModal');
-  showModal('#orderModal');
-  e.target.reset();
+  const btn = e.target.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  let created = {};
+  let gatewayOrderId = '';
+  try {
+    const backend = await whenBackendReady();
+    const items = Object.entries(cart)
+      .filter(([, q]) => q > 0)
+      .map(([productId, quantity]) => ({ productId, quantity }));
+    const name = $('#checkoutName').value.trim();
+    const phone = $('#checkoutPhone').value.trim();
+    const email = $('#checkoutEmail').value.trim();
+    const deliveryAddress = {
+      name,
+      phone,
+      email,
+      line1: $('#checkoutAddress').value.trim()
+    };
+    if (introCheckoutCoords) deliveryAddress.coordinates = introCheckoutCoords;
+    const result = await backend.createServerOrder({
+      items,
+      paymentMethod: 'razorpay',
+      idempotencyKey: (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'idemp_' + Date.now(),
+      deliveryAddress
+    });
+    created = result.order || {};
+    gatewayOrderId = result.gatewayOrderId || '';
+    let verified = null;
+    if (result.gatewayConfigured && result.gatewayOrderId && result.razorpayKeyId) {
+      verified = await backend.openRazorpayCheckout({
+        keyId: result.razorpayKeyId,
+        gatewayOrderId: result.gatewayOrderId,
+        orderId: created.orderId,
+        amountPaise: created.amountPaise,
+        name,
+        email,
+        contact: phone
+      });
+    } else if (!result.gatewayConfigured) {
+      throw new Error('Online payment gateway is not configured on the server.');
+    }
+    const orderId = created.orderId || '';
+    cart = {};
+    saveCart();
+    await backend.clearCartDb().catch(() => {});
+    renderCart();
+    hideModal('#checkoutModal');
+    renderIntroOutcome({
+      kind: 'paid',
+      orderId,
+      paymentId: verified && verified.paymentId ? verified.paymentId : ''
+    });
+    e.target.reset();
+  } catch (err) {
+    if (created && created.orderId) {
+      try {
+        const backend = await whenBackendReady();
+        const checked = await backend.checkOrderPaymentStatus({ orderId: created.orderId, gatewayOrderId });
+        if (checked.paymentStatus === 'paid') {
+          cart = {};
+          saveCart();
+          await backend.clearCartDb().catch(() => {});
+          renderCart();
+          hideModal('#checkoutModal');
+          renderIntroOutcome({ kind: 'paid', orderId: checked.orderId, paymentId: checked.gatewayPaymentId || '' });
+          e.target.reset();
+          return;
+        }
+      } catch {
+        // Show failure state below
+      }
+    }
+    hideModal('#checkoutModal');
+    renderIntroOutcome({
+      kind: err && err.cancelled ? 'cancelled' : 'failed',
+      orderId: created && created.orderId ? created.orderId : '',
+      reason: err.message || 'Could not complete payment.'
+    });
+    toast(err.message || 'Could not place order');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 };
 
-// Auth form handling
+// Auth form handling (Supabase Auth + localhost dev login)
 $('#signInTab').onclick = () => setAuthMode('signin');
 $('#signUpTab').onclick = () => setAuthMode('signup');
+$('#authEmail')?.addEventListener('input', syncDevLoginFields);
 
-$('#authForm').onsubmit = e => {
+$('#authForm').onsubmit = async e => {
   e.preventDefault();
-  let email = $('#authEmail').value.trim();
-  let name = $('#authName')?.value.trim() || email.split('@')[0];
-  let phone = $('#authPhone')?.value.trim() || '+91 98765 43210';
+  const email = $('#authEmail').value.trim();
+  const password = $('#authPassword').value;
+  const name = $('#authName')?.value.trim() || email.split('@')[0];
+  const phone = $('#authPhone')?.value.trim() || '';
+  const msgEl = $('#authMessage');
+  const submitBtn = $('#authSubmit');
+  const isDevLogin = email.toLowerCase() === 'dev';
+
+  if (isDevLogin) {
+    if (!isLocalHostEnv()) {
+      const msg = 'Dev login is only available on localhost.';
+      if (msgEl) msgEl.textContent = msg;
+      toast(msg);
+      return;
+    }
+    try {
+      const backend = await whenBackendReady();
+      currentUser = backend.signInDev({ name: $('#authName')?.value });
+      toast('Signed in with dev login!');
+      updateUserHeader();
+      renderCategories();
+      renderProducts();
+      setTimeout(() => enterShopApp('#home'), 250);
+    } catch (err) {
+      const message = err.message || 'Dev login failed';
+      if (msgEl) msgEl.textContent = message;
+      toast(message);
+    }
+    return;
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const msg = 'Please enter a valid email address';
+    if (msgEl) msgEl.textContent = msg;
+    toast(msg);
+    $('#authEmail')?.focus();
+    return;
+  }
 
   if (authMode === 'signup' && !phone) {
     toast('Mobile number is mandatory');
     return;
   }
 
-  // Set logged in user state
-  currentUser = { name, email, phone };
-  localStorage.setItem('goorganic-user', JSON.stringify(currentUser));
+  if (msgEl) msgEl.textContent = '';
+  if (submitBtn) submitBtn.disabled = true;
 
-  // Update header login button to user name / Logout
-  updateUserHeader();
+  try {
+    const backend = await whenBackendReady();
+    if (authMode === 'signup') {
+      const res = await backend.signUpWithEmail({ name, email, password, phone });
+      if (res.requiresEmailConfirmation) {
+        if (msgEl) msgEl.textContent = 'Account created! Please check your email to confirm, then sign in.';
+        toast('Confirmation email sent — please verify your inbox');
+        setAuthMode('signin');
+        return;
+      }
+      currentUser = res.user;
+      toast('Welcome to GoOrganic!');
+    } else {
+      currentUser = await backend.signInWithPassword({ email, password });
+      toast('Signed in successfully!');
+    }
 
-  toast(authMode === 'signup' ? 'Welcome to GoOrganic!' : 'Signed in successfully!');
-  renderCategories();
-  renderProducts();
-
-  // Navigate into the post-login shopping experience
-  setTimeout(() => enterShopApp('#home'), 350);
+    updateUserHeader();
+    renderCategories();
+    renderProducts();
+    setTimeout(() => enterShopApp('#home'), 350);
+  } catch (err) {
+    const message = err.message || 'Authentication failed';
+    if (msgEl) msgEl.textContent = message;
+    toast(message);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
 };
 
-$('#googleBtn').onclick = () => {
-  currentUser = { name: 'Google Member', email: 'user@gmail.com', phone: '+91 98765 43210' };
-  localStorage.setItem('goorganic-user', JSON.stringify(currentUser));
-  updateUserHeader();
-  toast('Signed in via Google! Entering organic store…');
-  renderCategories();
-  renderProducts();
-  setTimeout(() => enterShopApp('#home'), 350);
-};
+const googleBtn = $('#googleBtn');
+if (googleBtn) {
+  googleBtn.hidden = false;
+  googleBtn.onclick = async () => {
+    const msgEl = $('#authMessage');
+    if (msgEl) msgEl.textContent = '';
+    googleBtn.disabled = true;
+    try {
+      const backend = await whenBackendReady();
+      await backend.signInWithGoogle({ redirectTo: `${window.location.origin}/` });
+    } catch (err) {
+      const message = err.message || 'Could not start Google sign-in';
+      if (msgEl) msgEl.textContent = message;
+      toast(message);
+      googleBtn.disabled = false;
+    }
+  };
+}
+
+const forgotBtn = $('#forgotPasswordBtn');
+if (forgotBtn) {
+  forgotBtn.onclick = async () => {
+    const email = ($('#authEmail')?.value || '').trim();
+    const msgEl = $('#authMessage');
+    if (!email) {
+      toast('Enter your email address first');
+      $('#authEmail')?.focus();
+      return;
+    }
+    try {
+      const backend = await whenBackendReady();
+      await backend.requestPasswordRecovery(email);
+      const okMsg = `Password reset link sent to ${email}.`;
+      if (msgEl) msgEl.textContent = okMsg;
+      toast('Password reset email sent');
+    } catch (err) {
+      const message = err.message || 'Could not send reset email';
+      if (msgEl) msgEl.textContent = message;
+      toast(message);
+    }
+  };
+}
 
 // Logout handler
-function logoutUser() {
+async function logoutUser() {
+  try {
+    const backend = await whenBackendReady();
+    await backend.signOutSession();
+  } catch {
+    localStorage.removeItem('goorganic-user');
+  }
   currentUser = null;
-  localStorage.removeItem('goorganic-user');
   closeWishlist();
   closeCart();
   updateUserHeader();
@@ -623,7 +959,7 @@ function updateUserHeader() {
   if (loginBtn) {
     if (currentUser) {
       const safeName = esc(currentUser.name.split(' ')[0]);
-      loginBtn.innerHTML = `👤 ${safeName} <span>↗</span>`;
+      loginBtn.innerHTML = `${uiIcon('user', 16)} ${safeName} <span>↗</span>`;
       loginBtn.setAttribute('href', 'home.html#home');
       loginBtn.title = 'Open shopping home';
       loginBtn.onclick = e => {
@@ -665,10 +1001,18 @@ let catFilter = $('#categoryFilter');
 if (catFilter) catFilter.onchange = renderShop;
 
 // Newsletter
-$('#newsletterForm').onsubmit = e => {
+$('#newsletterForm').onsubmit = async e => {
   e.preventDefault();
-  toast('Thank you for subscribing! Seasonal harvest news will arrive in your inbox.');
-  e.target.reset();
+  const input = e.target.querySelector('input[type="email"]');
+  const email = input ? input.value.trim() : '';
+  try {
+    const backend = await whenBackendReady();
+    await backend.subscribeNewsletter(email);
+    toast('Thank you for subscribing! Seasonal harvest news will arrive in your inbox.');
+    e.target.reset();
+  } catch (err) {
+    toast(err.message || 'Could not subscribe right now');
+  }
 };
 
 // Testimonial Carousel logic
@@ -769,6 +1113,88 @@ $('#newsletterForm').onsubmit = e => {
 updateUserHeader();
 window.addEventListener('hashchange', route);
 route();
+
+// Hydrate live categories, products & Supabase session (including Google OAuth callback) on boot
+(async function hydrateIntroFromBackend() {
+  try {
+    const backend = await whenBackendReady();
+    let oauthHandled = false;
+    try {
+      const oauthRes = await backend.handleOAuthCallback();
+      if (oauthRes.handled && oauthRes.user) {
+        currentUser = oauthRes.user;
+        oauthHandled = true;
+        updateUserHeader();
+        toast('Signed in with Google!');
+        setTimeout(() => enterShopApp('#home'), 350);
+      }
+    } catch (oauthErr) {
+      const msgEl = $('#authMessage');
+      if (msgEl) msgEl.textContent = oauthErr.message || 'Google sign-in failed';
+      toast(oauthErr.message || 'Google sign-in failed');
+      location.hash = '#login';
+    }
+
+    const [catalog, token] = await Promise.all([
+      backend.fetchPublicCatalog().catch(() => ({ categories: [], products: [] })),
+      backend.getValidAccessToken().catch(() => null)
+    ]);
+    setCatalogData(catalog.categories, catalog.products);
+    if (!oauthHandled) {
+      if (token) {
+        const [profile, dbCart, dbWish] = await Promise.all([
+          backend.fetchOwnProfile().catch(() => null),
+          backend.fetchCartFromDb().catch(() => null),
+          backend.fetchWishlistFromDb().catch(() => null)
+        ]);
+        if (profile) {
+          currentUser = profile;
+          updateUserHeader();
+        }
+        if (backend.syncGuestStateToDb) {
+          const synced = await backend.syncGuestStateToDb({
+            localCart: cart,
+            dbCart,
+            localWishlist: wishlist,
+            dbWishlist: dbWish
+          });
+          if (dbCart !== null) {
+            cart = synced.cart;
+            saveCart();
+          }
+          if (Array.isArray(dbWish)) {
+            wishlist = synced.wishlist;
+            saveWishlist();
+          }
+        } else {
+          if (dbCart !== null && typeof dbCart === 'object') {
+            cart = dbCart;
+            saveCart();
+          }
+          if (Array.isArray(dbWish)) {
+            wishlist = dbWish;
+            saveWishlist();
+          }
+        }
+      } else if (currentUser) {
+        if (currentUser.isDev && backend.isDevUserActive && backend.isDevUserActive()) {
+          updateUserHeader();
+        } else {
+          // Clear stale local user if Supabase session is gone
+          currentUser = null;
+          localStorage.removeItem('goorganic-user');
+          updateUserHeader();
+        }
+      }
+    }
+    renderCategories();
+    renderProducts();
+    renderCart();
+    renderWishlist();
+  } catch {
+    // Keep clean empty state when backend is unavailable
+  }
+})();
 
 // Admin Campaign Banner slot
 window.GOORGANIC_CONFIG = window.GOORGANIC_CONFIG || { campaign: null };

@@ -32,6 +32,11 @@ function formatHeadlineLines(text) {
   return lines.map((line) => escapeHtml(line)).join('<br>');
 }
 
+function toSafeCssUrl(url) {
+  const clean = String(url || '').replace(/[\r\n'"]/g, '').trim();
+  return clean ? `url('${clean}')` : '';
+}
+
 export function applySiteConfig(config) {
   if (!config || typeof config !== 'object') return;
   const rootStyle = document.documentElement.style;
@@ -131,7 +136,7 @@ export function applySiteConfig(config) {
     const panes = document.querySelectorAll('#heroSlidesWrapper .hero-slide-pane');
     (config.landingHero.slides || []).forEach((slide, idx) => {
       if (bgSlides[idx] && slide.bgImage) {
-        bgSlides[idx].style.backgroundImage = `url('${slide.bgImage}')`;
+        bgSlides[idx].style.backgroundImage = toSafeCssUrl(slide.bgImage);
       }
       const pane = panes[idx];
       if (!pane) return;
@@ -176,7 +181,7 @@ export function applySiteConfig(config) {
       if (why) {
         why.hidden = config.whySection.visible === false;
         if (config.whySection.bgImage) {
-          why.style.backgroundImage = `url('${config.whySection.bgImage}')`;
+          why.style.backgroundImage = toSafeCssUrl(config.whySection.bgImage);
         }
         setText('#whyGoOrganic .eyebrow', config.whySection.eyebrow);
         setText('#whyGoOrganic h2', config.whySection.title);
@@ -201,32 +206,6 @@ export function applySiteConfig(config) {
       }
     }
 
-    if (config.glanceSection) {
-      setVisible('#glance', config.glanceSection.visible !== false);
-      setText('#glance .eyebrow', config.glanceSection.eyebrow);
-      setText('#glance h2', config.glanceSection.title);
-      const statCards = document.querySelectorAll('#glance .number-card, #glance .stat-box');
-      (config.glanceSection.stats || []).forEach((s, idx) => {
-        if (!statCards[idx]) return;
-        const num = statCards[idx].querySelector('.num, .stat-num, strong');
-        const lbl = statCards[idx].querySelector('.lbl, .stat-label, p, span:last-child');
-        if (num) num.textContent = s.value;
-        if (lbl) lbl.textContent = s.label;
-      });
-    }
-
-    if (config.journalSection) {
-      setVisible('#journal', config.journalSection.visible !== false);
-      setText('#journal .eyebrow', config.journalSection.eyebrow);
-      setText('#journal h2', config.journalSection.title);
-    }
-
-    if (config.testimonialsSection) {
-      setVisible('#testimonials', config.testimonialsSection.visible !== false);
-      setText('#testimonials .eyebrow', config.testimonialsSection.eyebrow);
-      setText('#testimonials h2', config.testimonialsSection.title);
-    }
-
     if (config.faqSection) {
       setVisible('.faq-section', config.faqSection.visible !== false);
       setText('.faq-section .eyebrow', config.faqSection.eyebrow);
@@ -242,9 +221,10 @@ export function applySiteConfig(config) {
     }
     const slides = config.storefront.heroSlides || [];
     slides.forEach((slide, idx) => {
-      const el = document.getElementById(`heroSlide${idx}`);
+      const el = document.getElementById(`heroSlide${idx}`)
+        || document.querySelector(`#heroBgLayers .hero-bg-slide[data-slide="${idx}"]`);
       if (el && slide.bgImage) {
-        el.style.backgroundImage = `url('${slide.bgImage}')`;
+        el.style.backgroundImage = toSafeCssUrl(slide.bgImage);
       }
     });
     const sec = config.storefront.sections || {};
@@ -254,10 +234,6 @@ export function applySiteConfig(config) {
     setText('.home-featured-section h2', sec.featuredTitle);
     setVisible('.home-bestsellers-section', sec.bestsellersVisible !== false);
     setText('.home-bestsellers-section h2', sec.bestsellersTitle);
-    setVisible('.home-collections-section', sec.collectionsVisible !== false);
-    setText('.home-collections-section h2', sec.collectionsTitle);
-    setVisible('.home-journal-section', sec.journalVisible !== false);
-    setText('.home-journal-section h2', sec.journalTitle);
   }
 
   // 9. Footer & Newsletter (both pages)

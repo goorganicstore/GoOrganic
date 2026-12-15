@@ -1,32 +1,9 @@
 /**
- * Server price book. Checkout must use this map (or the database that replaces it).
- * Amounts are INR rupees, matching the storefront catalogue. Never read prices from the client.
+ * Pure server pricing & delivery-fee rules.
+ * Production product prices live in Supabase PostgreSQL (`public.products.price_inr`)
+ * and are enforced atomically by `public.create_order_atomic`.
  */
-export const SERVER_PRICES_INR = {
-  'wildflower-honey-500g': 385,
-  'karupatti-palm-jaggery-500g': 220,
-  'traditional-millet-mix-500g': 180,
-  'bamboo-rice-500g': 340,
-  'heritage-spice-blend-100g': 145,
-  'turmeric-powder-100g': 120,
-  'cold-pressed-sesame-oil-500ml': 320,
-  'coconut-oil-cold-pressed-500ml': 290,
-  'peanut-oil-wood-pressed-500ml': 275,
-  'native-green-gram-500g': 125,
-  'urad-dal-black-500g': 155,
-  'herbal-bath-soap-100g': 95,
-  'neem-handmade-soap-100g': 85,
-  'traditional-rice-papad-200g': 110,
-  'sundakkai-vathal-100g': 130,
-  'handcrafted-clay-cup': 240,
-  'terracotta-water-pot': 580,
-  'black-sesame-seeds-250g': 160,
-  'rock-salt-1kg': 85,
-  'nannari-sherbet-500ml': 195,
-  'moringa-leaf-powder-100g': 185,
-  'rose-water-mist-100ml': 140,
-  'palm-sugar-powder-500g': 165
-};
+export const SERVER_PRICES_INR = {};
 
 /** Storefront rule, enforced here: free delivery from ₹500, otherwise ₹50. */
 export function deliveryFeeInr(subtotal) {
@@ -36,14 +13,15 @@ export function deliveryFeeInr(subtotal) {
 
 /**
  * @param {{ productId: string, quantity: number }[]} items
+ * @param {Record<string, number>} [priceBook]
  */
-export function priceOrder(items) {
+export function priceOrder(items, priceBook = SERVER_PRICES_INR) {
   const unknownIds = [];
   const lineItems = [];
   let subtotal = 0;
 
   for (const item of items) {
-    const unitPrice = SERVER_PRICES_INR[item.productId];
+    const unitPrice = priceBook[item.productId];
     if (unitPrice == null) {
       unknownIds.push(item.productId);
       continue;

@@ -1,3 +1,5 @@
+import { getAdminAccessToken } from './supabase-client.js';
+
 export const SITE_CONFIG_STORAGE_KEY = 'goorganic-site-config';
 
 export const THEME_PRESETS = {
@@ -93,7 +95,7 @@ export const DEFAULT_SITE_CONFIG = {
     name: 'goorganic',
     tagline: 'Goodness, grown naturally',
     indexTitle: 'GoOrganic — Goodness, grown naturally',
-    homeTitle: 'GoOrganic — Shop Organic & Traditional',
+    homeTitle: 'GoOrganic',
     footerSubtitle: 'STORE'
   },
   header: {
@@ -103,7 +105,6 @@ export const DEFAULT_SITE_CONFIG = {
       { label: 'About', href: '#about', visible: true },
       { label: 'Collections', href: '#categories', visible: true },
       { label: 'Why Us', href: '#whyGoOrganic', visible: true },
-      { label: 'Journal', href: '#journal', visible: true },
       { label: 'Contact', href: '#contact', visible: true }
     ]
   },
@@ -187,27 +188,6 @@ export const DEFAULT_SITE_CONFIG = {
     title: 'Handpicked pantry essentials',
     ctaText: 'Login to view all products'
   },
-  glanceSection: {
-    visible: true,
-    eyebrow: 'BY THE NUMBERS',
-    title: 'GoOrganic at a glance',
-    stats: [
-      { value: '13+', label: 'Traditional Categories' },
-      { value: '100%', label: 'Natural & Unrefined' },
-      { value: '50+', label: 'Partner Farm Families' },
-      { value: '10K+', label: 'Happy Chennai Homes' }
-    ]
-  },
-  journalSection: {
-    visible: true,
-    eyebrow: 'STORIES & INSIGHTS',
-    title: 'From our organic journal'
-  },
-  testimonialsSection: {
-    visible: true,
-    eyebrow: 'COMMUNITY VOICES',
-    title: 'Loved by conscious kitchens'
-  },
   faqSection: {
     visible: true,
     eyebrow: 'QUESTIONS & ANSWERS',
@@ -238,11 +218,7 @@ export const DEFAULT_SITE_CONFIG = {
       featuredVisible: true,
       featuredTitle: 'Featured Picks',
       bestsellersVisible: true,
-      bestsellersTitle: 'Customer Bestsellers',
-      collectionsVisible: true,
-      collectionsTitle: 'Curated Collections',
-      journalVisible: true,
-      journalTitle: 'From Our Journal'
+      bestsellersTitle: 'Customer Bestsellers'
     }
   },
   footer: {
@@ -282,34 +258,38 @@ export function mergeSiteConfig(base, override) {
   return out;
 }
 
-export function readCachedSiteConfig() {
-  try {
-    const raw = localStorage.getItem(SITE_CONFIG_STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_SITE_CONFIG);
-    return mergeSiteConfig(DEFAULT_SITE_CONFIG, JSON.parse(raw));
-  } catch {
-    return structuredClone(DEFAULT_SITE_CONFIG);
+let memorySiteConfig = structuredClone(DEFAULT_SITE_CONFIG);
+
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(SITE_CONFIG_STORAGE_KEY);
   }
+} catch {
+  // Ignore storage access errors
+}
+
+export function readCachedSiteConfig() {
+  return structuredClone(memorySiteConfig);
 }
 
 export function writeCachedSiteConfig(config) {
-  localStorage.setItem(SITE_CONFIG_STORAGE_KEY, JSON.stringify(config));
+  memorySiteConfig = mergeSiteConfig(DEFAULT_SITE_CONFIG, config);
 }
 
 export async function fetchSiteConfig() {
-  const cached = readCachedSiteConfig();
   try {
     const res = await fetch('/api/site-config', { cache: 'no-store' });
-    if (!res.ok) return cached;
+    if (!res.ok) return readCachedSiteConfig();
     const data = await res.json();
     if (data && data.config) {
       const merged = mergeSiteConfig(DEFAULT_SITE_CONFIG, data.config);
       writeCachedSiteConfig(merged);
       return merged;
     }
-    return cached;
+    memorySiteConfig = structuredClone(DEFAULT_SITE_CONFIG);
+    return readCachedSiteConfig();
   } catch {
-    return cached;
+    return readCachedSiteConfig();
   }
 }
 
@@ -317,21 +297,31 @@ export async function saveSiteConfig(config) {
   const merged = mergeSiteConfig(DEFAULT_SITE_CONFIG, config);
   writeCachedSiteConfig(merged);
   try {
+    const token = await getAdminAccessToken().catch(() => null);
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
     const res = await fetch('/api/site-config', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ config: merged })
     });
-    return { ok: res.ok, config: merged };
-  } catch {
-    return { ok: false, config: merged };
+    const payload = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      config: merged,
+      error: res.ok ? null : (payload.error || `Save failed (${res.status})`)
+    };
+  } catch (err) {
+    return { ok: false, config: merged, error: err?.message || 'Network error' };
   }
 }
 
 export async function resetSiteConfig() {
-  localStorage.removeItem(SITE_CONFIG_STORAGE_KEY);
+  memorySiteConfig = structuredClone(DEFAULT_SITE_CONFIG);
   try {
-    await fetch('/api/site-config', { method: 'DELETE' });
+    const token = await getAdminAccessToken().catch(() => null);
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    await fetch('/api/site-config', { method: 'DELETE', headers });
   } catch {
     // Ignore when static
   }

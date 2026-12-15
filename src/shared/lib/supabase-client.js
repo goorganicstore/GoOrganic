@@ -1,0 +1,1171 @@
+const SESSION_KEY = 'goorganic-supabase-session';
+const USER_KEY = 'goorganic-user';
+const ADMIN_SESSION_KEY = 'goorganic-admin-session';
+const DEV_SESSION_KEY = 'goorganic-dev-session';
+const ADMIN_DEV_SESSION_KEY = 'goorganic-admin-dev-session';
+const PKCE_VERIFIER_KEY = 'goorganic-pkce-verifier';
+
+export function isLocalDevHost() {
+  if (typeof window === 'undefined') return false;
+  const host = (window.location.hostname || '').toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost');
+}
+
+export function isDevUserActive() {
+  if (!isLocalDevHost()) return false;
+  try {
+    if (localStorage.getItem(DEV_SESSION_KEY) !== '1') return false;
+    const raw = localStorage.getItem(USER_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Boolean(parsed && parsed.isDev === true);
+  } catch {
+    return false;
+  }
+}
+
+export function isDevAdminActive() {
+  if (!isLocalDevHost()) return false;
+  try {
+    if (localStorage.getItem(ADMIN_DEV_SESSION_KEY) !== '1') return false;
+    const raw = localStorage.getItem(ADMIN_SESSION_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return Boolean(parsed && parsed.isDev === true && parsed.role === 'admin');
+  } catch {
+    return false;
+  }
+}
+
+export function signInDev({ name } = {}) {
+  if (!isLocalDevHost()) {
+    throw new Error('Dev login is only enabled on localhost.');
+  }
+  writeSession(null);
+  const displayName = (name && String(name).trim()) || 'Dev User';
+  const devUser = {
+    id: 'dev-local-user',
+    name: displayName,
+    fullName: displayName,
+    email: 'dev@localhost',
+    phone: '+91 90000 00000',
+    role: 'customer',
+    isDev: true
+  };
+  localStorage.setItem(DEV_SESSION_KEY, '1');
+  writeLocalUser(devUser);
+  return devUser;
+}
+
+export function signInDevAdmin({ name } = {}) {
+  if (!isLocalDevHost()) {
+    throw new Error('Admin dev login is only enabled on localhost.');
+  }
+  writeSession(null);
+  const displayName = (name && String(name).trim()) || 'Dev Admin';
+  const devAdmin = {
+    id: 'dev-local-admin',
+    name: displayName,
+    fullName: displayName,
+    email: 'dev@localhost',
+    phone: '',
+    role: 'admin',
+    isDev: true
+  };
+  localStorage.setItem(ADMIN_DEV_SESSION_KEY, '1');
+  writeLocalUser(devAdmin);
+  return devAdmin;
+}
+
+export async function getAdminAccessToken() {
+  const token = await getValidAccessToken().catch(() => null);
+  if (token) return token;
+  if (isDevAdminActive()) return 'dev-local-admin';
+  return null;
+}
+
+let _publicConfigPromise = null;
+let _refreshPromise = null;
+
+export async function getPublicConfig() {
+  if (!_publicConfigPromise) {
+    _publicConfigPromise = fetch('/api/public-config', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : { configured: false }))
+      .catch(() => ({ configured: false }));
+  }
+  return _publicConfigPromise;
+}
+
+export function readSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(session) {
+  if (!session) {
+    localStorage.removeItem(SESSION_KEY);
+    return;
+  }
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+function writeLocalUser(user) {
+  if (!user) {
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem(ADMIN_SESSION_KEY);
+    localStorage.removeItem(DEV_SESSION_KEY);
+    localStorage.removeItem(ADMIN_DEV_SESSION_KEY);
+    return;
+  }
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  if (user.role === 'admin') {
+    localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(user));
+  } else {
+    localStorage.removeItem(ADMIN_SESSION_KEY);
+  }
+}
+
+function buildSessionPayload(authData) {
+  const expiresIn = Number(authData.expires_in || 3600);
+  return {
+    access_token: authData.access_token,
+    refresh_token: authData.refresh_token,
+    expires_at: Date.now() + expiresIn * 1000,
+    user: authData.user || null
+  };
+}
+
+export async function getValidAccessToken() {
+  const session = readSession();
+  if (!session || !session.access_token) return null;
+
+  // Refresh if token expires within 60 seconds
+  if (session.expires_at && Date.now() > session.expires_at - 60_000 && session.refresh_token) {
+    if (!_refreshPromise) {
+      _refreshPromise = refreshSession(session.refresh_token).finally(() => {
+        _refreshPromise = null;
+      });
+    }
+    const refreshed = await _refreshPromise;
+    return refreshed ? refreshed.access_token : null;
+  }
+
+  return session.access_token;
+}
+
+async function refreshSession(refreshToken) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) return null;
+  try {
+    const res = await fetch(`${cfg.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.supabasePublishableKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ refresh_token: refreshToken })
+    });
+    if (!res.ok) {
+      writeSession(null);
+      writeLocalUser(null);
+      return null;
+    }
+    const data = await res.json();
+    const next = buildSessionPayload(data);
+    writeSession(next);
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+export async function supaRest(tableOrPath, options = {}) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) {
+    throw new Error('Supabase is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to .env.');
+  }
+
+  const { method = 'GET', query = {}, body, prefer, requireAuth = false } = options;
+  const token = await getValidAccessToken();
+  if (requireAuth && !token) {
+    throw new Error('Please sign in to continue.');
+  }
+
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null) qs.set(k, String(v));
+  }
+  const queryStr = qs.toString();
+  const target = `${cfg.supabaseUrl}/rest/v1/${tableOrPath.replace(/^\/+/, '')}${queryStr ? `?${queryStr}` : ''}`;
+
+  const headers = {
+    apikey: cfg.supabasePublishableKey,
+    Authorization: `Bearer ${token || cfg.supabasePublishableKey}`,
+    Accept: 'application/json'
+  };
+  if (prefer) headers.Prefer = prefer;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  const res = await fetch(target, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
+
+  const text = await res.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+  if (!res.ok) {
+    const msg = (data && (data.message || data.error_description || data.error || data.hint)) || `Request failed (${res.status})`;
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export async function fetchOwnProfile() {
+  const session = readSession();
+  const token = await getValidAccessToken();
+  if (!session || !session.user || !token) return null;
+
+  const rows = await supaRest('profiles', {
+    query: { select: 'id,full_name,email,phone,role', id: `eq.${session.user.id}` },
+    requireAuth: true
+  }).catch(() => []);
+
+  const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+  const userObj = {
+    id: session.user.id,
+    name: (row && row.full_name) || session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'Member',
+    email: (row && row.email) || session.user.email || '',
+    phone: (row && row.phone) || session.user.user_metadata?.phone || '',
+    role: (row && row.role) || 'customer'
+  };
+  writeLocalUser(userObj);
+  return userObj;
+}
+
+function toBase64Url(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function generateCodeVerifier() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return toBase64Url(bytes);
+}
+
+async function computeCodeChallenge(verifier) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return toBase64Url(new Uint8Array(digest));
+}
+
+export async function signInWithGoogle({ redirectTo } = {}) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) {
+    throw new Error('Supabase is not configured. Check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env.');
+  }
+
+  // Verify Google provider is enabled before navigating away from the app
+  const settingsRes = await fetch(`${cfg.supabaseUrl}/auth/v1/settings`, {
+    headers: { apikey: cfg.supabasePublishableKey }
+  }).catch(() => null);
+  if (settingsRes && settingsRes.ok) {
+    const settings = await settingsRes.json().catch(() => null);
+    if (settings && settings.external && settings.external.google === false) {
+      throw new Error('Google sign-in is not enabled in Supabase yet. Enable Google under Authentication → Providers in your Supabase Dashboard.');
+    }
+  }
+
+  const targetRedirect = redirectTo || `${window.location.origin}${window.location.pathname}`;
+  const verifier = generateCodeVerifier();
+  try {
+    sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier);
+    localStorage.setItem(PKCE_VERIFIER_KEY, verifier);
+  } catch {
+    // Ignore storage quota issues
+  }
+
+  const challenge = await computeCodeChallenge(verifier);
+  const authUrl =
+    `${cfg.supabaseUrl}/auth/v1/authorize` +
+    `?provider=google` +
+    `&redirect_to=${encodeURIComponent(targetRedirect)}` +
+    `&code_challenge=${encodeURIComponent(challenge)}` +
+    `&code_challenge_method=s256` +
+    `&prompt=select_account`;
+
+  window.location.assign(authUrl);
+}
+
+export async function handleOAuthCallback() {
+  const url = new URL(window.location.href);
+  const searchParams = url.searchParams;
+  const rawHash = url.hash.startsWith('#') ? url.hash.slice(1) : url.hash;
+  const hashParams = new URLSearchParams(rawHash.includes('=') ? rawHash : '');
+
+  const oauthError = searchParams.get('error_description') || searchParams.get('error')
+    || hashParams.get('error_description') || hashParams.get('error');
+
+  if (oauthError) {
+    url.searchParams.delete('error');
+    url.searchParams.delete('error_code');
+    url.searchParams.delete('error_description');
+    if (hashParams.has('error') || hashParams.has('error_description')) url.hash = '#login';
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    throw new Error(oauthError);
+  }
+
+  const code = searchParams.get('code');
+  if (code) {
+    const cfg = await getPublicConfig();
+    if (!cfg.configured) throw new Error('Supabase is not configured.');
+
+    const verifier = sessionStorage.getItem(PKCE_VERIFIER_KEY) || localStorage.getItem(PKCE_VERIFIER_KEY) || '';
+    sessionStorage.removeItem(PKCE_VERIFIER_KEY);
+    localStorage.removeItem(PKCE_VERIFIER_KEY);
+
+    const res = await fetch(`${cfg.supabaseUrl}/auth/v1/token?grant_type=pkce`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.supabasePublishableKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ auth_code: code, code_verifier: verifier })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    url.searchParams.delete('code');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error_description || data.msg || data.error || 'Google sign-in could not be completed');
+    }
+
+    writeSession(buildSessionPayload(data));
+    const user = await fetchOwnProfile();
+    return { handled: true, user };
+  }
+
+  const accessToken = hashParams.get('access_token');
+  if (accessToken) {
+    const cfg = await getPublicConfig();
+    if (!cfg.configured) throw new Error('Supabase is not configured.');
+
+    const userRes = await fetch(`${cfg.supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: cfg.supabasePublishableKey,
+        Authorization: `Bearer ${accessToken}`
+      }
+    });
+    const authUser = userRes.ok ? await userRes.json().catch(() => null) : null;
+    window.history.replaceState(null, '', url.pathname + url.search);
+
+    if (!authUser || !authUser.id) {
+      throw new Error('Could not verify Google account with Supabase');
+    }
+
+    writeSession(buildSessionPayload({
+      access_token: accessToken,
+      refresh_token: hashParams.get('refresh_token') || '',
+      expires_in: Number(hashParams.get('expires_in') || 3600),
+      user: authUser
+    }));
+    const user = await fetchOwnProfile();
+    return { handled: true, user };
+  }
+
+  return { handled: false, user: null };
+}
+
+export async function signInWithPassword({ email, password }) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) {
+    throw new Error('Supabase is not configured. Check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env.');
+  }
+
+  const res = await fetch(`${cfg.supabaseUrl}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.supabasePublishableKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ email, password })
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error_description || data.msg || data.error || 'Invalid email or password');
+  }
+
+  writeSession(buildSessionPayload(data));
+  const profile = await fetchOwnProfile();
+  return profile;
+}
+
+export async function signUpWithEmail({ name, email, password, phone }) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) {
+    throw new Error('Supabase is not configured. Check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env.');
+  }
+
+  const res = await fetch(`${cfg.supabaseUrl}/auth/v1/signup`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.supabasePublishableKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      email,
+      password,
+      data: { full_name: name, phone }
+    })
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error_description || data.msg || data.error || 'Could not create account');
+  }
+
+  if (data.access_token) {
+    writeSession(buildSessionPayload(data));
+    const profile = await fetchOwnProfile();
+    return { requiresEmailConfirmation: false, user: profile };
+  }
+
+  return { requiresEmailConfirmation: true, user: null };
+}
+
+export async function signOutSession() {
+  const cfg = await getPublicConfig();
+  const token = await getValidAccessToken().catch(() => null);
+  if (cfg.configured && token) {
+    await fetch(`${cfg.supabaseUrl}/auth/v1/logout`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.supabasePublishableKey,
+        Authorization: `Bearer ${token}`
+      }
+    }).catch(() => { });
+  }
+  writeSession(null);
+  writeLocalUser(null);
+  try {
+    ['goorganic-orders', 'goo-addresses', 'goo-notif-prefs', 'goorganic-site-config', 'goorganic-cart', 'goorganic-wishlist'].forEach((k) => {
+      localStorage.removeItem(k);
+    });
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
+export async function requestPasswordRecovery(email) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) {
+    throw new Error('Supabase is not configured.');
+  }
+  const res = await fetch(`${cfg.supabaseUrl}/auth/v1/recover`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.supabasePublishableKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ email })
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.msg || data.error || 'Could not send password recovery email');
+  }
+  return true;
+}
+
+export async function fetchPublicCatalog() {
+  try {
+    const res = await fetch('/api/catalog', { cache: 'no-store' });
+    const data = await res.json().catch(() => ({ categories: [], products: [] }));
+    if (res.ok && Array.isArray(data.products)) {
+      return {
+        categories: Array.isArray(data.categories) ? data.categories : [],
+        products: data.products
+      };
+    }
+  } catch {
+    // Fallback to direct Supabase PostgREST read with publishable key if /api is unmounted
+  }
+
+  try {
+    const [catRows, prodRows] = await Promise.all([
+      supaRest('categories', {
+        query: {
+          select: 'id,name,description,image_url,accent_color,sort_order,is_active',
+          is_active: 'eq.true',
+          order: 'sort_order.asc,name.asc'
+        }
+      }),
+      supaRest('products', {
+        query: {
+          select: 'id,category_id,name,description,unit,price_inr,original_price_inr,stock_qty,low_stock_threshold,in_stock,tag,image_url,is_featured,is_bestseller,is_new,is_traditional,is_active',
+          is_active: 'eq.true',
+          order: 'created_at.desc'
+        }
+      })
+    ]);
+    const categories = (Array.isArray(catRows) ? catRows : []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      desc: row.description || '',
+      img: row.image_url || '',
+      color: row.accent_color || '#6c8c53',
+      sortOrder: Number(row.sort_order || 0),
+      isActive: row.is_active !== false
+    }));
+    const catMap = new Map(categories.map((c) => [c.id, c.name]));
+    const products = (Array.isArray(prodRows) ? prodRows : []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      categoryId: row.category_id,
+      categoryName: catMap.get(row.category_id) || row.category_id || '',
+      price: Number(row.price_inr),
+      originalPrice: row.original_price_inr != null ? Number(row.original_price_inr) : null,
+      unit: row.unit || '',
+      tag: row.tag || '',
+      img: row.image_url || '',
+      desc: row.description || '',
+      stockQty: Number(row.stock_qty ?? 0),
+      lowStockThreshold: Number(row.low_stock_threshold ?? 10),
+      inStock: row.in_stock !== false && Number(row.stock_qty ?? 0) > 0,
+      isFeatured: Boolean(row.is_featured),
+      isBestseller: Boolean(row.is_bestseller),
+      isNew: Boolean(row.is_new),
+      isTraditional: Boolean(row.is_traditional),
+      isActive: row.is_active !== false
+    }));
+    return { categories, products };
+  } catch {
+    return { categories: [], products: [] };
+  }
+}
+
+export async function updateOwnProfile({ name, phone }) {
+  if (isDevUserActive()) {
+    const raw = localStorage.getItem(USER_KEY);
+    const current = raw ? JSON.parse(raw) : { id: 'dev-local-user', email: 'dev@localhost', role: 'customer', isDev: true };
+    const updated = {
+      ...current,
+      name: (name && String(name).trim()) || current.name || 'Dev User',
+      fullName: (name && String(name).trim()) || current.fullName || 'Dev User',
+      phone: phone != null ? String(phone).trim() : current.phone
+    };
+    writeLocalUser(updated);
+    return updated;
+  }
+  const session = readSession();
+  if (!session || !session.user) throw new Error('Not signed in');
+  await supaRest('profiles', {
+    method: 'PATCH',
+    query: { id: `eq.${session.user.id}` },
+    body: { full_name: name, phone },
+    requireAuth: true
+  });
+  return fetchOwnProfile();
+}
+
+export async function fetchAddresses() {
+  const session = readSession();
+  if (!session || !session.user) return [];
+  const rows = await supaRest('addresses', {
+    query: {
+      select: 'id,label,recipient_name,phone,line1,line2,city,state,pincode,is_default',
+      user_id: `eq.${session.user.id}`,
+      order: 'created_at.desc'
+    },
+    requireAuth: true
+  });
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function createAddress(addr) {
+  const session = readSession();
+  if (!session || !session.user) throw new Error('Not signed in');
+  const rows = await supaRest('addresses', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      user_id: session.user.id,
+      label: addr.label || 'Home',
+      recipient_name: addr.recipientName || '',
+      phone: addr.phone || '',
+      line1: addr.line1,
+      line2: addr.line2 || '',
+      city: addr.city || 'Chennai',
+      state: addr.state || 'Tamil Nadu',
+      pincode: addr.pincode
+    },
+    requireAuth: true
+  });
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+export async function deleteAddress(id) {
+  await supaRest('addresses', {
+    method: 'DELETE',
+    query: { id: `eq.${id}` },
+    requireAuth: true
+  });
+}
+
+export async function fetchNotificationPrefs() {
+  const session = readSession();
+  if (!session || !session.user) return { order: true, offers: true, newsletter: false };
+  const rows = await supaRest('notification_preferences', {
+    query: {
+      select: 'order_updates,offers,newsletter',
+      user_id: `eq.${session.user.id}`
+    },
+    requireAuth: true
+  }).catch(() => []);
+  const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+  if (!row) return { order: true, offers: true, newsletter: false };
+  return {
+    order: row.order_updates !== false,
+    offers: row.offers !== false,
+    newsletter: Boolean(row.newsletter)
+  };
+}
+
+export async function saveNotificationPrefs(prefs) {
+  const session = readSession();
+  if (!session || !session.user) return;
+  await supaRest('notification_preferences', {
+    method: 'POST',
+    query: { on_conflict: 'user_id' },
+    prefer: 'resolution=merge-duplicates',
+    body: {
+      user_id: session.user.id,
+      order_updates: Boolean(prefs.order),
+      offers: Boolean(prefs.offers),
+      newsletter: Boolean(prefs.newsletter)
+    },
+    requireAuth: true
+  });
+}
+
+export async function fetchCartFromDb() {
+  const session = readSession();
+  if (!session || !session.user) return null;
+  const rows = await supaRest('cart_items', {
+    query: { select: 'product_id,quantity', user_id: `eq.${session.user.id}` },
+    requireAuth: true
+  }).catch(() => null);
+  if (!Array.isArray(rows)) return null;
+  const map = {};
+  for (const row of rows) {
+    if (row.product_id && row.quantity > 0) map[row.product_id] = Number(row.quantity);
+  }
+  return map;
+}
+
+export async function upsertCartItemDb(productId, quantity, note) {
+  const session = readSession();
+  if (!session || !session.user) return;
+  if (quantity <= 0) {
+    await removeCartItemDb(productId);
+    return;
+  }
+  const body = {
+    user_id: session.user.id,
+    product_id: productId,
+    quantity: Math.min(20, Math.max(1, Math.round(quantity)))
+  };
+  if (note !== undefined) body.note = String(note || '').slice(0, 300);
+
+  await supaRest('cart_items', {
+    method: 'POST',
+    query: { on_conflict: 'user_id,product_id' },
+    prefer: 'resolution=merge-duplicates',
+    body,
+    requireAuth: true
+  }).catch(() => { });
+}
+
+export async function removeCartItemDb(productId) {
+  const session = readSession();
+  if (!session || !session.user) return;
+  await supaRest('cart_items', {
+    method: 'DELETE',
+    query: { user_id: `eq.${session.user.id}`, product_id: `eq.${productId}` },
+    requireAuth: true
+  }).catch(() => { });
+}
+
+export async function clearCartDb() {
+  const session = readSession();
+  if (!session || !session.user) return;
+  await supaRest('cart_items', {
+    method: 'DELETE',
+    query: { user_id: `eq.${session.user.id}` },
+    requireAuth: true
+  }).catch(() => { });
+}
+
+export async function fetchWishlistFromDb() {
+  const session = readSession();
+  if (!session || !session.user) return null;
+  const rows = await supaRest('wishlist_items', {
+    query: { select: 'product_id', user_id: `eq.${session.user.id}`, order: 'created_at.desc' },
+    requireAuth: true
+  }).catch(() => null);
+  if (!Array.isArray(rows)) return null;
+  return rows.map((r) => r.product_id).filter(Boolean);
+}
+
+export async function addWishlistDb(productId) {
+  const session = readSession();
+  if (!session || !session.user) return;
+  await supaRest('wishlist_items', {
+    method: 'POST',
+    query: { on_conflict: 'user_id,product_id' },
+    prefer: 'resolution=ignore-duplicates',
+    body: { user_id: session.user.id, product_id: productId },
+    requireAuth: true
+  }).catch(() => { });
+}
+
+export async function removeWishlistDb(productId) {
+  const session = readSession();
+  if (!session || !session.user) return;
+  await supaRest('wishlist_items', {
+    method: 'DELETE',
+    query: { user_id: `eq.${session.user.id}`, product_id: `eq.${productId}` },
+    requireAuth: true
+  }).catch(() => { });
+}
+
+export async function clearWishlistDb() {
+  const session = readSession();
+  if (!session || !session.user) return;
+  await supaRest('wishlist_items', {
+    method: 'DELETE',
+    query: { user_id: `eq.${session.user.id}` },
+    requireAuth: true
+  }).catch(() => { });
+}
+
+/**
+ * Merge guest local cart/wishlist items into Supabase on sign-in so
+ * items added prior to authentication are preserved in Postgres.
+ */
+export async function syncGuestStateToDb({ localCart = {}, dbCart = null, localWishlist = [], dbWishlist = null } = {}) {
+  const mergedCart = { ...(dbCart && typeof dbCart === 'object' ? dbCart : {}) };
+  const mergedWishSet = new Set(Array.isArray(dbWishlist) ? dbWishlist : []);
+
+  const session = readSession();
+  if (!session || !session.user) {
+    return {
+      cart: dbCart !== null ? mergedCart : localCart,
+      wishlist: Array.isArray(dbWishlist) ? Array.from(mergedWishSet) : localWishlist
+    };
+  }
+
+  const cartTasks = [];
+  for (const [productId, rawQty] of Object.entries(localCart || {})) {
+    const qty = Math.min(20, Math.max(0, Math.round(Number(rawQty) || 0)));
+    if (qty > 0 && !mergedCart[productId]) {
+      mergedCart[productId] = qty;
+      cartTasks.push(upsertCartItemDb(productId, qty));
+    }
+  }
+
+  const wishTasks = [];
+  for (const productId of (Array.isArray(localWishlist) ? localWishlist : [])) {
+    if (productId && !mergedWishSet.has(productId)) {
+      mergedWishSet.add(productId);
+      wishTasks.push(addWishlistDb(productId));
+    }
+  }
+
+  if (cartTasks.length || wishTasks.length) {
+    await Promise.all([...cartTasks, ...wishTasks]).catch(() => {});
+  }
+
+  return {
+    cart: mergedCart,
+    wishlist: Array.from(mergedWishSet)
+  };
+}
+
+export async function fetchMyOrders() {
+  const token = await getValidAccessToken();
+  if (!token) return [];
+  const res = await fetch('/api/orders/my-orders', {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    cache: 'no-store'
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => ({ orders: [] }));
+  return Array.isArray(data.orders) ? data.orders : [];
+}
+
+export async function createServerOrder(payload) {
+  const token = await getValidAccessToken();
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch('/api/checkout/create-order', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not place order');
+  }
+  return data;
+}
+
+export async function verifyServerPayment(payload) {
+  const token = await getValidAccessToken();
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch('/api/checkout/verify-payment', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not verify payment');
+  }
+  return data;
+}
+
+export async function cancelServerPayment(payload) {
+  const token = await getValidAccessToken();
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch('/api/checkout/cancel-payment', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not cancel pending payment');
+  }
+  return data;
+}
+
+export async function checkOrderPaymentStatus({ orderId, gatewayOrderId } = {}) {
+  const token = await getValidAccessToken().catch(() => null);
+  const headers = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const qs = new URLSearchParams();
+  if (orderId) qs.set('orderId', String(orderId));
+  if (gatewayOrderId) qs.set('gatewayOrderId', String(gatewayOrderId));
+
+  const res = await fetch(`/api/checkout/order-status?${qs.toString()}`, {
+    method: 'GET',
+    headers,
+    cache: 'no-store'
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || 'Could not check payment status');
+  }
+  return data;
+}
+
+export async function requestCurrentGpsAddress() {
+  if (typeof window !== 'undefined' && !window.isSecureContext) {
+    throw new Error(`GPS requires HTTPS or http://localhost (current origin: ${window.location.origin}).`);
+  }
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    throw new Error('GPS location is not supported by your browser.');
+  }
+
+  let permState = '';
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const status = await navigator.permissions.query({ name: 'geolocation' });
+      permState = status.state || '';
+    }
+  } catch {
+    // Ignore Permissions API unavailability
+  }
+
+  const pos = await new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      resolve,
+      (err) => {
+        const rawMsg = err && err.message ? String(err.message) : '';
+        if (err && err.code === 1) {
+          if (/permissions?\s*policy/i.test(rawMsg)) {
+            reject(new Error('GPS is blocked by the running server Permissions-Policy header. Restart `npm run dev` and refresh the page.'));
+          } else if (/secure origin/i.test(rawMsg)) {
+            reject(new Error('GPS requires HTTPS or http://localhost.'));
+          } else if (permState === 'granted') {
+            reject(new Error(`Browser permission is allowed, but OS/server blocked GPS${rawMsg ? ` (${rawMsg})` : ''}. Restart npm run dev and ensure Windows Location Services is enabled.`));
+          } else {
+            reject(new Error(`Location permission denied${rawMsg ? ` (${rawMsg})` : ''}. Allow location in browser site settings & Windows Location settings, and restart npm run dev.`));
+          }
+        } else if (err && err.code === 3) {
+          reject(new Error('GPS request timed out. Please try again or enter your address manually.'));
+        } else {
+          reject(new Error(`Unable to detect GPS location right now${rawMsg ? ` (${rawMsg})` : ''}.`));
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    );
+  });
+
+  const lat = Number(pos.coords.latitude.toFixed(6));
+  const lng = Number(pos.coords.longitude.toFixed(6));
+  const accuracyMeters = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
+
+  const res = await fetch(
+    `/api/location/reverse?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`,
+    { headers: { Accept: 'application/json' }, cache: 'no-store' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) {
+    const err = new Error(data.error || `Located (${lat}, ${lng}), please type your street address and PIN code.`);
+    err.coords = { lat, lng, accuracyMeters };
+    throw err;
+  }
+
+  return {
+    lat,
+    lng,
+    accuracyMeters,
+    line1: data.line1 || '',
+    city: data.city || '',
+    state: data.state || '',
+    pincode: data.pincode || '',
+    fullAddress: data.fullAddress || data.line1 || '',
+    displayName: data.displayName || ''
+  };
+}
+
+let razorpaySdkPromise = null;
+
+export function loadRazorpaySdk() {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Razorpay Checkout requires a browser environment'));
+  }
+  if (window.Razorpay) {
+    return Promise.resolve(window.Razorpay);
+  }
+  if (!razorpaySdkPromise) {
+    razorpaySdkPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(window.Razorpay), { once: true });
+        existing.addEventListener('error', () => {
+          razorpaySdkPromise = null;
+          reject(new Error('Failed to load Razorpay Checkout'));
+        }, { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.async = true;
+      script.onload = () => {
+        if (window.Razorpay) resolve(window.Razorpay);
+        else {
+          razorpaySdkPromise = null;
+          reject(new Error('Razorpay Checkout failed to initialize'));
+        }
+      };
+      script.onerror = () => {
+        razorpaySdkPromise = null;
+        reject(new Error('Could not load Razorpay Checkout. Please check your connection.'));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return razorpaySdkPromise;
+}
+
+/**
+ * Opens Razorpay Standard Checkout modal and verifies payment signature server-side.
+ * Cancels & restores reserved stock only if dismissed/abandoned without completion.
+ */
+export async function openRazorpayCheckout({
+  keyId,
+  gatewayOrderId,
+  orderId,
+  amountPaise,
+  name,
+  email,
+  contact
+}) {
+  const RazorpayConstructor = await loadRazorpaySdk();
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let lastFailure = '';
+
+    const rzp = new RazorpayConstructor({
+      key: keyId,
+      amount: amountPaise,
+      currency: 'INR',
+      name: 'GoOrganic',
+      description: `Order ${orderId}`,
+      order_id: gatewayOrderId,
+      prefill: {
+        name: name || '',
+        email: email || '',
+        contact: contact || ''
+      },
+      notes: {
+        order_id: orderId
+      },
+      theme: {
+        color: '#173f2b'
+      },
+      handler: async (rpResponse) => {
+        if (settled) return;
+        settled = true;
+        try {
+          const verified = await verifyServerPayment({
+            orderId,
+            razorpay_order_id: rpResponse.razorpay_order_id,
+            razorpay_payment_id: rpResponse.razorpay_payment_id,
+            razorpay_signature: rpResponse.razorpay_signature
+          });
+          resolve(verified);
+        } catch (verifyErr) {
+          reject(verifyErr);
+        }
+      },
+      modal: {
+        ondismiss: async () => {
+          if (settled) return;
+          settled = true;
+          await cancelServerPayment({
+            orderId,
+            gatewayOrderId,
+            reason: lastFailure ? 'payment_failed' : 'dismissed'
+          }).catch(() => {});
+          const err = new Error(
+            lastFailure || 'Payment cancelled. Your cart items have been kept.'
+          );
+          err.cancelled = !lastFailure;
+          err.failed = Boolean(lastFailure);
+          reject(err);
+        }
+      }
+    });
+
+    rzp.on('payment.failed', (resp) => {
+      const desc = resp && resp.error && (resp.error.description || resp.error.reason);
+      lastFailure = desc || 'Payment could not be completed';
+    });
+
+    rzp.open();
+  });
+}
+
+export async function submitSupportTicket(payload) {
+  const token = await getValidAccessToken();
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch('/api/support/tickets', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not submit support ticket');
+  return data;
+}
+
+export async function fetchMySupportTickets() {
+  const token = await getValidAccessToken();
+  if (!token) return [];
+  const res = await fetch('/api/support/tickets', {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    cache: 'no-store'
+  });
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => ({ tickets: [] }));
+  return Array.isArray(data.tickets) ? data.tickets : [];
+}
+
+export async function subscribeNewsletter(email) {
+  const res = await fetch('/api/newsletter/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not subscribe');
+  return data;
+}
+
+const backendApi = {
+  getPublicConfig,
+  isLocalDevHost,
+  isDevUserActive,
+  isDevAdminActive,
+  signInDev,
+  signInDevAdmin,
+  readSession,
+  getValidAccessToken,
+  getAdminAccessToken,
+  fetchOwnProfile,
+  signInWithGoogle,
+  handleOAuthCallback,
+  signInWithPassword,
+  signUpWithEmail,
+  signOutSession,
+  requestPasswordRecovery,
+  fetchPublicCatalog,
+  updateOwnProfile,
+  fetchAddresses,
+  createAddress,
+  deleteAddress,
+  fetchNotificationPrefs,
+  saveNotificationPrefs,
+  fetchCartFromDb,
+  upsertCartItemDb,
+  removeCartItemDb,
+  clearCartDb,
+  fetchWishlistFromDb,
+  addWishlistDb,
+  removeWishlistDb,
+  clearWishlistDb,
+  syncGuestStateToDb,
+  fetchMyOrders,
+  createServerOrder,
+  verifyServerPayment,
+  cancelServerPayment,
+  checkOrderPaymentStatus,
+  requestCurrentGpsAddress,
+  loadRazorpaySdk,
+  openRazorpayCheckout,
+  submitSupportTicket,
+  fetchMySupportTickets,
+  subscribeNewsletter
+};
+
+if (typeof window !== 'undefined') {
+  window.GoOrganicBackend = backendApi;
+  window.dispatchEvent(new CustomEvent('goorganic:backend-ready', { detail: backendApi }));
+}
+
+export default backendApi;

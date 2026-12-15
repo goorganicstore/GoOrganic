@@ -12,16 +12,29 @@
       "destination": "/admin.html"
     },
     {
-      "source": "/(overview|orders|products|inventory|dispatch|customers|settings|customizer|login)",
+      "source": "/(overview|orders|products|categories|inventory|dispatch|customers|support|settings|customizer|login)",
       "has": [{ "type": "host", "value": "^admin\\..+" }],
       "destination": "/admin.html"
     },
     { "source": "/login", "destination": "/index.html" },
     { "source": "/signup", "destination": "/index.html" },
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/shop", "destination": "/api/catalog-page?type=shop" },
+    { "source": "/category/:slug", "destination": "/api/catalog-page?type=category&slug=:slug" },
+    { "source": "/product/:slug", "destination": "/api/catalog-page?type=product&slug=:slug" },
     { "source": "/home", "destination": "/home.html" },
     { "source": "/checkout", "destination": "/checkout.html" },
     { "source": "/admin", "destination": "/admin.html" },
-    { "source": "/delivery", "destination": "/delivery.html" }
+    { "source": "/delivery", "destination": "/delivery.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/privacy-policy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/terms-and-conditions", "destination": "/terms.html" },
+    { "source": "/cookies", "destination": "/cookies.html" },
+    { "source": "/cookie-policy", "destination": "/cookies.html" },
+    { "source": "/refunds", "destination": "/refunds.html" },
+    { "source": "/refund-policy", "destination": "/refunds.html" },
+    { "source": "/shipping-policy", "destination": "/refunds.html" }
   ],
   "headers": [
     {
@@ -30,7 +43,7 @@
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(self)" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(self), payment=(self)" },
         { "key": "X-DNS-Prefetch-Control", "value": "off" }
       ]
     },
@@ -38,6 +51,12 @@
       "source": "/assets/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/media/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
       ]
     }
   ]

@@ -1,7 +1,7 @@
 /* ============================================================
    GoOrganic — Main Production Stylesheet Bundler
    ============================================================ */
-@import url('./base.css?v=2');
+@import url('./base.css?v=3');
 @import url('../../storefront/shop.css?v=2');
 @import url('../../auth/auth.css?v=2');
 @import url('../components/ui/components.css?v=2');

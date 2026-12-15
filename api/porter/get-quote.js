@@ -1,5 +1,6 @@
 import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
 import { validatePorterQuote } from '../../server/validate.js';
+import { getSupabaseConfig, supabaseRest } from '../../server/supabase.js';
 
 /**
  * POST /api/porter/get-quote
@@ -37,12 +38,31 @@ export default async function handler(req, res) {
       return sendJson(res, 502, { error: 'Porter quote failed' });
     }
 
-    return sendJson(res, 200, {
+    const quote = {
       quoteId: payload.quote_id || payload.quoteId || null,
       fareInr: payload.fare ?? payload.estimated_fare ?? null,
       eta: payload.eta || null,
       status: 'quoted'
-    });
+    };
+
+    const cfg = getSupabaseConfig();
+    if (cfg.hasAdmin && body.orderId) {
+      await supabaseRest('deliveries', {
+        method: 'PATCH',
+        query: { order_id: `eq.${String(body.orderId).trim()}` },
+        body: {
+          quote_id: quote.quoteId,
+          fare_inr: quote.fareInr != null ? Math.round(Number(quote.fareInr)) : null,
+          eta: quote.eta,
+          status: 'quoted',
+          pickup_address: body.pickup,
+          drop_address: body.drop
+        },
+        useSecret: true
+      }).catch(() => {});
+    }
+
+    return sendJson(res, 200, quote);
   } catch (error) {
     return sendJson(res, error.status || 500, { error: error.message || 'Could not quote delivery' });
   }
