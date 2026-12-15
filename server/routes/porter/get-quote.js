@@ -1,6 +1,6 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
-import { validatePorterQuote } from '../../server/validate.js';
-import { getSupabaseConfig, supabaseRest } from '../../server/supabase.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { validatePorterQuote } from '../../validate.js';
+import { getSupabaseConfig, supabaseRest } from '../../supabase.js';
 
 /**
  * POST /api/porter/get-quote

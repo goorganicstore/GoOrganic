@@ -1,5 +1,5 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
-import { requireAdmin, supabaseRest, supabaseRpc } from '../../server/supabase.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { requireAdmin, supabaseRest, supabaseRpc } from '../../supabase.js';
 
 export default async function handler(req, res) {
   try {

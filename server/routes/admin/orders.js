@@ -1,5 +1,5 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
-import { requireAdmin, supabaseRest, supabaseRpc, mapDbOrder } from '../../server/supabase.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { requireAdmin, supabaseRest, supabaseRpc, mapDbOrder } from '../../supabase.js';
 
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'cod'];

@@ -1,6 +1,6 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
-import { validatePorterOrder } from '../../server/validate.js';
-import { getSupabaseConfig, requireAdmin, supabaseRest } from '../../server/supabase.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { validatePorterOrder } from '../../validate.js';
+import { getSupabaseConfig, requireAdmin, supabaseRest } from '../../supabase.js';
 
 /**
  * POST /api/porter/create-order

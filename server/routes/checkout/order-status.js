@@ -1,14 +1,14 @@
-import { sendJson, methodNotAllowed } from '../../server/http.js';
+import { sendJson, methodNotAllowed } from '../../http.js';
 import {
   getSupabaseConfig,
   authenticateRequest,
   supabaseRest
-} from '../../server/supabase.js';
+} from '../../supabase.js';
 import {
   getRazorpayConfig,
   fetchRazorpayOrderPayments,
   captureRazorpayPayment
-} from '../../server/razorpay.js';
+} from '../../razorpay.js';
 
 const ORDER_ALLOWED_METHODS = new Set(['razorpay', 'upi', 'card', 'netbanking']);
 

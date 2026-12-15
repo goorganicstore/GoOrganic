@@ -1,5 +1,5 @@
-import { sendJson, methodNotAllowed } from '../../server/http.js';
-import { requireUser, supabaseRest, mapDbOrder } from '../../server/supabase.js';
+import { sendJson, methodNotAllowed } from '../../http.js';
+import { requireUser, supabaseRest, mapDbOrder } from '../../supabase.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);

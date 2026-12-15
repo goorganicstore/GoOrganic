@@ -1,10 +1,10 @@
-import { sendJson, methodNotAllowed } from '../server/http.js';
+import { sendJson, methodNotAllowed } from '../http.js';
 import {
   getSupabaseConfig,
   supabaseRest,
   mapDbCategory,
   mapDbProduct
-} from '../server/supabase.js';
+} from '../supabase.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);

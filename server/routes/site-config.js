@@ -1,5 +1,5 @@
-import { sendJson, methodNotAllowed, readJson } from '../server/http.js';
-import { getSupabaseConfig, requireAdmin, supabaseRest } from '../server/supabase.js';
+import { sendJson, methodNotAllowed, readJson } from '../http.js';
+import { getSupabaseConfig, requireAdmin, supabaseRest } from '../supabase.js';
 
 function setCorsHeaders(req, res) {
   const origin = req.headers.origin;

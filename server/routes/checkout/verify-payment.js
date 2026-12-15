@@ -1,15 +1,15 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import {
   getSupabaseConfig,
   authenticateRequest,
   supabaseRest
-} from '../../server/supabase.js';
+} from '../../supabase.js';
 import {
   getRazorpayConfig,
   verifyCheckoutSignature,
   fetchRazorpayPayment,
   captureRazorpayPayment
-} from '../../server/razorpay.js';
+} from '../../razorpay.js';
 
 const RP_ORDER_ID_RE = /^order_[A-Za-z0-9]+$/;
 const RP_PAYMENT_ID_RE = /^pay_[A-Za-z0-9]+$/;

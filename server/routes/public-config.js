@@ -1,6 +1,6 @@
-import { sendJson, methodNotAllowed } from '../server/http.js';
-import { getSupabaseConfig } from '../server/supabase.js';
-import { getRazorpayConfig } from '../server/razorpay.js';
+import { sendJson, methodNotAllowed } from '../http.js';
+import { getSupabaseConfig } from '../supabase.js';
+import { getRazorpayConfig } from '../razorpay.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);

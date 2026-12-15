@@ -1,4 +1,4 @@
-import { sendJson, methodNotAllowed } from '../../server/http.js';
+import { sendJson, methodNotAllowed } from '../../http.js';
 
 const PINCODE_RE = /\b([1-9][0-9]{5})\b/;
 

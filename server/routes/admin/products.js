@@ -1,10 +1,10 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import {
   requireAdmin,
   supabaseRest,
   mapDbCategory,
   mapDbProduct
-} from '../../server/supabase.js';
+} from '../../supabase.js';
 
 const SLUG_RE = /^[a-z0-9-]{1,64}$/;
 

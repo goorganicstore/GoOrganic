@@ -1,10 +1,10 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import {
   authenticateRequest,
   requireUser,
   requireAdmin,
   supabaseRest
-} from '../../server/supabase.js';
+} from '../../supabase.js';
 
 const TICKET_STATUSES = new Set(['open', 'in_progress', 'resolved', 'closed']);
 

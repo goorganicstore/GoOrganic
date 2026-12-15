@@ -1,12 +1,12 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
-import { validateCreateOrder } from '../../server/validate.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { validateCreateOrder } from '../../validate.js';
 import {
   getSupabaseConfig,
   authenticateRequest,
   supabaseRpc,
   supabaseRest
-} from '../../server/supabase.js';
-import { getRazorpayConfig, createRazorpayOrder } from '../../server/razorpay.js';
+} from '../../supabase.js';
+import { getRazorpayConfig, createRazorpayOrder } from '../../razorpay.js';
 
 const PAYMENT_METHODS = new Set(['razorpay', 'upi', 'cod', 'card', 'netbanking']);
 

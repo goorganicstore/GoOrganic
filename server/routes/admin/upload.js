@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
-import { requireAdmin, supabaseStorageUpload } from '../../server/supabase.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { requireAdmin, supabaseStorageUpload } from '../../supabase.js';
 
 const ALLOWED_TYPES = new Map([
   ['image/jpeg', 'jpg'],

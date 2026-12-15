@@ -1,5 +1,5 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
-import { requireAdmin, supabaseRest } from '../../server/supabase.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { requireAdmin, supabaseRest } from '../../supabase.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SUB_STATUSES = new Set(['subscribed', 'unsubscribed']);

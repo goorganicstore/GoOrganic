@@ -1,10 +1,10 @@
-import { sendJson, methodNotAllowed, readJson } from '../../server/http.js';
+import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import {
   getSupabaseConfig,
   authenticateRequest,
   supabaseRest,
   supabaseRpc
-} from '../../server/supabase.js';
+} from '../../supabase.js';
 
 /**
  * POST /api/checkout/cancel-payment
