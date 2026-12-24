@@ -4,7 +4,7 @@
   grid-template-columns: 40% 1fr;
   gap: 45px;
   align-items: center;
-  background: #f5edda
+  background: #FFF8ED
 }
 
 .campaign-section[hidden] {
@@ -24,7 +24,7 @@
 
 .campaign-section p {
   font-size: 15px;
-  color: #727b6c
+  color: #5A665E
 }
 
 .shop-view {
@@ -33,7 +33,7 @@
 
 .shop-heading {
   padding-bottom: 35px;
-  background: #f1f2e9
+  background: #FFF8ED
 }
 
 .shop-heading h1 {
@@ -43,7 +43,7 @@
 
 .shop-heading>p:not(.eyebrow) {
   font-size: 15px;
-  color: #788176
+  color: #5A665E
 }
 
 .shop-tools {
@@ -54,7 +54,7 @@
 
 .shop-tools input,
 .shop-tools select {
-  border: 1px solid #dbe1d5;
+  border: 1px solid #DCE8DF;
   background: #fff;
   padding: 13px 15px;
   font-size: 14px;
@@ -115,7 +115,7 @@
 }
 
 #logoutBtn:hover {
-  background: #eef3e8;
+  background: #E8F5EC;
   color: var(--forest);
   border-color: var(--forest);
 }
@@ -162,7 +162,7 @@
 }
 
 .detail-btn:hover {
-  background: #eef3e8;
+  background: #E8F5EC;
   border-color: var(--forest);
 }
 
@@ -196,7 +196,7 @@
 }
 
 .wishlist-btn:hover {
-  background: #eef3e8;
+  background: #E8F5EC;
   border-color: var(--forest);
 }
 
@@ -220,7 +220,7 @@
   display: grid;
   place-items: center;
   font-size: 16px;
-  color: #7b8575;
+  color: #5A665E;
   cursor: pointer;
   transition: all .2s ease;
   z-index: 2;
@@ -323,7 +323,7 @@
 
 .detail-cat {
   font-size: 12px;
-  color: #7b8575;
+  color: #5A665E;
   letter-spacing: 1px;
   display: block;
   margin-top: 6px;

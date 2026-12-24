@@ -4,18 +4,18 @@ export const SITE_CONFIG_STORAGE_KEY = 'goorganic-site-config';
 
 export const THEME_PRESETS = {
   classic: {
-    label: 'GoOrganic Classic',
+    label: 'GoOrganic Brand',
     colors: {
-      forest: '#173f2b',
-      deep: '#102f20',
-      leaf: '#6c8c53',
-      sage: '#dce5d3',
-      cream: '#f7f5ed',
-      paper: '#fcfbf7',
-      ink: '#1c2c22',
-      muted: '#788076',
-      line: '#e5e7df',
-      gold: '#c89b4b'
+      forest: '#089048',
+      deep: '#075C35',
+      leaf: '#36A968',
+      sage: '#E8F5EC',
+      cream: '#FFF8ED',
+      paper: '#FFFFFF',
+      ink: '#303A33',
+      muted: '#5A665E',
+      line: '#DCE8DF',
+      gold: '#E88A3C'
     }
   },
   terracotta: {

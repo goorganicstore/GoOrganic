@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#173f2b">
+  <meta name="theme-color" content="#089048">
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta http-equiv="X-Frame-Options" content="DENY">
   <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -244,17 +244,19 @@
         <p id="campaignText"></p><a class="text-link" href="#login" data-enter-shop>Explore the offer ↗</a>
       </div>
     </section>
-    <!-- Paper torn: hero → about -->
-    <div class="home-torn-divider" aria-hidden="true">
-      <div class="home-torn-wrap">
-        <svg class="home-torn-svg" viewBox="0 0 1440 28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+
+    <!-- Torn Paper Transition (Hero → About) -->
+    <div class="faq-torn-divider" aria-hidden="true">
+      <div class="faq-torn-wrap">
+        <svg class="faq-torn-svg" viewBox="0 0 1440 26" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <filter id="introTornHero" x="-2%" y="-20%" width="104%" height="140%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.06 0.11" numOctaves="5" seed="41" result="n"/>
-              <feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/>
+            <filter id="tornFilterHeroAbout" x="-2%" y="-15%" width="104%" height="135%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.065 0.12" numOctaves="4" result="n" seed="41"/>
+              <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
             </filter>
           </defs>
-          <path filter="url(#introTornHero)" fill="#173f2b" d="M0,10 L20,9 L40,11 L60,8.5 L80,11.2 L100,9 L120,10.8 L140,8.2 L160,11 L180,9.1 L200,10.6 L220,8.4 L240,11.3 L260,9 L280,10.7 L300,8.3 L320,11 L340,9.2 L360,10.9 L380,8.1 L400,11.2 L420,9 L440,10.5 L460,8.6 L480,11 L500,9.3 L520,10.8 L540,8.2 L560,11.1 L580,9 L600,10.6 L620,8.5 L640,11.3 L660,9.1 L680,10.7 L700,8.3 L720,11 L740,9.2 L760,10.9 L780,8.4 L800,11.2 L820,9 L840,10.5 L860,8.6 L880,11 L900,9.3 L920,10.8 L940,8.2 L960,11.1 L980,9 L1000,10.6 L1020,8.5 L1040,11.3 L1060,9.1 L1080,10.7 L1100,8.3 L1120,11 L1140,9.2 L1160,10.9 L1180,8.4 L1200,11.2 L1220,9 L1240,10.5 L1260,8.6 L1280,11 L1300,9.3 L1320,10.8 L1340,8.2 L1360,11.1 L1380,9 L1400,10.6 L1420,8.7 L1440,10.2 L1440,28 L0,28 Z"/>
+          <path filter="url(#tornFilterHeroAbout)" fill="#ffffff"
+            d="M0,8 L18,7.2 L36,8.9 L54,7.4 L72,9.2 L90,6.8 L108,8.5 L126,7.1 L144,9.1 L162,7.0 L180,8.7 L198,7.3 L216,9.2 L234,6.9 L252,8.7 L270,7.2 L288,9.1 L306,7.0 L324,8.8 L342,6.9 L360,9.1 L378,7.1 L396,8.9 L414,6.9 L432,9.2 L450,7.0 L468,8.8 L486,6.8 L504,9.2 L522,7.3 L540,8.8 L558,6.9 L576,9.1 L594,7.0 L612,8.9 L630,6.8 L648,9.1 L666,7.2 L684,8.8 L702,6.9 L720,9.1 L738,7.0 L756,8.9 L774,7.2 L792,9.2 L810,6.9 L828,8.8 L846,7.1 L864,9.2 L882,6.9 L900,8.9 L918,7.2 L936,8.7 L954,7.0 L972,9.1 L990,6.8 L1008,8.8 L1026,7.1 L1044,9.2 L1062,6.9 L1080,8.9 L1098,7.3 L1116,8.8 L1134,6.9 L1152,9.1 L1170,7.0 L1188,8.9 L1206,6.8 L1224,9.2 L1242,7.2 L1260,8.8 L1278,6.9 L1296,9.1 L1314,7.0 L1332,8.9 L1350,7.2 L1368,9.2 L1386,6.9 L1404,8.8 L1422,7.1 L1440,8.6 L1440,26 L0,26 Z" />
         </svg>
       </div>
     </div>
@@ -283,17 +285,23 @@
         </div>
       </div>
     </section>
-    <!-- Paper torn: about → categories -->
-    <div class="home-torn-divider" aria-hidden="true">
-      <div class="home-torn-wrap">
-        <svg class="home-torn-svg" viewBox="0 0 1440 28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <!-- Torn Paper Transition (About → Categories) -->
+    <div class="faq-torn-divider" aria-hidden="true">
+      <div class="faq-torn-wrap">
+        <svg class="faq-torn-svg" viewBox="0 0 1440 26" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <filter id="introTornAbout" x="-2%" y="-20%" width="104%" height="140%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.06 0.11" numOctaves="5" seed="53" result="n"/>
-              <feDisplacementMap in="SourceGraphic" in2="n" scale="2.8" xChannelSelector="R" yChannelSelector="G"/>
+            <filter id="tornFilterAboutCat" x="-2%" y="-15%" width="104%" height="135%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.065 0.12" numOctaves="4" result="n" seed="53"/>
+              <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
             </filter>
+            <linearGradient id="catTopGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#B3411F" />
+              <stop offset="50%" stop-color="#C8471F" />
+              <stop offset="100%" stop-color="#B3411F" />
+            </linearGradient>
           </defs>
-          <path filter="url(#introTornAbout)" fill="#f7f5ed" d="M0,10 L20,9 L40,11 L60,8.5 L80,11.2 L100,9 L120,10.8 L140,8.2 L160,11 L180,9.1 L200,10.6 L220,8.4 L240,11.3 L260,9 L280,10.7 L300,8.3 L320,11 L340,9.2 L360,10.9 L380,8.1 L400,11.2 L420,9 L440,10.5 L460,8.6 L480,11 L500,9.3 L520,10.8 L540,8.2 L560,11.1 L580,9 L600,10.6 L620,8.5 L640,11.3 L660,9.1 L680,10.7 L700,8.3 L720,11 L740,9.2 L760,10.9 L780,8.4 L800,11.2 L820,9 L840,10.5 L860,8.6 L880,11 L900,9.3 L920,10.8 L940,8.2 L960,11.1 L980,9 L1000,10.6 L1020,8.5 L1040,11.3 L1060,9.1 L1080,10.7 L1100,8.3 L1120,11 L1140,9.2 L1160,10.9 L1180,8.4 L1200,11.2 L1220,9 L1240,10.5 L1260,8.6 L1280,11 L1300,9.3 L1320,10.8 L1340,8.2 L1360,11.1 L1380,9 L1400,10.6 L1420,8.7 L1440,10.2 L1440,28 L0,28 Z"/>
+          <path filter="url(#tornFilterAboutCat)" fill="url(#catTopGradient)"
+            d="M0,8 L18,7.2 L36,8.9 L54,7.4 L72,9.2 L90,6.8 L108,8.5 L126,7.1 L144,9.1 L162,7.0 L180,8.7 L198,7.3 L216,9.2 L234,6.9 L252,8.7 L270,7.2 L288,9.1 L306,7.0 L324,8.8 L342,6.9 L360,9.1 L378,7.1 L396,8.9 L414,6.9 L432,9.2 L450,7.0 L468,8.8 L486,6.8 L504,9.2 L522,7.3 L540,8.8 L558,6.9 L576,9.1 L594,7.0 L612,8.9 L630,6.8 L648,9.1 L666,7.2 L684,8.8 L702,6.9 L720,9.1 L738,7.0 L756,8.9 L774,7.2 L792,9.2 L810,6.9 L828,8.8 L846,7.1 L864,9.2 L882,6.9 L900,8.9 L918,7.2 L936,8.7 L954,7.0 L972,9.1 L990,6.8 L1008,8.8 L1026,7.1 L1044,9.2 L1062,6.9 L1080,8.9 L1098,7.3 L1116,8.8 L1134,6.9 L1152,9.1 L1170,7.0 L1188,8.9 L1206,6.8 L1224,9.2 L1242,7.2 L1260,8.8 L1278,6.9 L1296,9.1 L1314,7.0 L1332,8.9 L1350,7.2 L1368,9.2 L1386,6.9 L1404,8.8 L1422,7.1 L1440,8.6 L1440,26 L0,26 Z" />
         </svg>
       </div>
     </div>
@@ -315,6 +323,30 @@
         <div class="track-hint">DRAG OR SCROLL TO EXPLORE <span>⟶</span></div>
       </div>
     </section>
+
+    <!-- Torn Paper Transition (Categories → Why GoOrganic) -->
+    <div class="faq-torn-divider" aria-hidden="true">
+      <div class="faq-torn-wrap">
+        <svg class="faq-torn-svg" viewBox="0 0 1440 26" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="tornFilterCatWhy" x="-2%" y="-15%" width="104%" height="135%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.065 0.12" numOctaves="4" result="n" seed="67"/>
+              <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+            <linearGradient id="whyTopGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#D5DCCF" />
+              <stop offset="25%" stop-color="#E2E5C3" />
+              <stop offset="50%" stop-color="#D3DACC" />
+              <stop offset="75%" stop-color="#DDE5D9" />
+              <stop offset="100%" stop-color="#D8E3D3" />
+            </linearGradient>
+          </defs>
+          <path filter="url(#tornFilterCatWhy)" fill="url(#whyTopGradient)"
+            d="M0,8 L18,7.2 L36,8.9 L54,7.4 L72,9.2 L90,6.8 L108,8.5 L126,7.1 L144,9.1 L162,7.0 L180,8.7 L198,7.3 L216,9.2 L234,6.9 L252,8.7 L270,7.2 L288,9.1 L306,7.0 L324,8.8 L342,6.9 L360,9.1 L378,7.1 L396,8.9 L414,6.9 L432,9.2 L450,7.0 L468,8.8 L486,6.8 L504,9.2 L522,7.3 L540,8.8 L558,6.9 L576,9.1 L594,7.0 L612,8.9 L630,6.8 L648,9.1 L666,7.2 L684,8.8 L702,6.9 L720,9.1 L738,7.0 L756,8.9 L774,7.2 L792,9.2 L810,6.9 L828,8.8 L846,7.1 L864,9.2 L882,6.9 L900,8.9 L918,7.2 L936,8.7 L954,7.0 L972,9.1 L990,6.8 L1008,8.8 L1026,7.1 L1044,9.2 L1062,6.9 L1080,8.9 L1098,7.3 L1116,8.8 L1134,6.9 L1152,9.1 L1170,7.0 L1188,8.9 L1206,6.8 L1224,9.2 L1242,7.2 L1260,8.8 L1278,6.9 L1296,9.1 L1314,7.0 L1332,8.9 L1350,7.2 L1368,9.2 L1386,6.9 L1404,8.8 L1422,7.1 L1440,8.6 L1440,26 L0,26 Z" />
+        </svg>
+      </div>
+    </div>
+
     <section class="why-section section-pad" id="whyGoOrganic" style="background-image: url('assets/images/why-choose-bg.jpg?v=2'); background-size: cover; background-position: center center;">
       <div class="why-container">
         <!-- Left: 2x2 Feature Cards with Circular Halo Icons matching Reference -->
@@ -382,41 +414,25 @@
       </div>
     </section>
 
-    <!-- Organic Deckle-Edged Torn Handmade Paper Transition Divider -->
-    <div class="section-transition-divider" aria-hidden="true">
-      <div class="deckle-svg-wrap">
-        <svg class="deckle-svg" viewBox="0 0 1440 40" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <!-- Torn Paper Transition (Why GoOrganic → Featured) -->
+    <div class="faq-torn-divider" aria-hidden="true">
+      <div class="faq-torn-wrap">
+        <svg class="faq-torn-svg" viewBox="0 0 1440 26" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <!-- Paper Fiber Edge Micro-Displacement Filter -->
-            <filter id="paperDeckleFilter" x="-2%" y="-10%" width="104%" height="130%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.05 0.09" numOctaves="4" result="noise" seed="42"/>
-              <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+            <filter id="tornFilterWhyFeat" x="-2%" y="-15%" width="104%" height="135%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.065 0.12" numOctaves="4" result="n" seed="83"/>
+              <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
             </filter>
-            <!-- Subtle Fiber Paper Grain Noise -->
-            <filter id="paperGrain" x="0%" y="0%" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="3" result="grain" />
-              <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.04 0" />
-            </filter>
-            <linearGradient id="deckleGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#143322" stop-opacity="0.9" />
-              <stop offset="40%" stop-color="#112a1c" />
-              <stop offset="100%" stop-color="#112a1c" />
+            <linearGradient id="featTopGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#F9B820" />
+              <stop offset="25%" stop-color="#F6B31A" />
+              <stop offset="50%" stop-color="#F5B219" />
+              <stop offset="75%" stop-color="#F5B418" />
+              <stop offset="100%" stop-color="#F6B31C" />
             </linearGradient>
           </defs>
-          <!-- Organic Deckle-Edge Main Torn Sheet (Straight horizontal line with realistic torn jagged edge, zero wavy curve) -->
-          <path filter="url(#paperDeckleFilter)" fill="url(#deckleGradient)"
-            d="M0,15 
-               L18,14.2 L36,15.8 L54,14.5 L72,16.2 L90,13.8 L108,15.4 L126,14.1 L144,16.0 L162,13.9 L180,15.7 L198,14.4 L216,16.1 
-               L234,14.0 L252,15.8 L270,14.3 L288,16.2 L306,14.1 L324,15.9 L342,13.8 L360,16.0 L378,14.2 L396,15.8 L414,14.0 
-               L432,16.3 L450,14.1 L468,15.7 L486,13.9 L504,16.1 L522,14.4 L540,15.9 L558,13.8 L576,16.2 L594,14.1 L612,15.8 
-               L630,13.9 L648,16.0 L666,14.3 L684,15.7 L702,14.0 L720,16.2 L738,13.9 L756,15.8 L774,14.1 L792,16.3 L810,14.0 
-               L828,15.9 L846,14.2 L864,16.1 L882,13.8 L900,16.0 L918,14.3 L936,15.8 L954,14.1 L972,16.2 L990,13.9 L1008,15.7 
-               L1026,14.2 L1044,16.1 L1062,13.8 L1080,16.0 L1098,14.4 L1116,15.9 L1134,14.0 L1152,16.2 L1170,14.1 L1188,15.8 
-               L1206,13.9 L1224,16.1 L1242,14.3 L1260,15.7 L1278,14.0 L1296,16.2 L1314,13.9 L1332,15.8 L1350,14.1 L1368,16.3 
-               L1386,14.0 L1404,15.9 L1422,14.2 L1440,15.5 
-               L1440,40 L0,40 Z" />
-          <!-- Tactile Fiber Overlay Layer -->
-          <rect x="0" y="10" width="1440" height="30" filter="url(#paperGrain)" fill="#ffffff" pointer-events="none" />
+          <path filter="url(#tornFilterWhyFeat)" fill="url(#featTopGradient)"
+            d="M0,8 L18,7.2 L36,8.9 L54,7.4 L72,9.2 L90,6.8 L108,8.5 L126,7.1 L144,9.1 L162,7.0 L180,8.7 L198,7.3 L216,9.2 L234,6.9 L252,8.7 L270,7.2 L288,9.1 L306,7.0 L324,8.8 L342,6.9 L360,9.1 L378,7.1 L396,8.9 L414,6.9 L432,9.2 L450,7.0 L468,8.8 L486,6.8 L504,9.2 L522,7.3 L540,8.8 L558,6.9 L576,9.1 L594,7.0 L612,8.9 L630,6.8 L648,9.1 L666,7.2 L684,8.8 L702,6.9 L720,9.1 L738,7.0 L756,8.9 L774,7.2 L792,9.2 L810,6.9 L828,8.8 L846,7.1 L864,9.2 L882,6.9 L900,8.9 L918,7.2 L936,8.7 L954,7.0 L972,9.1 L990,6.8 L1008,8.8 L1026,7.1 L1044,9.2 L1062,6.9 L1080,8.9 L1098,7.3 L1116,8.8 L1134,6.9 L1152,9.1 L1170,7.0 L1188,8.9 L1206,6.8 L1224,9.2 L1242,7.2 L1260,8.8 L1278,6.9 L1296,9.1 L1314,7.0 L1332,8.9 L1350,7.2 L1368,9.2 L1386,6.9 L1404,8.8 L1422,7.1 L1440,8.6 L1440,26 L0,26 Z" />
         </svg>
       </div>
     </div>
@@ -452,11 +468,10 @@
               <feTurbulence type="fractalNoise" baseFrequency="0.065 0.12" numOctaves="4" result="faqTornNoise" seed="99"/>
               <feDisplacementMap in="SourceGraphic" in2="faqTornNoise" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
             </filter>
-            <!-- Color Matching A Few Answers Section (#f7f5ed) -->
+            <!-- Color Matching A Few Answers Section (#FFF8ED) -->
             <linearGradient id="faqTopGradient" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#f8f6f0" />
-              <stop offset="60%" stop-color="#f7f5ed" />
-              <stop offset="100%" stop-color="#f7f5ed" />
+              <stop offset="0%" stop-color="#FFF8ED" />
+              <stop offset="100%" stop-color="#FFF8ED" />
             </linearGradient>
           </defs>
           <!-- High-Definition Detailed Deckle Torn Edge (Straight horizontal baseline, micro-torn jagged, zero wave) -->
@@ -687,7 +702,13 @@
     <div class="footer-bar">
       <div class="footer-bar-inner">
         <p class="copyright footer-copyright">© 2026 <b>GoOrganic Store</b> — Anna Nagar. All rights reserved.</p>
-        <a href="#home" class="back-to-top">Back to top ↑</a>
+        <div class="footer-bar-credits">
+          <a href="https://hath.co.in" target="_blank" rel="noopener noreferrer" class="footer-built-by">
+            <img src="/media/hath-logo.png" alt="hath.co.in" class="footer-built-logo" width="17" height="17" loading="lazy">
+            <span>Built by hath.co.in</span>
+          </a>
+          <a href="#home" class="back-to-top">Back to top ↑</a>
+        </div>
       </div>
     </div>
   </footer>

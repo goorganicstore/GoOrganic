@@ -59,7 +59,7 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#173f2b">
+  <meta name="theme-color" content="#089048">
   <meta name="robots" content="${escHtml(robots)}">
   <title>${escHtml(title)}</title>
   <meta name="description" content="${escHtml(description)}">
@@ -93,7 +93,7 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
     .seo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;}
     .seo-card{display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;transition:transform .16s ease,border-color .16s ease;}
     .seo-card:hover{transform:translateY(-2px);border-color:var(--forest);}
-    .seo-card-media{aspect-ratio:4/3;background:#f4f1e6;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+    .seo-card-media{aspect-ratio:4/3;background:#FFF8ED;display:flex;align-items:center;justify-content:center;overflow:hidden;}
     .seo-card-media img{width:100%;height:100%;object-fit:contain;padding:12px;}
     .seo-card-body{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1;}
     .seo-card-cat{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#4f6841;}
@@ -102,35 +102,38 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
     .seo-card-price{margin-top:auto;padding-top:8px;display:flex;align-items:baseline;gap:8px;font-size:16px;font-weight:700;color:var(--forest);}
     .seo-card-mrp{font-size:13px;color:var(--muted);text-decoration:line-through;font-weight:400;}
     .seo-product-hero{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:32px;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:24px;align-items:start;}
-    .seo-product-media{aspect-ratio:1/1;background:#f7f5ed;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+    .seo-product-media{aspect-ratio:1/1;background:#FFF8ED;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;}
     .seo-product-media img{width:100%;height:100%;object-fit:contain;padding:18px;}
     .seo-product-info h1{font-family:"Playfair Display",Georgia,serif;font-size:clamp(26px,3.2vw,38px);color:var(--forest);margin:8px 0 10px;}
     .seo-cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;}
     .seo-btn-primary{display:inline-flex;align-items:center;justify-content:center;padding:12px 22px;border-radius:10px;background:var(--forest);color:#fff;font-weight:600;text-decoration:none;}
     .seo-btn-secondary{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--forest);font-weight:600;text-decoration:none;}
-    .seo-aeo-box{margin-top:34px;background:#f4f1e6;border:1px solid var(--line);border-radius:14px;padding:22px;}
+    .seo-aeo-box{margin-top:34px;background:#FFF8ED;border:1px solid var(--line);border-radius:14px;padding:22px;}
     .seo-aeo-box h2{font-family:"Playfair Display",Georgia,serif;font-size:22px;color:var(--forest);margin:0 0 14px;}
     .seo-faq-item{padding:12px 0;border-top:1px solid var(--line);}
     .seo-faq-item:first-of-type{border-top:0;}
     .seo-faq-item h3{font-size:15px;margin:0 0 4px;color:var(--ink);}
     .seo-faq-item p{margin:0;font-size:14px;color:#4a5549;line-height:1.6;}
-    .seo-site-footer{background:#122e1f;color:#e7e4d8;padding:34px 20px;margin-top:64px;}
+    .seo-site-footer{background:#075C35;color:#FFF8ED;padding:34px 20px;margin-top:64px;}
     .seo-footer-inner{width:min(1180px,100%);margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;font-size:13px;}
     .seo-footer-links{display:flex;flex-wrap:wrap;gap:16px;}
-    .seo-footer-links a{color:#e7e4d8;text-decoration:none;}
+    .seo-footer-links a{color:#FFF8ED;text-decoration:none;}
     .seo-footer-links a:hover{text-decoration:underline;}
+    .seo-built-by{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:rgba(255, 248, 237,.78);text-decoration:none;}
+    .seo-built-by:hover{color:#F4A261;}
+    .seo-built-logo{width:17px;height:17px;border-radius:4px;object-fit:contain;display:block;flex-shrink:0;}
     @media (max-width:760px){.seo-product-hero{grid-template-columns:1fr;padding:16px;gap:18px;}}
-    .seo-menu-btn{display:none;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;border:1px solid #d5ddd0;background:#fff;color:var(--forest);margin-left:auto;margin-right:8px;cursor:pointer;}
-    .seo-nav-backdrop{position:fixed;inset:0;background:rgba(16,47,32,.48);z-index:950;opacity:0;pointer-events:none;transition:opacity .2s ease;}
+    .seo-menu-btn{display:none;align-items:center;justify-content:center;width:40px;height:40px;border-radius:10px;border:1px solid #DCE8DF;background:#fff;color:var(--forest);margin-left:auto;margin-right:8px;cursor:pointer;}
+    .seo-nav-backdrop{position:fixed;inset:0;background:rgba(7, 92, 53,.48);z-index:950;opacity:0;pointer-events:none;transition:opacity .2s ease;}
     .seo-nav-backdrop.open{opacity:1;pointer-events:auto;}
     .seo-side-head{display:none;}
     body.seo-nav-collapsed .seo-menu-btn{display:inline-flex;}
-    body.seo-nav-collapsed .site-header nav{position:fixed;top:0;left:0;bottom:0;width:min(290px,82vw);background:#fcfbf7;border-right:1.5px solid #e2dccb;box-shadow:12px 0 36px rgba(16,47,32,.2);z-index:1000;flex-direction:column;align-items:stretch;gap:4px;padding:0 0 24px;margin:0;transform:translateX(-104%);transition:transform .22s ease;overflow-y:auto;}
+    body.seo-nav-collapsed .site-header nav{position:fixed;top:0;left:0;bottom:0;width:min(290px,82vw);background:#FFFFFF;border-right:1.5px solid #F0E6D8;box-shadow:12px 0 36px rgba(7, 92, 53,.2);z-index:1000;flex-direction:column;align-items:stretch;gap:4px;padding:0 0 24px;margin:0;transform:translateX(-104%);transition:transform .22s ease;overflow-y:auto;}
     body.seo-nav-collapsed .site-header nav.open{transform:translateX(0);}
-    body.seo-nav-collapsed .seo-side-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;margin-bottom:8px;border-bottom:1px solid #e5e1d2;background:#f7f5ed;}
+    body.seo-nav-collapsed .seo-side-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;margin-bottom:8px;border-bottom:1px solid #F0E6D8;background:#FFF8ED;}
     body.seo-nav-collapsed .seo-side-head img{height:34px;}
     body.seo-nav-collapsed .site-header nav a{padding:11px 16px;margin:0 10px;border-radius:10px;font-size:15px;}
-    .seo-side-close{width:34px;height:34px;border-radius:50%;border:1px solid #d5ddd0;background:#fff;color:var(--forest);font-size:20px;line-height:1;cursor:pointer;}
+    .seo-side-close{width:34px;height:34px;border-radius:50%;border:1px solid #DCE8DF;background:#fff;color:var(--forest);font-size:20px;line-height:1;cursor:pointer;}
     @media (min-aspect-ratio:2/1){.seo-wrap,.seo-footer-inner{max-width:1360px;}}
     @media (max-width:640px){
       .site-header{height:64px;padding:0 14px;gap:8px;}
@@ -186,6 +189,10 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
         <a href="/refunds">Shipping &amp; Refunds</a>
         <a href="/sitemap.xml">Sitemap</a>
       </div>
+      <a href="https://hath.co.in" target="_blank" rel="noopener noreferrer" class="seo-built-by">
+        <img src="/media/hath-logo.png" alt="hath.co.in" class="seo-built-logo" width="17" height="17" loading="lazy">
+        <span>Built by hath.co.in</span>
+      </a>
     </div>
   </footer>
   <script>

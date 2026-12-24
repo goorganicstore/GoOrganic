@@ -92,8 +92,8 @@
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(circle at 12% 18%, rgba(108, 140, 83, 0.14), transparent 42%),
-    radial-gradient(circle at 88% 82%, rgba(200, 155, 75, 0.14), transparent 40%),
+    radial-gradient(circle at 12% 18%, rgba(54, 169, 104, 0.14), transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(232, 138, 60, 0.14), transparent 40%),
     var(--cream);
 }
 
@@ -103,7 +103,7 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   padding: 32px;
-  box-shadow: 0 20px 50px rgba(16, 47, 32, 0.08);
+  box-shadow: 0 20px 50px rgba(7, 92, 53, 0.08);
 }
 
 .admin-auth-top {
@@ -136,7 +136,7 @@
   font-weight: 600;
   padding: 5px 10px;
   border-radius: 3px;
-  border: 1px solid rgba(23, 63, 43, 0.18);
+  border: 1px solid rgba(8, 144, 72, 0.18);
   border-left: 3px solid var(--forest);
   background: var(--sage);
   color: var(--forest);
@@ -144,8 +144,8 @@
 }
 
 .admin-host-pill.is-subdomain {
-  background: rgba(23, 63, 43, 0.12);
-  border: 1px solid rgba(23, 63, 43, 0.25);
+  background: rgba(8, 144, 72, 0.12);
+  border: 1px solid rgba(8, 144, 72, 0.25);
 }
 
 .admin-auth-form {
@@ -238,7 +238,7 @@
 
 .admin-sidebar {
   background: var(--forest);
-  color: #f7f5ed;
+  color: #FFF8ED;
   padding: 24px 18px;
   display: flex;
   flex-direction: column;
@@ -251,7 +251,7 @@
 .admin-sidebar .brand {
   display: block;
   color: var(--forest);
-  background: #fcfbf7;
+  background: #FFFFFF;
   margin: -24px -18px 8px;
   padding: 18px 20px 16px;
   border-bottom: 3px solid var(--gold);
@@ -293,7 +293,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: rgba(247, 245, 237, 0.82);
+  color: rgba(255, 248, 237, 0.82);
   font-size: 14px;
   font-weight: 500;
   text-align: left;
@@ -317,7 +317,7 @@
   padding: 2px 7px;
   border-radius: 4px;
   background: var(--gold);
-  color: #102f20;
+  color: #075C35;
 }
 
 .admin-sidebar-footer {
@@ -341,7 +341,7 @@
 .admin-user-chip span {
   display: block;
   font-size: 12px;
-  color: rgba(247, 245, 237, 0.7);
+  color: rgba(255, 248, 237, 0.7);
   word-break: break-all;
 }
 
@@ -363,7 +363,7 @@
 }
 
 .admin-topbar {
-  background: rgba(252, 251, 247, 0.92);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
   padding: 16px 28px;
@@ -556,7 +556,7 @@
 }
 
 .admin-table tbody tr:hover {
-  background: rgba(220, 229, 211, 0.22);
+  background: rgba(232, 245, 236, 0.22);
 }
 
 .admin-product-cell {
@@ -595,16 +595,16 @@
 
 .admin-pill-green {
   background: #eef7f0;
-  color: #17542b;
-  border-color: rgba(23, 84, 43, 0.2);
-  border-left-color: #17542b;
+  color: #075C35;
+  border-color: rgba(8, 144, 72, 0.2);
+  border-left-color: #075C35;
 }
 
 .admin-pill-amber {
-  background: #fdf6e7;
-  color: #8a5b08;
+  background: #FFF8ED;
+  color: #E88A3C;
   border-color: rgba(138, 91, 8, 0.22);
-  border-left-color: #c89b4b;
+  border-left-color: #E88A3C;
 }
 
 .admin-pill-blue {
@@ -625,7 +625,7 @@
   background: #f2f4ef;
   color: #556054;
   border-color: rgba(85, 96, 84, 0.18);
-  border-left-color: #788076;
+  border-left-color: #5A665E;
 }
 
 /* ---------- Progress / Breakdown Bars ---------- */
@@ -699,7 +699,7 @@
 .admin-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(16, 47, 32, 0.45);
+  background: rgba(7, 92, 53, 0.45);
   z-index: 60;
   display: flex;
   justify-content: flex-end;
@@ -724,7 +724,7 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
-  box-shadow: -12px 0 36px rgba(16, 47, 32, 0.16);
+  box-shadow: -12px 0 36px rgba(7, 92, 53, 0.16);
 }
 
 .admin-modal {
@@ -737,7 +737,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: 0 24px 60px rgba(16, 47, 32, 0.22);
+  box-shadow: 0 24px 60px rgba(7, 92, 53, 0.22);
 }
 
 .admin-modal-head {
@@ -802,7 +802,7 @@
   border-radius: 12px;
   font-size: 14px;
   font-weight: 500;
-  box-shadow: 0 12px 30px rgba(16, 47, 32, 0.25);
+  box-shadow: 0 12px 30px rgba(7, 92, 53, 0.25);
   opacity: 0;
   transform: translateY(10px);
   pointer-events: none;
@@ -1204,7 +1204,7 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 4px;
-  background: rgba(23, 63, 43, 0.08);
+  background: rgba(8, 144, 72, 0.08);
   color: var(--forest);
   font-size: 12px;
   font-weight: 700;
@@ -1246,7 +1246,7 @@
   padding: 8px 10px;
   border-radius: 8px;
   background: #eef4eb;
-  border: 1px solid rgba(23, 84, 43, 0.16);
+  border: 1px solid rgba(8, 144, 72, 0.16);
   font-size: 12px;
   font-weight: 600;
   color: var(--forest);

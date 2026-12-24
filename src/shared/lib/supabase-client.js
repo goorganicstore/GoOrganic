@@ -526,7 +526,7 @@ export async function fetchPublicCatalog() {
       name: row.name,
       desc: row.description || '',
       img: row.image_url || '',
-      color: row.accent_color || '#6c8c53',
+      color: row.accent_color || '#36A968',
       sortOrder: Number(row.sort_order || 0),
       isActive: row.is_active !== false
     }));
@@ -1034,7 +1034,7 @@ export async function openRazorpayCheckout({
         order_id: orderId
       },
       theme: {
-        color: '#173f2b'
+        color: '#089048'
       },
       handler: async (rpResponse) => {
         if (settled) return;

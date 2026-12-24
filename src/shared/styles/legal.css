@@ -1,6 +1,6 @@
 /* Shared styling for GoOrganic legal & policy pages */
 .legal-hero {
-  background: linear-gradient(135deg, #173f2b 0%, #102f20 100%);
+  background: linear-gradient(135deg, #089048 0%, #075C35 100%);
   color: #ffffff;
   padding: 56px 6% 48px;
 }
@@ -14,7 +14,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #a2b56f;
+  color: #36A968;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 2px;
@@ -26,7 +26,7 @@
   display: inline-block;
   width: 24px;
   height: 2px;
-  background: #a2b56f;
+  background: #36A968;
   flex-shrink: 0;
 }
 
@@ -84,21 +84,21 @@
 .legal-nav-pill:hover,
 .legal-nav-pill.active {
   background: transparent;
-  border-bottom-color: var(--forest, #173f2b);
-  color: var(--forest, #173f2b);
+  border-bottom-color: var(--forest, #089048);
+  color: var(--forest, #089048);
 }
 
 .legal-card {
   background: #ffffff;
-  border: 1px solid var(--line, #e5e7df);
+  border: 1px solid var(--line, #DCE8DF);
   border-radius: 16px;
   padding: 32px clamp(20px, 4vw, 40px);
-  box-shadow: 0 8px 28px rgba(23, 63, 43, 0.05);
+  box-shadow: 0 8px 28px rgba(8, 144, 72, 0.05);
 }
 
 .legal-card h2 {
   font-family: "Playfair Display", Georgia, serif;
-  color: var(--forest, #173f2b);
+  color: var(--forest, #089048);
   font-size: 22px;
   margin: 28px 0 10px;
 }
@@ -109,7 +109,7 @@
 
 .legal-card h3 {
   font-size: 16px;
-  color: var(--ink, #1c2c22);
+  color: var(--ink, #303A33);
   margin: 18px 0 6px;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .legal-card a {
-  color: var(--forest, #173f2b);
+  color: var(--forest, #089048);
   text-decoration: underline;
   font-weight: 600;
 }
@@ -149,19 +149,19 @@
 .legal-table td {
   text-align: left;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--line, #e5e7df);
+  border-bottom: 1px solid var(--line, #DCE8DF);
   vertical-align: top;
 }
 
 .legal-table th {
-  background: var(--cream, #f7f5ed);
-  color: var(--forest, #173f2b);
+  background: var(--cream, #FFF8ED);
+  color: var(--forest, #089048);
   font-weight: 700;
 }
 
 .legal-callout {
-  background: var(--cream, #f7f5ed);
-  border-left: 4px solid var(--forest, #173f2b);
+  background: var(--cream, #FFF8ED);
+  border-left: 4px solid var(--forest, #089048);
   padding: 14px 18px;
   border-radius: 8px;
   margin: 18px 0;
@@ -169,7 +169,7 @@
 }
 
 .legal-footer {
-  background: #143525;
+  background: #075C35;
   color: #ffffff;
   padding: 28px 6%;
   font-size: 14px;
@@ -192,7 +192,30 @@
 }
 
 .legal-footer-links a:hover {
-  color: #9fe225;
+  color: #F4A261;
+}
+
+.footer-built-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 248, 237, 0.78);
+  text-decoration: none;
+}
+
+.footer-built-by:hover {
+  color: #F4A261;
+}
+
+.footer-built-logo {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
 }
 
 @media (max-width: 640px) {

@@ -45,10 +45,10 @@
       return (
         '<div class="carrot-mascot carrot-mascot--crying" aria-hidden="true">' +
           '<svg width="' + px + '" height="' + px + '" viewBox="0 0 140 140" fill="none">' +
-            '<ellipse cx="70" cy="128" rx="30" ry="6" fill="#dce5d3" opacity="0.7"/>' +
+            '<ellipse cx="70" cy="128" rx="30" ry="6" fill="#E8F5EC" opacity="0.7"/>' +
             '<g class="carrot-body-sob">' +
               /* Drooping leafy stems */
-              '<path d="M68 42 C56 30, 42 32, 38 42 C48 40, 58 43, 66 46 Z" fill="#6c8c53"/>' +
+              '<path d="M68 42 C56 30, 42 32, 38 42 C48 40, 58 43, 66 46 Z" fill="#36A968"/>' +
               '<path d="M72 42 C84 28, 100 32, 102 42 C92 40, 82 43, 74 46 Z" fill="#4f7736"/>' +
               '<path d="M70 43 C64 26, 74 20, 76 28 C78 34, 74 40, 72 44 Z" fill="#82a366"/>' +
               /* Carrot root */
@@ -85,10 +85,10 @@
           '<ellipse cx="70" cy="128" rx="28" ry="5.5" fill="#d3e3cc" opacity="0.85"/>' +
           /* Sparkles & confetti around the excited carrot */
           '<g class="carrot-sparkles">' +
-            '<path d="M24 44 L27 51 L34 54 L27 57 L24 64 L21 57 L14 54 L21 51 Z" fill="#c89b4b"/>' +
+            '<path d="M24 44 L27 51 L34 54 L27 57 L24 64 L21 57 L14 54 L21 51 Z" fill="#E88A3C"/>' +
             '<path d="M115 36 L117 41 L122 43 L117 45 L115 50 L113 45 L108 43 L113 41 Z" fill="#4f7736"/>' +
-            '<circle cx="34" cy="84" r="3.5" fill="#6c8c53"/>' +
-            '<circle cx="110" cy="76" r="4" fill="#c89b4b"/>' +
+            '<circle cx="34" cy="84" r="3.5" fill="#36A968"/>' +
+            '<circle cx="110" cy="76" r="4" fill="#E88A3C"/>' +
             '<circle cx="102" cy="26" r="2.8" fill="#e9792b"/>' +
             '<circle cx="40" cy="28" r="2.8" fill="#4f7736"/>' +
           '</g>' +
@@ -96,7 +96,7 @@
             /* Perky leafy crown */
             '<path d="M68 41 C54 22, 42 18, 46 34 C52 38, 60 40, 66 43 Z" fill="#4f7736"/>' +
             '<path d="M70 40 C66 16, 76 12, 76 32 C74 37, 72 40, 70 42 Z" fill="#2c6e49"/>' +
-            '<path d="M72 41 C84 20, 98 20, 94 34 C88 38, 80 40, 74 43 Z" fill="#6c8c53"/>' +
+            '<path d="M72 41 C84 20, 98 20, 94 34 C88 38, 80 40, 74 43 Z" fill="#36A968"/>' +
             /* Carrot body */
             '<path d="M46 49 C45 40, 95 40, 94 49 C92 77, 80 113, 70 117 C60 113, 48 77, 46 49 Z" fill="#f17c28" stroke="#c85a17" stroke-width="2.2"/>' +
             '<path d="M55 55 C55 70, 60 88, 64 98" stroke="#f9b06d" stroke-width="3.2" stroke-linecap="round" opacity="0.75"/>' +

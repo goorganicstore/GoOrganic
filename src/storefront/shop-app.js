@@ -53,7 +53,7 @@ const UI = {
    1. HELPERS
    ============================================================ */
 
-const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#eef2ea"/><circle cx="200" cy="145" r="46" fill="#dce5d3"/><path d="M200 118c18 10 26 28 18 46-12 6-28 2-36-10 2-18 8-28 18-36z" fill="#6c8c53"/></svg>');
+const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#FFF8ED"/><circle cx="200" cy="145" r="46" fill="#E8F5EC"/><path d="M200 118c18 10 26 28 18 46-12 6-28 2-36-10 2-18 8-28 18-36z" fill="#36A968"/></svg>');
 
 function safeImgUrl(url) {
   const clean = String(url || '').trim();
@@ -166,11 +166,14 @@ function unlockScrollIfNoModal() {
     'checkoutModalOverlay',
     'orderConfirmOverlay',
     'filterDrawerOverlay',
+    'filterDrawer',
     'sideNavDrawer'
   ].some(id => {
     const node = document.getElementById(id);
     if (!node) return false;
-    return id === 'sideNavDrawer' ? node.classList.contains('open') : !node.hidden;
+    return (id === 'sideNavDrawer' || id === 'filterDrawer')
+      ? node.classList.contains('open')
+      : !node.hidden;
   })) {
     document.body.style.overflow = '';
   }
@@ -917,7 +920,7 @@ function populateCatDropdown(filterTerm = '') {
   grid.innerHTML = allProductsCard + list.map(c => {
     const n = counts[c.id] || 0;
     const isActive = ShopApp.activeView === 'category' && UI.currentCategoryId === c.id;
-    const dotColor = c.color || '#6c8c53';
+    const dotColor = c.color || '#36A968';
     return (
       '<button type="button" class="cat-dir-item' + (isActive ? ' is-active' : '') + '" data-cat-id="' + esc(c.id) + '">' +
         '<span class="cat-dir-dot" style="background:' + esc(dotColor) + '"></span>' +
@@ -1756,24 +1759,23 @@ function syncDrawerFilterMirrors() {
   const sidebar = document.getElementById('shopSidebar');
   if (!body || !sidebar) return;
 
-  // Clone filter blocks into drawer (keep structure in sync)
   const cloneSource = sidebar.querySelector('.filter-category-list')
     ? sidebar
     : null;
   if (!cloneSource) return;
 
-  // Rebuild a compact mirror of filters
   body.innerHTML =
     '<div class="drawer-filters-mirror">' +
       '<div class="filter-group">' +
         '<h4>Categories</h4>' +
+        '<input type="search" id="drawerCatSearch" class="sidebar-cat-search" placeholder="Filter categories…" autocomplete="off" aria-label="Filter categories">' +
         '<div class="filter-category-list" id="drawerCategoryList">' +
           (GOORGANIC_CATEGORIES.length
             ? GOORGANIC_CATEGORIES.map(c => (
                 '<label class="filter-checkbox">' +
                   '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' +
                     (ShopApp.filters.categories.includes(c.id) ? ' checked' : '') + '> ' +
-                  esc(c.name) +
+                  '<span>' + esc(c.name) + '</span>' +
                 '</label>'
               )).join('')
             : '<p class="empty-note">No categories yet.</p>') +
@@ -1781,14 +1783,27 @@ function syncDrawerFilterMirrors() {
       '</div>' +
       '<div class="filter-group">' +
         '<h4>Availability &amp; tags</h4>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="inStock"' + (ShopApp.filters.inStock ? ' checked' : '') + '> In Stock Only</label>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="discounted"' + (ShopApp.filters.discounted ? ' checked' : '') + '> On Offer</label>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="isNew"' + (ShopApp.filters.isNew ? ' checked' : '') + '> New Arrivals</label>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="traditional"' + (ShopApp.filters.traditional ? ' checked' : '') + '> Traditional Picks</label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="inStock"' + (ShopApp.filters.inStock ? ' checked' : '') + '> <span>In Stock Only</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="discounted"' + (ShopApp.filters.discounted ? ' checked' : '') + '> <span>On Offer</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="isNew"' + (ShopApp.filters.isNew ? ' checked' : '') + '> <span>New Arrivals</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="traditional"' + (ShopApp.filters.traditional ? ' checked' : '') + '> <span>Traditional Picks</span></label>' +
       '</div>' +
-      '<button type="button" class="btn-primary full-width" id="drawerApplyFilters">Apply Filters</button>' +
-      '<button type="button" class="btn-outline full-width" id="drawerClearFilters">Clear All</button>' +
+      '<div class="drawer-actions">' +
+        '<button type="button" class="btn-primary full-width" id="drawerApplyFilters">Apply Filters</button>' +
+        '<button type="button" class="btn-outline full-width" id="drawerClearFilters">Clear All</button>' +
+      '</div>' +
     '</div>';
+
+  const catSearch = document.getElementById('drawerCatSearch');
+  if (catSearch) {
+    catSearch.addEventListener('input', () => {
+      const q = catSearch.value.trim().toLowerCase();
+      $$('#drawerCategoryList .filter-checkbox').forEach(lbl => {
+        const txt = lbl.textContent.toLowerCase();
+        lbl.style.display = (!q || txt.includes(q)) ? '' : 'none';
+      });
+    });
+  }
 }
 
 function openFilterDrawer() {
@@ -1796,14 +1811,16 @@ function openFilterDrawer() {
   const drawer = document.getElementById('filterDrawer');
   const overlay = document.getElementById('filterDrawerOverlay');
   if (drawer) {
-    drawer.classList.add('open', 'sidebar-drawer');
+    drawer.classList.remove('sidebar-drawer');
+    drawer.classList.add('open');
     drawer.setAttribute('aria-hidden', 'false');
   }
   if (overlay) {
     overlay.hidden = false;
     overlay.removeAttribute('hidden');
-    overlay.classList.add('open', 'sidebar-drawer-overlay');
-    overlay.style.display = 'block';
+    overlay.classList.remove('sidebar-drawer-overlay');
+    overlay.classList.add('open');
+    overlay.style.display = '';
   }
   document.body.style.overflow = 'hidden';
 }
@@ -1821,7 +1838,7 @@ function closeFilterDrawer() {
     overlay.classList.remove('open');
     overlay.style.display = '';
   }
-  document.body.style.overflow = '';
+  unlockScrollIfNoModal();
 }
 
 function ensureShopFiltersBuilt() {
@@ -3261,7 +3278,7 @@ function renderTrackResult(order) {
             : 'Partner assignment and live tracking appear here once a courier is dispatched from our Anna Nagar store.') +
         '</p>' +
         (porter.trackingUrl && /^https?:\/\//i.test(porter.trackingUrl)
-          ? '<p><a href="' + esc(porter.trackingUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:#173f2b;">Open Live Porter Tracking ↗</a></p>'
+          ? '<p><a href="' + esc(porter.trackingUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;color:#089048;">Open Live Porter Tracking ↗</a></p>'
           : '') +
         '<span class="status-pill">' +
           esc(String(porter.status || (idx >= 2 && !cancelled ? 'DELIVERY IN PROGRESS' : 'AWAITING DELIVERY ASSIGNMENT')).replace(/_/g, ' ').toUpperCase()) +

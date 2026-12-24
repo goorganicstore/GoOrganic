@@ -32,7 +32,7 @@ export async function mountCheckoutPage(root) {
     <section class="extension-card">
       <p id="checkoutSummaryText">${items.length ? 'Syncing your cart and catalogue with Supabase…' : 'Your cart is empty. Add products from the storefront, then return here.'}</p>
       <ul id="checkoutLines"></ul>
-      <div id="checkoutTotals" style="margin:10px 0 18px;font-size:0.95rem;color:#173f2b;"></div>
+      <div id="checkoutTotals" style="margin:10px 0 18px;font-size:0.95rem;color:#075C35;"></div>
       <form id="checkoutPlaceholder">
         <label>Name<br><input name="name" required maxlength="80" autocomplete="name"></label><br><br>
         <label>Email<br><input name="email" type="email" required maxlength="120" autocomplete="email"></label><br><br>
@@ -159,7 +159,7 @@ export async function mountCheckoutPage(root) {
         <span class="payment-outcome-badge ${isSuccess ? 'is-paid' : 'is-failed'}">
           ${kind === 'paid' ? 'PAYMENT RECEIVED · PAID' : kind === 'cod' ? 'ORDER CONFIRMED · COD' : kind === 'cancelled' ? 'PAYMENT CANCELLED' : 'PAYMENT UNSUCCESSFUL'}
         </span>
-        <p style="margin:4px 0 0;color:#173f2b;font-weight:700;">${orderId ? `Order ${orderId}` : 'Checkout'}${total ? ` · ${formatINR(total)}` : ''}</p>
+        <p style="margin:4px 0 0;color:#075C35;font-weight:700;">${orderId ? `Order ${orderId}` : 'Checkout'}${total ? ` · ${formatINR(total)}` : ''}</p>
         ${paymentId ? `<p style="margin:4px 0 0;font-size:0.84rem;color:#5d675b;">Payment Ref: ${paymentId}</p>` : ''}
         <p style="margin:6px 0 0;font-size:0.9rem;color:#465347;">${message || ''}</p>
       </div>

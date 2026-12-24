@@ -1,198 +1,181 @@
-# GoOrganic — Customer-Facing Frontend
+# GoOrganic — E-Commerce Storefront & Backend
 
-Premium organic e-commerce frontend for **GoOrganic Store — Anna Nagar, Chennai**.
+Production-ready organic grocery storefront and operations suite for **GoOrganic Store — Anna Nagar, Chennai** (`https://goorganic.co.in`).
 
-Vanilla HTML5 / CSS3 / JavaScript. Intro + auth on `index.html`; full post-login shopping SPA on `home.html`. `npm run build` checks the scripts and server price book, then prepares the deployable static site in `dist/`.
+Built with zero-dependency vanilla HTML5, CSS3, ES Modules, and Node.js serverless handlers backed by **Supabase** (PostgreSQL, Auth, Storage, RLS), **Razorpay** payments, SSR SEO catalog pages, and **Vercel** deployment support.
+
+---
+
+## Run commands
+
+Requires **Node.js >= 20** (run from `GoOrganic-main/`):
+
+```powershell
+# Start local development server (http://127.0.0.1:3000)
+npm run dev
+
+# Validate syntax across all JS modules, check client bundle for leaked secrets, and verify server pricing rules
+npm run typecheck
+
+# Run checks and build deployable static output into dist/
+npm run build
+
+# Serve the production build from dist/ (requires NODE_ENV=production and prior npm run build)
+npm start
+```
+
+> **Windows PowerShell note:** Use `;` instead of `&&` when chaining commands in PowerShell 5.1, or run each command separately.
 
 ---
 
 ## Quick start
 
-```bash
-npm run dev
-```
+1. Configure your environment variables in `.env` (use `.env.example` as reference).
+2. Run the database schema & seed script (`supabase/run_in_supabase.sql` or `supabase/migrations/0001`–`0004`) in your Supabase SQL Editor.
+3. Start the server:
+   ```powershell
+   npm run dev
+   ```
+4. Open [http://127.0.0.1:3000](http://127.0.0.1:3000):
+   - **Customer storefront & intro:** `/` or `/home`
+   - **Catalog / Category / Product SSR pages:** `/shop`, `/category/:slug`, `/product/:slug`
+   - **Checkout & delivery:** `/checkout`, `/delivery`
+   - **Admin portal:** `/admin` (or `admin.*` subdomain)
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Feature ownership and deployment configuration are in `ARCHITECTURE.md`.
-
-1. Browse the intro experience on `index.html`
-2. Sign in / sign up (client-side demo auth)
-3. You are redirected to `home.html#home` — the shopping experience
-
-Demo login accepts any email; signup requires a mobile number. Google sign-in is a mock that creates a demo user.
+> In local development (`NODE_ENV !== 'production'` on localhost), entering `dev` in the login/admin email field enables local developer sign-in. Production deployments on Vercel disable local dev bypass automatically.
 
 ---
 
 ## Project structure
 
 ```text
-goorganic-frontend/
-├── index.html                 # Intro + auth
-├── home.html                  # Post-login storefront
-├── checkout.html              # Payments teammate entry (/checkout)
-├── admin.html                 # Admin teammate entry (/admin)
-├── delivery.html              # Porter teammate entry (/delivery)
-├── api/                       # Node API handlers for Vercel and Render
-├── server/                    # Price book + request validation
-├── assets/images/
+GoOrganic-main/
+├── index.html                  # Landing intro + Supabase Auth (/ , /login, /signup)
+├── home.html                   # Storefront SPA (sliders, collections, search, cart, history, help)
+├── checkout.html               # Dedicated checkout & Razorpay payment page (/checkout)
+├── delivery.html               # Order & Porter delivery tracking (/delivery)
+├── admin.html                  # Admin portal: overview, orders, products, categories, inventory, dispatch, customizer
+├── privacy.html                # Privacy Policy (/privacy, /privacy-policy)
+├── terms.html                  # Terms & Conditions (/terms, /terms-and-conditions)
+├── cookies.html                # Cookie Policy (/cookies, /cookie-policy)
+├── refunds.html                # Refund & Shipping Policy (/refunds, /refund-policy, /shipping-policy)
+├── robots.txt                  # Search engine crawler directives
+├── vercel.json                 # Vercel preset ("framework": null), rewrites, and cache/security headers
+├── api/                        # 4 Vercel Serverless Function entrypoints (within Hobby 12-function cap)
+│   ├── router.js               # Unified API dispatcher for routes in server/routes/
+│   ├── catalog-page.js         # SSR HTML + SEO metadata for /shop, /category/:slug, /product/:slug
+│   ├── sitemap.js              # Dynamic XML sitemap (/sitemap.xml)
+│   └── checkout/
+│       └── verify-webhook.js   # Raw-body Razorpay webhook verifier (bodyParser: false)
+├── server/                     # Shared server logic and route handlers
+│   ├── catalog.js              # Delivery fee rules & pricing helpers (free >= ₹500, else ₹50)
+│   ├── http.js                 # JSON & raw-body request/response utilities
+│   ├── razorpay.js             # Razorpay REST & HMAC signature helpers
+│   ├── seo.js                  # Canonical origin resolution & Schema.org JSON-LD builders
+│   ├── supabase.js             # Supabase REST/RPC/Storage/Auth helpers & env loader
+│   ├── validate.js             # Request payload validation
+│   └── routes/                 # Individual API route modules dispatched by api/router.js
+├── supabase/
+│   ├── run_in_supabase.sql     # Combined SQL setup script
+│   └── migrations/             # Ordered schema, RLS, order RPCs, and catalog seed migrations
+├── scripts/
+│   ├── dev-server.mjs          # Local HTTP server with Vercel-compatible rewrites
+│   ├── typecheck.mjs           # Node syntax check, client secret scan, and pricing rule assertions
+│   └── build.mjs               # Prepares production static bundle in dist/
+├── assets/images/              # Store banners, hero slides, editorial visuals
+├── media/                      # Logos, favicon, and catalog workbook
 └── src/
-    ├── intro/                 # Intro controller
-    ├── auth/                  # Login styles
-    ├── storefront/            # Catalogue, shop state, storefront styles
-    ├── shared/                # Tokens, UI, layout, formatters, domain types
-    ├── cart/                  # Shared cart persistence
-    ├── checkout-payment/
-    ├── delivery-porter/
-    └── admin/
+    ├── intro/                  # Landing controller
+    ├── auth/                   # Auth styling
+    ├── storefront/             # Storefront UI, responsive layouts, catalog browser, search
+    ├── shared/                 # Design tokens, UI components, icons, Supabase client, SEO helpers
+    ├── cart/                   # Cart state & persistence
+    ├── checkout-payment/       # Payment flow & order status handling
+    ├── delivery-porter/        # Delivery tracker & Porter client
+    └── admin/                  # Admin dashboard, customizer, inventory, orders, category tools
 ```
 
 ---
 
-## Customer journey
+## API endpoints
 
-```text
-index.html (#home …) → #login / #signup → home.html#home
-                                              ├─ #shop / #shop?cat=oils
-                                              ├─ #wishlist  #cart
-                                              ├─ #history   #track
-                                              ├─ #help      #profile
-```
+Vercel maps all `/api/*` requests through 4 serverless functions ([vercel.json](vercel.json)):
 
-Authenticated pages on `home.html` require `localStorage['goorganic-user']`. Missing session redirects to `index.html#login`.
+| Entrypoint | Endpoints served | Purpose |
+| --- | --- | --- |
+| `api/router.js` | `/api/public-config`, `/api/catalog`, `/api/site-config`, `/api/location/reverse`, `/api/newsletter/subscribe`, `/api/orders/my-orders`, `/api/support/tickets` | Public config, live Supabase catalog, storefront CMS config, reverse-geocode GPS lookup, newsletter, orders, support |
+| `api/router.js` | `/api/admin/products`, `/api/admin/categories`, `/api/admin/inventory`, `/api/admin/orders`, `/api/admin/upload` | Admin CRUD, stock adjustments, order dispatch, Supabase Storage image uploads |
+| `api/router.js` | `/api/checkout/create-order`, `/api/checkout/verify-payment`, `/api/checkout/cancel-payment`, `/api/checkout/order-status` | Atomic server-priced Razorpay & COD order creation, verification, cancellation, status polling |
+| `api/router.js` | `/api/porter/get-quote`, `/api/porter/create-order` | Porter delivery quotes & dispatch |
+| `api/checkout/verify-webhook.js` | `/api/checkout/verify-webhook` | Razorpay signed webhook handler (`bodyParser: false`) |
+| `api/catalog-page.js` | `/shop`, `/category/:slug`, `/product/:slug`, `/api/catalog-page` | Server-rendered SEO catalog, category, and product pages |
+| `api/sitemap.js` | `/sitemap.xml`, `/api/sitemap` | Live XML sitemap backed by Supabase categories & products |
 
----
-
-## Post-login features
-
-| Area | Behaviour |
-|------|-----------|
-| **Header** | Brand, product search with suggestions, profile avatar, My Cart + quantity badge |
-| **Floating nav** | Home, Shop, Categories (dropdown of all 13), History, Help, Track Order, Wishlist |
-| **Home** | 3-slide hero, category discovery, featured, bestsellers, curated collections, journal & reels |
-| **Shop** | Sidebar filters (category, price, stock, offers, new, traditional), sort, grid/list, catalogue search |
-| **Product** | Detail modal with qty, wishlist, related products |
-| **Cart / Checkout** | Live totals; free delivery above ₹500 else ₹50; demo checkout + confirmation |
-| **Wishlist** | Persist per browser; add all / add individual |
-| **Orders** | Demo + local orders; search; View / Track / Buy Again / Modify → new cart |
-| **Track** | Order ID or select recent; timeline by status; Porter slot is pending (no fake partner data) |
-| **Help** | Distinct help search, FAQ categories, troubleshooting, contact card, support form + mailto draft |
-| **Profile** | Personal info, addresses, security (demo), notifications, privacy, activity |
-| **Newsletter / Footer** | Shared with intro page styling and store contact details |
+All product pricing is authoritative on the server via Supabase `public.products.price_inr` and `public.create_order_atomic` (free delivery from ₹500, otherwise ₹50); client-supplied prices are rejected.
 
 ---
 
-## Design system (inherited from intro)
+## Environment variables
 
-CSS variables in `src/shared/styles/base.css`:
+See `.env.example` for the full template. `.gitignore` excludes `.env`, `.env.*`, `node_modules/`, `dist/`, and `.vercel/`.
+
+| Variable | Required | Where used |
+| --- | --- | --- |
+| `FRONTEND_URL` | Yes | Public site origin (`https://goorganic.co.in` in production) |
+| `SITE_URL` | Production | Canonical URL & `/sitemap.xml` origin (`https://goorganic.co.in`) |
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Yes | Client/server Supabase publishable key |
+| `SUPABASE_SECRET_KEY` | Yes | Server-only Supabase secret key |
+| `RAZORPAY_KEY_ID` | Yes | Razorpay checkout key ID (`rzp_test_...` / `rzp_live_...`) |
+| `RAZORPAY_KEY_SECRET` | Yes | Server-only Razorpay secret |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional / Live | HMAC verification in `api/checkout/verify-webhook.js` |
+| `GA4_MEASUREMENT_ID` | Optional | Google Analytics 4 ID exposed by `/api/public-config` |
+| `PORTER_API_KEY`, `PORTER_API_BASE_URL` | Optional | Live Porter quote & dispatch integration |
+
+---
+
+## Deploy on Vercel
+
+This repository is configured for **Vercel Hobby or Pro** via [vercel.json](vercel.json) (`4` serverless functions total — within Vercel Hobby's 12-function limit).
+
+1. Import `goorganicstore/GoOrganic` on Vercel (`main` branch):
+   - **Framework Preset:** `Other`
+   - **Root Directory:** `./`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+   - **Node.js Version:** `20.x`
+2. Under **Project Settings → Environment Variables**, import or paste your production variables (e.g. from local git-ignored `.env.vercel`), ensuring:
+   - `NODE_ENV=production`
+   - `FRONTEND_URL=https://goorganic.co.in`
+   - `SITE_URL=https://goorganic.co.in`
+3. Attach custom domains (`goorganic.co.in`, `www.goorganic.co.in`, and optionally `admin.goorganic.co.in`) in Vercel and configure matching **Site URL** / **Redirect URLs** in Supabase Authentication settings.
+4. Set Razorpay's webhook target to `https://goorganic.co.in/api/checkout/verify-webhook`.
+
+---
+
+## Design system & additional docs
+
+CSS variables in [src/shared/styles/base.css](src/shared/styles/base.css):
 
 - `--forest: #173f2b` · `--deep: #102f20` · `--leaf: #6c8c53`
 - `--sage: #dce5d3` · `--cream: #f7f5ed` · `--paper: #fcfbf7`
 - `--ink: #1c2c22` · `--muted: #788076` · `--line: #e5e7df` · `--gold: #c89b4b`
 
-Fonts: **Playfair Display** (headlines), **DM Sans** (UI), **Outfit** (CTAs).
+Typography: **Playfair Display** (headlines), **DM Sans** (UI), **Outfit** (CTAs).
 
----
-
-## Data & storage
-
-| Key | Store | Purpose |
-|-----|-------|---------|
-| `goorganic-user` | localStorage | Auth session `{ name, email, phone }` |
-| `goorganic-cart` | localStorage | `{ [productId]: qty }` |
-| `goorganic-wishlist` | localStorage | `[productId, …]` |
-| `goorganic-orders` | localStorage | Customer-placed orders (plus `DEMO_ORDERS` in UI) |
-| `goo-addresses` | localStorage | Saved addresses |
-| `goo-notif-prefs` | localStorage | Notification toggles |
-| `goo-shop-view` | sessionStorage | `grid` \| `list` |
-| `goo-browsed` | sessionStorage | Recently viewed product IDs |
-
-Catalogue source of truth for the shopping SPA: `src/storefront/shop-data.js` (`GOORGANIC_CATEGORIES`, `GOORGANIC_PRODUCTS`). Server checkout prices live in `server/catalog.js`.
-
----
-
-## API integration notes
-
-The frontend is ready for a backend. Suggested contracts (not yet live — no `fetch` calls today):
-
-| Domain | Endpoints |
-|--------|-----------|
-| Products | `GET /api/categories`, `GET /api/products`, `GET /api/products/:id` |
-| Campaigns | `GET /api/campaigns/active` |
-| Customer | `GET/PUT /api/customers/me`, addresses CRUD |
-| Cart | `GET/POST/PUT/DELETE /api/cart…` |
-| Wishlist | `GET/POST/DELETE /api/wishlist…` |
-| Orders | `GET /api/orders/my-orders`, `GET /api/orders/:id`, `POST /api/orders` |
-| Delivery | `GET /api/delivery/:orderId/tracking` |
-| Support | `POST /api/support/tickets` |
-| Newsletter | `POST /api/newsletter/subscribe` |
-
-Wire these inside `ShopApp` / `shop-app.js` service helpers. Keep pricing and stock validation on the server for real checkout.
-
-**Placeholders (intentionally demo):**
-
-- Auth (no password verification / tokens)
-- Razorpay / UPI online payment
-- Porter live tracking credentials & partner details
-- Newsletter persistence
-- Support ticket API (form shows success toast; “Draft Email” opens mailto)
-
----
-
-## Testing checklist
-
-- [ ] Login / Google mock → lands on `home.html#home`
-- [ ] Floating nav + Categories dropdown → Shop with filter
-- [ ] Header search suggestions → product modal
-- [ ] Shop filters, price range, sort, grid/list, mobile filter drawer
-- [ ] Add to cart / wishlist across Home, Shop, modal
-- [ ] Cart qty, remove, checkout → order appears in History
-- [ ] Buy Again / Modify previous order
-- [ ] Track by ID and from History
-- [ ] Help search, FAQ accordion, draft email
-- [ ] Profile save, addresses, logout
-- [ ] Newsletter validation
-- [ ] Mobile: sticky header + nav, no horizontal overflow
-
----
-
-## Deploy on Render
-
-Create a **New Web Service** in Render and connect this repository. Use these settings:
-
-| Render setting | Value |
-| --- | --- |
-| Name | `goorganicstore` (or another available name) |
-| Branch | `main` |
-| Root Directory | Leave blank |
-| Language | Node |
-| Region | Oregon |
-| Instance Type | Free |
-| Build Command | `npm run build` |
-| Start Command | `npm start` |
-
-Add `NODE_ENV=production` under Environment Variables. The server listens on Render's `PORT`, serves the production build from `dist/`, and routes the existing checkout, Porter, and site-config API endpoints to their Node handlers.
-
-In the service's **Settings**, enable **Auto-Deploy: On Commit** for `main`. That setting belongs to the Render service dashboard; this repo does not include a Render Blueprint file. Render requires this one-time dashboard setup before it can deploy commits.
-
-Set server-only integration variables in the Render service's **Environment** settings when needed: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `PORTER_API_KEY`, and `PORTER_API_BASE_URL`. Never put secret values in frontend code or commit them. Without these values, the corresponding integration endpoints report that the service is not configured.
-
-The free web service can spin down when idle, so the first request after inactivity may be slow. Its filesystem is ephemeral: customizer settings written to `server/site-config.json` are not durable and can be lost when the service restarts or redeploys. Use an external database or object store before relying on persistent admin edits or order data.
-
----
-
-## Known limitations
-
-1. **Demo catalogue** — 23 products in `shop-data.js` (intro page still shows a smaller marketing set).
-2. **Client-only auth** — any credentials work; not production-secure.
-3. **No live payments / Porter** — UI states are honest placeholders.
-4. **Product imagery** — mostly Unsplash CDN URLs; local brand slides are under `assets/images/`.
-5. **Index `#shop` still exists** as a legacy guest/logged-in shop on the intro page; the primary shopping destination after login is `home.html`.
+Related project documentation:
+- [ARCHITECTURE.md](ARCHITECTURE.md)
+- [SUPABASE_ARCHITECTURE.md](SUPABASE_ARCHITECTURE.md)
+- [AUTH_SETUP_NEXT_STEPS.md](AUTH_SETUP_NEXT_STEPS.md)
+- [LEGAL_COMPLIANCE_CHECKLIST.md](LEGAL_COMPLIANCE_CHECKLIST.md)
+- [SEO_STRATEGY_AND_TRACKING.md](SEO_STRATEGY_AND_TRACKING.md)
 
 ---
 
 ## Store contact
 
 **GoOrganic**  
-No. GA/580, School Rd, Anna Nagar West Extn, Opposite to SBOA school, Chennai 600101.
+No. GA/580, School Road, Anna Nagar West Extension, Opp. SBOA School, Chennai 600101.
 
 Phone: +91 91760 28198 · Landline: 044 615 0609  
 Email: goorganic101@gmail.com  

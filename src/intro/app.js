@@ -6,7 +6,7 @@ let wishlist = JSON.parse(localStorage.getItem('goorganic-wishlist') || '[]');
 let authMode = 'signin', heroIndex = 0, heroTimer;
 const uiIcon = (name, size, cls) => (window.GoOrganicIcons ? window.GoOrganicIcons.svg(name, size, cls) : '');
 
-const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#eef2ea"/><circle cx="200" cy="145" r="46" fill="#dce5d3"/><path d="M200 118c18 10 26 28 18 46-12 6-28 2-36-10 2-18 8-28 18-36z" fill="#6c8c53"/></svg>');
+const FALLBACK_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#FFF8ED"/><circle cx="200" cy="145" r="46" fill="#E8F5EC"/><path d="M200 118c18 10 26 28 18 46-12 6-28 2-36-10 2-18 8-28 18-36z" fill="#36A968"/></svg>');
 
 function safeImgUrl(url) {
   const clean = String(url || '').trim();
@@ -570,13 +570,17 @@ if (backToTopBtn) {
 
   function syncNavFit() {
     const wasCollapsed = document.body.classList.contains('intro-nav-collapsed');
-    if (wasCollapsed) {
+    const wasOpen = nav.classList.contains('open');
+    if (wasCollapsed && !cachedNavWidth && window.innerWidth > 720) {
       document.body.classList.remove('intro-nav-collapsed');
       nav.classList.remove('open');
     }
 
-    const linkTotal = Array.from(nav.querySelectorAll('a.nav-link')).reduce((sum, el) => sum + el.offsetWidth + 32, 0);
-    if (linkTotal > 0) cachedNavWidth = linkTotal;
+    if (!cachedNavWidth && !document.body.classList.contains('intro-nav-collapsed')) {
+      const linkTotal = Array.from(nav.querySelectorAll('a.nav-link')).reduce((sum, el) => sum + el.offsetWidth + 32, 0);
+      if (linkTotal > 0) cachedNavWidth = linkTotal;
+    }
+
     const brand = header.querySelector('.brand');
     const actions = header.querySelector('.header-actions');
     const padSpace = 64;
@@ -586,6 +590,8 @@ if (backToTopBtn) {
     document.body.classList.toggle('intro-nav-collapsed', shouldCollapse);
     if (!shouldCollapse) {
       setDrawerOpen(false);
+    } else if (wasOpen && !nav.classList.contains('open')) {
+      nav.classList.add('open');
     }
   }
 

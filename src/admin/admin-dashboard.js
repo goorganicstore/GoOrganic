@@ -589,7 +589,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
                 <tr>
                   <td>
                     <div class="admin-product-cell">
-                      ${p.img ? `<img class="admin-product-thumb" src="${escapeHtml(p.img)}" alt="">` : '<div class="admin-product-thumb" style="display:grid;place-items:center;background:#eef2ea;color:#6c8c53;font-size:11px;">No img</div>'}
+                      ${p.img ? `<img class="admin-product-thumb" src="${escapeHtml(p.img)}" alt="">` : '<div class="admin-product-thumb" style="display:grid;place-items:center;background:#E8F5EC;color:#36A968;font-size:11px;">No img</div>'}
                       <div>
                         <strong>${escapeHtml(p.name)}</strong>
                         <span class="admin-subtext">${escapeHtml(p.id)} · ${escapeHtml(p.unit || '')}</span>
@@ -909,11 +909,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
                 <tr>
                   <td>
                     <div class="admin-product-cell">
-                      ${c.img ? `<img class="admin-product-thumb" src="${escapeHtml(c.img)}" alt="">` : '<div class="admin-product-thumb" style="display:grid;place-items:center;background:#eef2ea;color:#6c8c53;font-size:11px;">No img</div>'}
+                      ${c.img ? `<img class="admin-product-thumb" src="${escapeHtml(c.img)}" alt="">` : '<div class="admin-product-thumb" style="display:grid;place-items:center;background:#E8F5EC;color:#36A968;font-size:11px;">No img</div>'}
                       <div>
                         <strong>${escapeHtml(c.name)}</strong>
                         <span class="admin-subtext">
-                          <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${escapeHtml(c.color || '#6c8c53')};vertical-align:middle;margin-right:4px;"></span>
+                          <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${escapeHtml(c.color || '#36A968')};vertical-align:middle;margin-right:4px;"></span>
                           ${escapeHtml(c.id)}
                         </span>
                       </div>
@@ -1456,7 +1456,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
             </label>
             <label class="admin-field">
               <span>Accent Color</span>
-              <input name="color" type="color" value="${escapeHtml(existing && /^#[0-9a-f]{6}$/i.test(existing.color || '') ? existing.color : '#6c8c53')}" style="height:40px;padding:4px;">
+              <input name="color" type="color" value="${escapeHtml(existing && /^#[0-9a-f]{6}$/i.test(existing.color || '') ? existing.color : '#36A968')}" style="height:40px;padding:4px;">
             </label>
             <div class="admin-field is-full">
               <span>Upload Category Image (Supabase Storage)</span>
@@ -2069,7 +2069,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         id: sanitizeLine(fd.get('id'), 64).toLowerCase().replace(/[^a-z0-9-]/g, '-'),
         name: sanitizeLine(fd.get('name'), 80),
         sortOrder: Math.max(0, Number(fd.get('sortOrder')) || 0),
-        color: sanitizeLine(fd.get('color'), 20) || '#6c8c53',
+        color: sanitizeLine(fd.get('color'), 20) || '#36A968',
         img: sanitizeLine(fd.get('img'), 500),
         desc: sanitizeLine(fd.get('desc'), 300),
         isActive: fd.get('isActive') === 'on'

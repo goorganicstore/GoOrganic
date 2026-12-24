@@ -1,8 +1,8 @@
 /* Placeholder pages for teammate modules. Does not style the intro or storefront. */
 .extension-shell {
   min-height: 100vh;
-  background: var(--cream, #f7f5ed);
-  color: var(--ink, #1c2c22);
+  background: var(--cream, #FFF8ED);
+  color: var(--ink, #303A33);
   padding: 32px 6% 80px;
 }
 
@@ -21,8 +21,8 @@
 }
 
 .extension-card {
-  background: var(--paper, #fcfbf7);
-  border: 1px solid var(--line, #e5e7df);
+  background: var(--paper, #FFFFFF);
+  border: 1px solid var(--line, #DCE8DF);
   border-radius: 18px;
   padding: 22px;
   max-width: 760px;
@@ -30,7 +30,7 @@
 
 .extension-card p,
 .extension-card li {
-  color: var(--muted, #788076);
+  color: var(--muted, #5A665E);
   line-height: 1.55;
 }
 
