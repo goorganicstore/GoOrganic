@@ -1,6 +1,7 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { requireAdmin, supabaseRest, supabaseRpc, mapDbOrder } from '../../supabase.js';
 import { getRazorpayConfig, refundRazorpayPayment } from '../../razorpay.js';
+import { notifyCustomerRefund } from '../../notify.js';
 
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'cod'];
@@ -15,7 +16,7 @@ export default async function handler(req, res) {
       const [rows, profileRows] = await Promise.all([
         supabaseRest('orders', {
           query: {
-            select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(provider,quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta)',
+            select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,updated_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(provider,quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta),payments(id,provider,gateway_payment_id,amount_paise,status,raw_payload,updated_at)',
             order: 'created_at.desc'
           },
           useSecret: true
@@ -107,10 +108,33 @@ export default async function handler(req, res) {
             query: { id: `eq.${payRow.id}` },
             body: {
               status: 'refunded',
-              raw_payload: refundRes
+              raw_payload: {
+                ...(refundRes && typeof refundRes === 'object' ? refundRes : {}),
+                adminRefundMeta: {
+                  reason: refundReason,
+                  gatewayRefundId,
+                  initiatedAt: new Date().toISOString()
+                }
+              }
             },
             useSecret: true
           });
+        } else if (payRow) {
+          await supabaseRest('payments', {
+            method: 'PATCH',
+            query: { id: `eq.${payRow.id}` },
+            body: {
+              status: 'refunded',
+              raw_payload: {
+                adminRefundMeta: {
+                  reason: refundReason,
+                  gatewayRefundId: null,
+                  initiatedAt: new Date().toISOString()
+                }
+              }
+            },
+            useSecret: true
+          }).catch(() => {});
         }
 
         await supabaseRpc('cancel_order_and_restore_stock', { p_order_id: orderId }, { useSecret: true });
@@ -215,7 +239,7 @@ export default async function handler(req, res) {
 
       const updatedRows = await supabaseRest('orders', {
         query: {
-          select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(provider,quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta)',
+          select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,updated_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(provider,quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta),payments(id,provider,gateway_payment_id,amount_paise,status,raw_payload,updated_at)',
           id: `eq.${orderId}`
         },
         useSecret: true
@@ -225,12 +249,23 @@ export default async function handler(req, res) {
         return sendJson(res, 404, { error: 'Order not found' });
       }
 
+      let customerNotified = null;
+      if (action === 'refund' || paymentStatus === 'refunded') {
+        customerNotified = await notifyCustomerRefund({
+          order: updatedOrder,
+          amountInr: updatedOrder.refund?.amountInr ?? updatedOrder.total,
+          reason: updatedOrder.refund?.reason || refundReason,
+          gatewayRefundId: updatedOrder.refund?.gatewayRefundId || gatewayRefundId
+        });
+      }
+
       return sendJson(res, 200, {
         ok: true,
         orderId,
         status: updatedOrder.status,
         paymentStatus: updatedOrder.paymentStatus,
         gatewayRefundId,
+        customerNotified,
         order: updatedOrder
       });
     }

@@ -2184,10 +2184,14 @@ export async function mountAdminDashboard(root, user, options = {}) {
           pickNextRandomToneIndex();
           syncSoundBadges();
         }
+        const notified = res.customerNotified || {};
+        const notifyNote = notified.emailSent
+          ? 'Customer notified via email & storefront alert.'
+          : 'Customer notified on storefront Order History & Tracking.';
         showToast(
           res.gatewayRefundId
-            ? `Razorpay refund ${res.gatewayRefundId} issued & order ${order.id} cancelled`
-            : `Order ${order.id} cancelled & marked refunded`
+            ? `Razorpay refund ${res.gatewayRefundId} issued for ${order.id}. ${notifyNote}`
+            : `Order ${order.id} cancelled & marked refunded. ${notifyNote}`
         );
         await refreshAllData(true);
       } catch (err) {

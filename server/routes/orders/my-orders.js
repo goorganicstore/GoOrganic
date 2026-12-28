@@ -8,7 +8,7 @@ export default async function handler(req, res) {
     const auth = await requireUser(req);
     const rows = await supabaseRest('orders', {
       query: {
-        select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta)',
+        select: 'id,user_id,status,payment_method,payment_status,subtotal_inr,delivery_fee_inr,total_inr,customer_name,customer_email,customer_phone,delivery_address,created_at,updated_at,order_items(product_id,product_name,unit,unit_price_inr,quantity,line_total_inr,note),deliveries(quote_id,partner_order_id,tracking_id,tracking_url,status,fare_inr,eta),payments(id,provider,gateway_payment_id,amount_paise,status,raw_payload,updated_at)',
         user_id: `eq.${auth.user.id}`,
         order: 'created_at.desc'
       },

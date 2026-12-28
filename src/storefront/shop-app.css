@@ -6960,6 +6960,95 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 .order-pay-pill.is-failed { background: #fdecea; color: #E88A3C; border: 1px solid #f4cbc6; }
 .order-pay-pill.is-refunded { background: #eff3f9; color: #2f5484; border: 1px solid #cfdced; }
 
+.order-refund-notice {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eff3f9;
+  border: 1px solid #c6d7ec;
+  color: #1f3b61;
+  font-size: 0.84rem;
+}
+
+.order-refund-notice__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.order-refund-notice__ref {
+  font-family: monospace;
+  font-size: 0.78rem;
+  background: #FFFFFF;
+  border: 1px solid #cfdced;
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.order-refund-notice p {
+  margin: 3px 0 0;
+  line-height: 1.45;
+}
+
+.customer-refund-toast-card {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 1400;
+  width: min(390px, calc(100vw - 24px));
+  background: #FFFFFF;
+  border: 2px solid #2f5484;
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: 0 22px 48px rgba(18, 43, 74, 0.22);
+}
+
+.customer-refund-toast-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.customer-refund-close {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  font-size: 22px;
+  line-height: 1;
+  color: #5A665E;
+  cursor: pointer;
+}
+
+.customer-refund-toast-card h3 {
+  margin: 0 0 4px;
+  font-size: 1.08rem;
+  color: #075C35;
+}
+
+.customer-refund-sub {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: #303A33;
+}
+
+.customer-refund-meta {
+  margin: 0 0 5px;
+  font-size: 0.82rem;
+  color: #4E5A4D;
+  line-height: 1.45;
+}
+
+.customer-refund-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .order-more-chip {
   display: inline-flex;
   align-items: center;

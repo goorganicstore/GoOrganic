@@ -328,10 +328,18 @@ export function mapDbOrder(row) {
       }))
     : [];
   const delivery = Array.isArray(row.deliveries) ? row.deliveries[0] : row.deliveries;
+  const paymentRows = Array.isArray(row.payments) ? row.payments : (row.payments ? [row.payments] : []);
+  const latestRefundPayment = paymentRows.find((p) => p && String(p.status || '').toLowerCase() === 'refunded') || paymentRows[0] || null;
+  const refundRaw = latestRefundPayment && typeof latestRefundPayment.raw_payload === 'object' ? latestRefundPayment.raw_payload : null;
+  const refundMeta = refundRaw && typeof refundRaw.adminRefundMeta === 'object' ? refundRaw.adminRefundMeta : null;
   const addr = row.delivery_address || {};
   const formattedAddress = typeof addr === 'string'
     ? addr
     : [addr.line1, addr.line2, addr.city, addr.state, addr.pincode].filter(Boolean).join(', ');
+
+  const isRefunded = String(row.payment_status || '').toLowerCase() === 'refunded' ||
+    String(latestRefundPayment?.status || '').toLowerCase() === 'refunded';
+  const gatewayRefundId = refundMeta?.gatewayRefundId || (refundRaw && typeof refundRaw.id === 'string' && refundRaw.id.startsWith('rfnd_') ? refundRaw.id : null);
 
   return {
     id: row.id,
@@ -349,6 +357,17 @@ export function mapDbOrder(row) {
     deliveryAddress: formattedAddress,
     deliveryAddressObj: addr,
     items,
+    refund: isRefunded
+      ? {
+          amountInr: latestRefundPayment?.amount_paise != null ? Math.round(Number(latestRefundPayment.amount_paise) / 100) : Number(row.total_inr),
+          reason: refundMeta?.reason || (refundRaw?.notes && refundRaw.notes.reason) || 'Refund initiated by GoOrganic Store',
+          gatewayRefundId: gatewayRefundId || null,
+          initiatedAt: refundMeta?.initiatedAt || latestRefundPayment?.updated_at || row.updated_at || row.created_at,
+          timeline: String(row.payment_method || '').toLowerCase() === 'cod'
+            ? 'Order cancelled — no payment collected.'
+            : '5–7 business days to your original UPI, card, or bank account.'
+        }
+      : null,
     porter: delivery
       ? {
           provider: delivery.provider || 'porter',
