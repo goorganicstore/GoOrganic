@@ -1297,7 +1297,209 @@
   border-top: 1px solid var(--line);
 }
 
+.admin-incoming-backdrop {
+  z-index: 1200;
+  background: rgba(15, 29, 20, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.admin-incoming-modal {
+  width: min(640px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border: 2px solid #E88A3C;
+  border-radius: 20px;
+  padding: 22px 24px;
+  box-shadow: 0 28px 60px rgba(7, 92, 53, 0.28);
+  animation: adminAlertSlide 0.24s ease-out;
+}
+
+@keyframes adminAlertSlide {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.admin-incoming-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.admin-incoming-badge-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-incoming-ring-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #E88A3C;
+  box-shadow: 0 0 0 0 rgba(232, 138, 60, 0.7);
+  animation: adminRingPulse 1.15s infinite;
+}
+
+@keyframes adminRingPulse {
+  0% { box-shadow: 0 0 0 0 rgba(232, 138, 60, 0.7); }
+  70% { box-shadow: 0 0 0 11px rgba(232, 138, 60, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(232, 138, 60, 0); }
+}
+
+.admin-incoming-kicker {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #D95D24;
+}
+
+.admin-incoming-audio-warn {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px dashed #E88A3C;
+  background: #FFF8ED;
+  color: #9A4A12;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.admin-incoming-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #F4F9F5;
+  border: 1px solid #DCE8DF;
+  margin-bottom: 14px;
+}
+
+.admin-incoming-summary h2 {
+  margin: 0 0 2px;
+  font-size: 1.25rem;
+  color: #075C35;
+}
+
+.admin-incoming-total {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #075C35;
+  margin-bottom: 4px;
+}
+
+.admin-incoming-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-incoming-card {
+  border: 1px solid #DCE8DF;
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: #FFFFFF;
+}
+
+.admin-incoming-card strong {
+  display: block;
+  color: #0F1D14;
+  margin-bottom: 4px;
+}
+
+.admin-incoming-card p {
+  margin: 0 0 4px;
+  font-size: 0.84rem;
+  color: #4E5A4D;
+}
+
+.admin-incoming-label {
+  display: block;
+  font-size: 0.71rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #089048;
+  margin-bottom: 6px;
+}
+
+.admin-incoming-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.admin-incoming-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: #1F2D23;
+}
+
+.admin-incoming-fees {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #DCE8DF;
+  font-size: 0.78rem;
+  color: #5A665E;
+}
+
+.admin-incoming-refund-box {
+  background: #FFF5F5;
+  border: 1px solid #F3C2C2;
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-incoming-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.admin-incoming-actions .admin-btn-primary {
+  padding: 11px 18px;
+  font-size: 0.92rem;
+}
+
 @media (max-width: 640px) {
+  .admin-incoming-modal {
+    padding: 16px 14px;
+    border-radius: 16px;
+  }
+
+  .admin-incoming-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-incoming-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
   .admin-body input,
   .admin-body select,
   .admin-body textarea {

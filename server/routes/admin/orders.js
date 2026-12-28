@@ -1,5 +1,6 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { requireAdmin, supabaseRest, supabaseRpc, mapDbOrder } from '../../supabase.js';
+import { getRazorpayConfig, refundRazorpayPayment } from '../../razorpay.js';
 
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'cod'];
@@ -48,29 +49,82 @@ export default async function handler(req, res) {
         return sendJson(res, 400, { error: 'orderId is required' });
       }
 
+      const action = body.action !== undefined ? String(body.action).trim().toLowerCase() : undefined;
       const status = body.status !== undefined ? String(body.status).trim() : undefined;
       const paymentStatus = body.paymentStatus !== undefined ? String(body.paymentStatus).trim().toLowerCase() : undefined;
+      const refundReason = body.refundReason !== undefined ? String(body.refundReason).trim().slice(0, 200) : 'Refund offered by store admin';
       const dispatch = body.dispatch && typeof body.dispatch === 'object' ? body.dispatch : null;
 
+      if (action && !['accept', 'refund'].includes(action)) {
+        return sendJson(res, 400, { error: 'Invalid order action' });
+      }
       if (status !== undefined && !ORDER_STATUSES.includes(status)) {
         return sendJson(res, 400, { error: 'Invalid order status' });
       }
       if (paymentStatus !== undefined && !PAYMENT_STATUSES.includes(paymentStatus)) {
         return sendJson(res, 400, { error: 'Invalid payment status' });
       }
-      if (status === undefined && paymentStatus === undefined && !dispatch) {
-        return sendJson(res, 400, { error: 'Provide status, paymentStatus, or dispatch updates' });
+      if (!action && status === undefined && paymentStatus === undefined && !dispatch) {
+        return sendJson(res, 400, { error: 'Provide action, status, paymentStatus, or dispatch updates' });
       }
 
-      if (status === 'Cancelled') {
+      let gatewayRefundId = null;
+      if (action === 'refund') {
+        const payRows = await supabaseRest('payments', {
+          query: {
+            select: 'id,provider,gateway_payment_id,amount_paise,status',
+            order_id: `eq.${orderId}`,
+            order: 'created_at.desc',
+            limit: 1
+          },
+          useSecret: true
+        }).catch(() => []);
+        const payRow = Array.isArray(payRows) && payRows[0] ? payRows[0] : null;
+        if (payRow && payRow.gateway_payment_id && payRow.status === 'captured') {
+          const rpConfig = getRazorpayConfig();
+          if (!rpConfig.hasCheckout) {
+            return sendJson(res, 503, { error: 'Razorpay credentials are not configured on the server to process refund' });
+          }
+          const refundRes = await refundRazorpayPayment(
+            payRow.gateway_payment_id,
+            {
+              amountPaise: payRow.amount_paise,
+              notes: { orderId, reason: refundReason }
+            },
+            rpConfig
+          );
+          gatewayRefundId = refundRes.id || null;
+          await supabaseRest('payments', {
+            method: 'PATCH',
+            query: { id: `eq.${payRow.id}` },
+            body: {
+              status: 'refunded',
+              raw_payload: refundRes
+            },
+            useSecret: true
+          });
+        }
+
+        await supabaseRpc('cancel_order_and_restore_stock', { p_order_id: orderId }, { useSecret: true });
+        await supabaseRest('orders', {
+          method: 'PATCH',
+          query: { id: `eq.${orderId}` },
+          body: { payment_status: 'refunded' },
+          useSecret: true
+        });
+      }
+
+      if (action !== 'refund' && status === 'Cancelled') {
         await supabaseRpc('cancel_order_and_restore_stock', { p_order_id: orderId }, { useSecret: true });
       }
 
       const orderPatch = {};
-      if (status !== undefined && status !== 'Cancelled') {
+      if (action === 'accept') {
+        orderPatch.status = 'Processing';
+      } else if (action !== 'refund' && status !== undefined && status !== 'Cancelled') {
         orderPatch.status = status;
       }
-      if (paymentStatus !== undefined) {
+      if (action !== 'refund' && paymentStatus !== undefined) {
         orderPatch.payment_status = paymentStatus;
       }
 
@@ -138,6 +192,7 @@ export default async function handler(req, res) {
         orderId,
         status: updatedOrder.status,
         paymentStatus: updatedOrder.paymentStatus,
+        gatewayRefundId,
         order: updatedOrder
       });
     }

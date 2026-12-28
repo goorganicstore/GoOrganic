@@ -87,6 +87,20 @@ export async function updateAdminOrder(orderId, patch = {}) {
   });
 }
 
+export async function acceptAdminOrder(orderId) {
+  return apiRequest('/api/admin/orders', {
+    method: 'PATCH',
+    body: { orderId, action: 'accept' }
+  });
+}
+
+export async function refundAdminOrder(orderId, refundReason = '') {
+  return apiRequest('/api/admin/orders', {
+    method: 'PATCH',
+    body: { orderId, action: 'refund', refundReason }
+  });
+}
+
 export async function uploadAdminImage(file, bucket = 'product-images') {
   const base64Data = await new Promise((resolve, reject) => {
     const reader = new FileReader();

@@ -132,3 +132,21 @@ export async function captureRazorpayPayment(paymentId, amountPaise, config = ge
     config
   );
 }
+
+export async function refundRazorpayPayment(paymentId, { amountPaise, notes } = {}, config = getRazorpayConfig()) {
+  const body = {};
+  if (Number.isFinite(Number(amountPaise)) && Number(amountPaise) > 0) {
+    body.amount = Math.round(Number(amountPaise));
+  }
+  if (notes && typeof notes === 'object') {
+    body.notes = notes;
+  }
+  return razorpayRequest(
+    `payments/${encodeURIComponent(paymentId)}/refund`,
+    {
+      method: 'POST',
+      body
+    },
+    config
+  );
+}
