@@ -194,10 +194,77 @@ export async function mountAdminDashboard(root, user, options = {}) {
   let orderPollTimer = null;
   let isPollingOrders = false;
 
-  // Web Audio ringtone synthesizer — loops until admin accepts or refunds incoming order
+  // Web Audio ringtone synthesizer — 4 rotating melodies that play until admin accepts or refunds
+  const ORDER_RINGTONES = [
+    {
+      name: 'Harvest Bell',
+      wave: 'triangle',
+      gain: 0.24,
+      notes: [
+        [523.25, 0.0, 0.14],
+        [659.25, 0.12, 0.14],
+        [783.99, 0.24, 0.16],
+        [1046.5, 0.38, 0.22],
+        [783.99, 0.66, 0.14],
+        [1046.5, 0.80, 0.28]
+      ]
+    },
+    {
+      name: 'Morning Marimba',
+      wave: 'sine',
+      gain: 0.28,
+      notes: [
+        [587.33, 0.0, 0.13],
+        [739.99, 0.11, 0.13],
+        [880.0, 0.22, 0.14],
+        [1174.66, 0.34, 0.22],
+        [880.0, 0.60, 0.13],
+        [739.99, 0.72, 0.13],
+        [1174.66, 0.86, 0.26]
+      ]
+    },
+    {
+      name: 'Counter Ring',
+      wave: 'triangle',
+      gain: 0.25,
+      notes: [
+        [987.77, 0.0, 0.09],
+        [1318.51, 0.10, 0.11],
+        [987.77, 0.26, 0.09],
+        [1318.51, 0.36, 0.16],
+        [987.77, 0.62, 0.09],
+        [1318.51, 0.72, 0.18]
+      ]
+    },
+    {
+      name: 'Golden Chime',
+      wave: 'sine',
+      gain: 0.26,
+      notes: [
+        [440.0, 0.0, 0.16],
+        [554.37, 0.14, 0.16],
+        [659.25, 0.28, 0.18],
+        [880.0, 0.44, 0.24],
+        [1108.73, 0.70, 0.32]
+      ]
+    }
+  ];
+
   let audioCtx = null;
   let ringInterval = null;
   let activeNodes = [];
+  let activeToneIdx = Math.floor(Math.random() * ORDER_RINGTONES.length);
+  let ringBurstCount = 0;
+
+  function pickNextRandomToneIndex() {
+    if (ORDER_RINGTONES.length <= 1) return 0;
+    let next = activeToneIdx;
+    while (next === activeToneIdx) {
+      next = Math.floor(Math.random() * ORDER_RINGTONES.length);
+    }
+    activeToneIdx = next;
+    return next;
+  }
 
   function ensureAudioContext() {
     if (audioCtx) return audioCtx;
@@ -231,23 +298,22 @@ export async function mountAdminDashboard(root, user, options = {}) {
       return;
     }
     state.audioBlocked = false;
-    // Two-bar bright storefront bell pattern (C5-E5-G5-C6, repeated)
-    const notes = [
-      [523.25, 0.0, 0.14],
-      [659.25, 0.12, 0.14],
-      [783.99, 0.24, 0.16],
-      [1046.5, 0.38, 0.22],
-      [783.99, 0.66, 0.14],
-      [1046.5, 0.80, 0.28]
-    ];
+
+    if (ringBurstCount > 0 && ringBurstCount % 2 === 0) {
+      pickNextRandomToneIndex();
+      syncSoundBadges();
+    }
+    ringBurstCount += 1;
+
+    const tone = ORDER_RINGTONES[activeToneIdx] || ORDER_RINGTONES[0];
     const baseTime = ctx.currentTime + 0.02;
-    for (const [freq, offset, dur] of notes) {
+    for (const [freq, offset, dur] of tone.notes) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = tone.wave || 'triangle';
       osc.frequency.setValueAtTime(freq, baseTime + offset);
       gain.gain.setValueAtTime(0.0001, baseTime + offset);
-      gain.gain.exponentialRampToValueAtTime(0.24, baseTime + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(tone.gain || 0.24, baseTime + offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, baseTime + offset + dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -261,6 +327,8 @@ export async function mountAdminDashboard(root, user, options = {}) {
   function startOrderRingtone() {
     state.ringtoneActive = true;
     state.ringtoneSilenced = false;
+    ringBurstCount = 0;
+    pickNextRandomToneIndex();
     const ctx = ensureAudioContext();
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().then(() => {
@@ -311,6 +379,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
     const audioWarn = layer ? layer.querySelector('#incomingAudioWarnBtn') : null;
     if (audioWarn) {
       audioWarn.hidden = !state.audioBlocked || state.ringtoneSilenced;
+    }
+    const toneNameEl = layer ? layer.querySelector('#incomingTonePill') : null;
+    const activeTone = ORDER_RINGTONES[activeToneIdx] || ORDER_RINGTONES[0];
+    if (toneNameEl && activeTone) {
+      toneNameEl.textContent = `Tone: ${activeTone.name}`;
     }
     const pill = root.querySelector('#soundReadyPill');
     if (pill) {
@@ -1934,6 +2007,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <div class="admin-incoming-badge-row">
               <span class="admin-incoming-ring-dot" aria-hidden="true"></span>
               <span class="admin-incoming-kicker">NEW ORDER ARRIVED · ${order.isTestAlert ? 'TEST PREVIEW' : 'ACTION REQUIRED'}</span>
+              <span class="admin-pill admin-pill-muted" id="incomingTonePill">Tone: ${escapeHtml((ORDER_RINGTONES[activeToneIdx] || ORDER_RINGTONES[0]).name)}</span>
               ${totalQueued > 1 ? `<span class="admin-pill admin-pill-amber">1 of ${totalQueued} waiting</span>` : ''}
             </div>
             <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="incomingMuteBtn">
