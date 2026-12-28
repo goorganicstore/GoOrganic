@@ -882,11 +882,43 @@ function formatOrderDateIN(raw) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+function getOrderedCategories() {
+  const tops = GOORGANIC_CATEGORIES.filter(c => !c.parentId);
+  const childrenByParent = new Map();
+  const knownTopIds = new Set(tops.map(c => c.id));
+  const orphans = [];
+
+  for (const c of GOORGANIC_CATEGORIES) {
+    if (!c.parentId) continue;
+    if (knownTopIds.has(c.parentId)) {
+      if (!childrenByParent.has(c.parentId)) childrenByParent.set(c.parentId, []);
+      childrenByParent.get(c.parentId).push(c);
+    } else {
+      orphans.push(c);
+    }
+  }
+
+  const ordered = [];
+  for (const top of tops) {
+    ordered.push(top);
+    const kids = childrenByParent.get(top.id) || [];
+    for (const kid of kids) ordered.push(kid);
+  }
+  for (const orphan of orphans) ordered.push(orphan);
+  return ordered;
+}
+
 function getCategoryCountMap() {
-  const counts = {};
+  const direct = {};
   for (let i = 0; i < GOORGANIC_PRODUCTS.length; i++) {
     const cid = GOORGANIC_PRODUCTS[i].categoryId;
-    counts[cid] = (counts[cid] || 0) + 1;
+    direct[cid] = (direct[cid] || 0) + 1;
+  }
+  const counts = { ...direct };
+  for (const c of GOORGANIC_CATEGORIES) {
+    if (c.parentId) {
+      counts[c.parentId] = (counts[c.parentId] || 0) + (direct[c.id] || 0);
+    }
   }
   return counts;
 }
@@ -897,9 +929,22 @@ function populateCatDropdown(filterTerm = '') {
   if (!grid) return;
   grid.classList.add('cat-dropdown__grid');
   const clean = String(filterTerm || '').trim();
-  const list = clean && window.GoOrganicSearch
-    ? window.GoOrganicSearch.searchCategories(GOORGANIC_CATEGORIES, clean)
-    : GOORGANIC_CATEGORIES.filter(c => !clean || c.name.toLowerCase().includes(clean.toLowerCase()));
+  const ordered = getOrderedCategories();
+  const catNameById = new Map(GOORGANIC_CATEGORIES.map(c => [c.id, c.name]));
+  let list;
+  if (!clean) {
+    list = ordered;
+  } else if (window.GoOrganicSearch) {
+    const matched = window.GoOrganicSearch.searchCategories(ordered, clean);
+    const matchedIds = new Set(matched.map(c => c.id));
+    list = ordered.filter(c => matchedIds.has(c.id) || (c.parentId && matchedIds.has(c.parentId)));
+  } else {
+    const ql = clean.toLowerCase();
+    list = ordered.filter(c => {
+      const parentName = c.parentId ? (catNameById.get(c.parentId) || '') : '';
+      return c.name.toLowerCase().includes(ql) || parentName.toLowerCase().includes(ql);
+    });
+  }
   const counts = getCategoryCountMap();
   if (countEl) {
     countEl.textContent = list.length + ' of ' + GOORGANIC_CATEGORIES.length + ' collections';
@@ -921,10 +966,11 @@ function populateCatDropdown(filterTerm = '') {
     const n = counts[c.id] || 0;
     const isActive = ShopApp.activeView === 'category' && UI.currentCategoryId === c.id;
     const dotColor = c.color || '#36A968';
+    const parentName = c.parentId ? (catNameById.get(c.parentId) || '') : '';
     return (
-      '<button type="button" class="cat-dir-item' + (isActive ? ' is-active' : '') + '" data-cat-id="' + esc(c.id) + '">' +
+      '<button type="button" class="cat-dir-item' + (c.parentId ? ' is-subcat' : '') + (isActive ? ' is-active' : '') + '" data-cat-id="' + esc(c.id) + '">' +
         '<span class="cat-dir-dot" style="background:' + esc(dotColor) + '"></span>' +
-        '<span class="cat-dir-name">' + esc(c.name) + '</span>' +
+        '<span class="cat-dir-name">' + (c.parentId ? '<span class="cat-dir-subprefix">↳</span> ' : '') + esc(c.name) + (parentName ? '<small class="cat-dir-parent"> in ' + esc(parentName) + '</small>' : '') + '</span>' +
         '<span class="cat-dir-count">' + n + '</span>' +
       '</button>'
     );
@@ -934,9 +980,9 @@ function populateCatDropdown(filterTerm = '') {
   if (sideCatList && !clean) {
     sideCatList.innerHTML =
       '<button type="button" class="side-nav-cat-link" data-all-products-cat="1">All Products (' + GOORGANIC_PRODUCTS.length + ')</button>' +
-      GOORGANIC_CATEGORIES.map(c => {
+      ordered.map(c => {
         const n = counts[c.id] || 0;
-        return '<button type="button" class="side-nav-cat-link" data-cat-id="' + esc(c.id) + '"><span>' + esc(c.name) + '</span><span>' + n + '</span></button>';
+        return '<button type="button" class="side-nav-cat-link' + (c.parentId ? ' is-subcat' : '') + '" data-cat-id="' + esc(c.id) + '"><span>' + (c.parentId ? '↳ ' : '') + esc(c.name) + '</span><span>' + n + '</span></button>';
       }).join('');
   }
 }
@@ -1092,7 +1138,8 @@ function selectCategory(catId) {
 }
 
 function getCategoryFilteredProducts(catId) {
-  let list = GOORGANIC_PRODUCTS.filter(p => p.categoryId === catId);
+  const scopeIds = ShopApp.getCategoryScopeIds(catId);
+  let list = GOORGANIC_PRODUCTS.filter(p => scopeIds.has(p.categoryId));
   const q = String(UI.categorySearch || '').trim();
   if (q) {
     if (window.GoOrganicSearch) {
@@ -1135,7 +1182,8 @@ function renderCategoryProductsGrid(catId) {
   const wrap = document.getElementById('catPageProducts');
   const countNote = document.getElementById('catPageResultCount');
   if (!wrap) return;
-  const totalInCat = GOORGANIC_PRODUCTS.filter(p => p.categoryId === catId).length;
+  const scopeIds = ShopApp.getCategoryScopeIds(catId);
+  const totalInCat = GOORGANIC_PRODUCTS.filter(p => scopeIds.has(p.categoryId)).length;
   const results = getCategoryFilteredProducts(catId);
   if (countNote) {
     countNote.textContent = 'Showing ' + results.length + ' of ' + totalInCat + (totalInCat === 1 ? ' item' : ' items');
@@ -1158,6 +1206,63 @@ function renderCategoryProductsGrid(catId) {
     }
     return;
   }
+  const childCats = GOORGANIC_CATEGORIES.filter(c => c.parentId === catId);
+  if (childCats.length) {
+    const groups = [];
+    for (const sub of childCats) {
+      const subItems = results.filter(p => p.categoryId === sub.id);
+      if (subItems.length) {
+        groups.push({ cat: sub, items: subItems });
+      }
+    }
+    const childIdSet = new Set(childCats.map(c => c.id));
+    const directItems = results.filter(p => !childIdSet.has(p.categoryId));
+    if (directItems.length) {
+      const parentCat = GOORGANIC_CATEGORIES.find(c => c.id === catId);
+      groups.push({
+        cat: {
+          id: catId,
+          name: parentCat ? 'More from ' + parentCat.name : 'Other Items',
+          desc: '',
+          img: parentCat ? parentCat.img : ''
+        },
+        items: directItems,
+        isDirect: true
+      });
+    }
+    wrap.innerHTML = groups.map(group => {
+      const countTxt = group.items.length + (group.items.length === 1 ? ' item' : ' items');
+      const itemsHtml = UI.shopViewMode === 'list'
+        ? '<div class="products-list">' + group.items.map(productListItemHTML).join('') + '</div>'
+        : '<div class="products-grid">' + group.items.map(productCardHTML).join('') + '</div>';
+      return (
+        '<section class="cat-subcat-group" id="subcat-sec-' + esc(group.cat.id) + '" aria-label="' + esc(group.cat.name) + '">' +
+          '<div class="cat-subcat-group__head">' +
+            '<div class="cat-subcat-group__title-wrap">' +
+              (group.cat.img ? '<img class="cat-subcat-group__img" src="' + esc(safeImgUrl(group.cat.img)) + '" alt="" loading="lazy">' : '') +
+              '<div>' +
+                '<div class="cat-subcat-group__title-row">' +
+                  '<h3>' + esc(group.cat.name) + '</h3>' +
+                  '<span class="cat-subcat-group__count">' + countTxt + '</span>' +
+                '</div>' +
+                (group.cat.desc ? '<p class="cat-subcat-group__desc">' + esc(group.cat.desc) + '</p>' : '') +
+              '</div>' +
+            '</div>' +
+            (!group.isDirect
+              ? '<button type="button" class="text-link cat-subcat-group__link" data-cat-switch="' + esc(group.cat.id) + '">View only ' + esc(group.cat.name) + ' →</button>'
+              : '') +
+          '</div>' +
+          itemsHtml +
+        '</section>'
+      );
+    }).join('');
+    wrap.querySelectorAll('[data-cat-switch]').forEach(btn => {
+      btn.addEventListener('click', () => selectCategory(btn.getAttribute('data-cat-switch')));
+    });
+    ShopApp._updateWishlistUI();
+    return;
+  }
+
   wrap.innerHTML = UI.shopViewMode === 'list'
     ? '<div class="products-list">' + results.map(productListItemHTML).join('') + '</div>'
     : '<div class="products-grid">' + results.map(productCardHTML).join('') + '</div>';
@@ -1187,8 +1292,38 @@ function renderCategoryPage(catId) {
       url: window.location.origin + '/category/' + encodeURIComponent(cat.id)
     }
   });
-  const allCatProducts = GOORGANIC_PRODUCTS.filter(p => p.categoryId === cat.id);
+  const scopeIds = ShopApp.getCategoryScopeIds(cat.id);
+  const allCatProducts = GOORGANIC_PRODUCTS.filter(p => scopeIds.has(p.categoryId));
   const inStockCount = allCatProducts.filter(p => p.inStock !== false).length;
+  const parentCat = cat.parentId ? GOORGANIC_CATEGORIES.find(c => c.id === cat.parentId) || null : null;
+  const childCats = GOORGANIC_CATEGORIES.filter(c => c.parentId === cat.id);
+  const siblingCats = parentCat ? GOORGANIC_CATEGORIES.filter(c => c.parentId === parentCat.id) : [];
+  const subSectionCats = childCats.length ? childCats : siblingCats;
+  const counts = getCategoryCountMap();
+
+  const subcardsHtml = subSectionCats.length
+    ? '<section class="category-subcats-block" aria-label="Subcategories">' +
+        '<div class="category-subcats-head">' +
+          '<h2>' + (parentCat ? 'More inside ' + esc(parentCat.name) : 'Subcategories inside ' + esc(cat.name)) + '</h2>' +
+          (parentCat ? '<button type="button" class="text-link" data-cat-switch="' + esc(parentCat.id) + '">All ' + esc(parentCat.name) + ' ↗</button>' : '') +
+        '</div>' +
+        '<div class="category-subcats-grid">' +
+          subSectionCats.map(sub => {
+            const subCount = counts[sub.id] || 0;
+            const isCurr = sub.id === cat.id;
+            return (
+              '<button type="button" class="category-subcat-card' + (isCurr ? ' active' : '') + '" data-cat-switch="' + esc(sub.id) + '">' +
+                '<img src="' + esc(safeImgUrl(sub.img || cat.img)) + '" alt="' + esc(sub.name) + '">' +
+                '<div>' +
+                  '<strong>' + esc(sub.name) + '</strong>' +
+                  '<span>' + subCount + (subCount === 1 ? ' item' : ' items') + '</span>' +
+                '</div>' +
+              '</button>'
+            );
+          }).join('') +
+        '</div>' +
+      '</section>'
+    : '';
 
   container.innerHTML =
     '<div class="product-page-bar">' +
@@ -1198,6 +1333,9 @@ function renderCategoryPage(catId) {
         '<span>/</span>' +
         '<button type="button" class="breadcrumb-link" data-cat-crumb="shop">Shop</button>' +
         '<span>/</span>' +
+        (parentCat
+          ? '<button type="button" class="breadcrumb-link" data-cat-switch="' + esc(parentCat.id) + '">' + esc(parentCat.name) + '</button><span>/</span>'
+          : '') +
         '<span>' + esc(cat.name) + '</span>' +
       '</nav>' +
     '</div>' +
@@ -1207,7 +1345,7 @@ function renderCategoryPage(catId) {
         '<img src="' + esc(safeImgUrl(cat.img)) + '" alt="' + esc(cat.name) + '">' +
       '</div>' +
       '<div class="category-page-hero__copy">' +
-        '<p class="eyebrow">COLLECTION</p>' +
+        '<p class="eyebrow">' + (parentCat ? esc(parentCat.name.toUpperCase()) + ' &middot; SUBCATEGORY' : 'COLLECTION') + '</p>' +
         '<h1>' + esc(cat.name) + '</h1>' +
         (cat.desc ? '<p class="category-page-hero__desc">' + esc(cat.desc) + '</p>' : '') +
         '<div class="category-page-hero__stats">' +
@@ -1218,10 +1356,12 @@ function renderCategoryPage(catId) {
       '</div>' +
     '</section>' +
 
+    subcardsHtml +
+
     '<div class="category-page-switcher" aria-label="Switch collection">' +
       '<button type="button" class="category-switch-chip" data-all-products-cat="1">All Products (' + GOORGANIC_PRODUCTS.length + ')</button>' +
-      GOORGANIC_CATEGORIES.map(c => (
-        '<button type="button" class="category-switch-chip' + (c.id === cat.id ? ' active' : '') + '" data-cat-switch="' + esc(c.id) + '">' +
+      GOORGANIC_CATEGORIES.filter(c => !c.parentId).map(c => (
+        '<button type="button" class="category-switch-chip' + (c.id === cat.id || (parentCat && parentCat.id === c.id) ? ' active' : '') + '" data-cat-switch="' + esc(c.id) + '">' +
           esc(c.name) +
         '</button>'
       )).join('') +
@@ -1440,16 +1580,26 @@ function renderHomeCategories() {
       '<span class="home-cat-card__name">All Products</span>' +
       '<span class="home-cat-card__count">' + GOORGANIC_PRODUCTS.length + ' products</span>' +
     '</button>';
-  track.innerHTML = allProductsHomeCard + GOORGANIC_CATEGORIES.map(c => {
+  const topCategories = GOORGANIC_CATEGORIES.filter(c => !c.parentId);
+  const homeCats = topCategories.length ? topCategories : GOORGANIC_CATEGORIES;
+  const subCountByParent = {};
+  for (const c of GOORGANIC_CATEGORIES) {
+    if (c.parentId) subCountByParent[c.parentId] = (subCountByParent[c.parentId] || 0) + 1;
+  }
+  track.innerHTML = allProductsHomeCard + homeCats.map(c => {
     const n = counts[c.id] || 0;
+    const subCount = subCountByParent[c.id] || 0;
     const isActive = activeCats.includes(c.id);
+    const countLabel = subCount > 0
+      ? subCount + (subCount === 1 ? ' subcategory' : ' subcategories') + ' · ' + n + (n === 1 ? ' product' : ' products')
+      : n + (n === 1 ? ' product' : ' products');
     return (
       '<button type="button" class="home-cat-card' + (isActive ? ' is-active' : '') + '" data-cat-id="' + esc(c.id) + '" title="' + esc(c.desc) + '">' +
         '<span class="home-cat-card__img-wrap">' +
           '<img src="' + esc(safeImgUrl(c.img)) + '" alt="' + esc(c.name) + '" loading="lazy">' +
         '</span>' +
         '<span class="home-cat-card__name">' + esc(c.name) + '</span>' +
-        '<span class="home-cat-card__count">' + n + (n === 1 ? ' product' : ' products') + '</span>' +
+        '<span class="home-cat-card__count">' + countLabel + '</span>' +
       '</button>'
     );
   }).join('');
@@ -1550,7 +1700,8 @@ function buildCategoryFilters(filterTerm = '') {
   const clean = String(filterTerm || '').trim().toLowerCase();
   const counts = getCategoryCountMap();
   const active = ShopApp.filters.categories || [];
-  const filtered = GOORGANIC_CATEGORIES.filter(c =>
+  const ordered = getOrderedCategories();
+  const filtered = ordered.filter(c =>
     !clean || c.name.toLowerCase().includes(clean)
   );
   if (!filtered.length) {
@@ -1561,9 +1712,9 @@ function buildCategoryFilters(filterTerm = '') {
     const count = counts[c.id] || 0;
     const checked = active.includes(c.id);
     return (
-      '<label class="filter-checkbox">' +
+      '<label class="filter-checkbox' + (c.parentId ? ' is-subcat' : '') + '">' +
         '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' + (checked ? ' checked' : '') + '> ' +
-        esc(c.name) +
+        '<span>' + (c.parentId ? '↳ ' : '') + esc(c.name) + '</span>' +
         '<span class="filter-checkbox__count">' + count + '</span>' +
       '</label>'
     );
@@ -1771,11 +1922,11 @@ function syncDrawerFilterMirrors() {
         '<input type="search" id="drawerCatSearch" class="sidebar-cat-search" placeholder="Filter categories…" autocomplete="off" aria-label="Filter categories">' +
         '<div class="filter-category-list" id="drawerCategoryList">' +
           (GOORGANIC_CATEGORIES.length
-            ? GOORGANIC_CATEGORIES.map(c => (
-                '<label class="filter-checkbox">' +
+            ? getOrderedCategories().map(c => (
+                '<label class="filter-checkbox' + (c.parentId ? ' is-subcat' : '') + '">' +
                   '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' +
                     (ShopApp.filters.categories.includes(c.id) ? ' checked' : '') + '> ' +
-                  '<span>' + esc(c.name) + '</span>' +
+                  '<span>' + (c.parentId ? '↳ ' : '') + esc(c.name) + '</span>' +
                 '</label>'
               )).join('')
             : '<p class="empty-note">No categories yet.</p>') +

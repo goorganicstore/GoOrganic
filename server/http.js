@@ -1,8 +1,8 @@
-/** JSON responses for Node API handlers. No-store so order payloads are never cached. */
-export function sendJson(res, status, body) {
+/** JSON responses for Node API handlers. Defaults to no-store so order payloads are never cached. */
+export function sendJson(res, status, body, options = {}) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Cache-Control', options.cacheControl || 'no-store');
   res.end(JSON.stringify(body));
 }
 

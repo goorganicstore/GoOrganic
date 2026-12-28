@@ -492,7 +492,7 @@ export async function requestPasswordRecovery(email) {
 
 export async function fetchPublicCatalog() {
   try {
-    const res = await fetch('/api/catalog', { cache: 'no-store' });
+    const res = await fetch('/api/catalog');
     const data = await res.json().catch(() => ({ categories: [], products: [] }));
     if (res.ok && Array.isArray(data.products)) {
       return {
@@ -508,7 +508,7 @@ export async function fetchPublicCatalog() {
     const [catRows, prodRows] = await Promise.all([
       supaRest('categories', {
         query: {
-          select: 'id,name,description,image_url,accent_color,sort_order,is_active',
+          select: '*',
           is_active: 'eq.true',
           order: 'sort_order.asc,name.asc'
         }
@@ -528,7 +528,8 @@ export async function fetchPublicCatalog() {
       img: row.image_url || '',
       color: row.accent_color || '#36A968',
       sortOrder: Number(row.sort_order || 0),
-      isActive: row.is_active !== false
+      isActive: row.is_active !== false,
+      parentId: row.parent_id || null
     }));
     const catMap = new Map(categories.map((c) => [c.id, c.name]));
     const products = (Array.isArray(prodRows) ? prodRows : []).map((row) => ({

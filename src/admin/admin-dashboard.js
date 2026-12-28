@@ -170,7 +170,34 @@ export async function mountAdminDashboard(root, user, options = {}) {
   }
 
   function categoryOptions() {
-    return Array.isArray(state.categories) ? [...state.categories] : [];
+    const raw = Array.isArray(state.categories) ? [...state.categories] : [];
+    const tops = raw.filter((c) => !c.parentId);
+    const topIds = new Set(tops.map((c) => c.id));
+    const byParent = new Map();
+    const orphans = [];
+    for (const c of raw) {
+      if (!c.parentId) continue;
+      if (topIds.has(c.parentId)) {
+        if (!byParent.has(c.parentId)) byParent.set(c.parentId, []);
+        byParent.get(c.parentId).push(c);
+      } else {
+        orphans.push(c);
+      }
+    }
+    const ordered = [];
+    for (const t of tops) {
+      ordered.push(t);
+      for (const kid of (byParent.get(t.id) || [])) ordered.push(kid);
+    }
+    return ordered.concat(orphans);
+  }
+
+  function categoryLabel(c, byId = null) {
+    if (!c) return '';
+    if (!c.parentId) return c.name;
+    const map = byId || new Map(state.categories.map((x) => [x.id, x]));
+    const parent = map.get(c.parentId);
+    return parent ? `${parent.name} → ${c.name}` : `↳ ${c.name}`;
   }
 
   async function refreshAllData(silent = false) {
@@ -550,10 +577,26 @@ export async function mountAdminDashboard(root, user, options = {}) {
     `;
   }
 
+  function getAdminCatScopeIds(catId) {
+    const scope = new Set();
+    if (!catId || catId === 'all') return scope;
+    const queue = [catId];
+    while (queue.length) {
+      const curr = queue.shift();
+      if (!curr || scope.has(curr)) continue;
+      scope.add(curr);
+      for (const c of state.categories) {
+        if (c && c.parentId === curr && !scope.has(c.id)) queue.push(c.id);
+      }
+    }
+    return scope;
+  }
+
   function filterProducts() {
     const query = state.productSearch.trim().toLowerCase();
+    const catScope = getAdminCatScopeIds(state.productCategory);
     return state.products.filter((p) => {
-      const matchesCat = state.productCategory === 'all' || p.categoryId === state.productCategory;
+      const matchesCat = state.productCategory === 'all' || catScope.has(p.categoryId);
       if (!matchesCat) return false;
       if (!query) return true;
       const hay = `${p.name || ''} ${p.id || ''} ${p.unit || ''} ${p.tag || ''} ${p.categoryName || ''} ${p.desc || ''}`.toLowerCase();
@@ -636,7 +679,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <input class="admin-input admin-search-input" type="search" id="productSearchInput" placeholder="Search product name, SKU, unit, or category…" value="${escapeHtml(state.productSearch)}" autocomplete="off">
             <select class="admin-select" id="productCatFilter">
               <option value="all" ${state.productCategory === 'all' ? 'selected' : ''}>All categories (${cats.length})</option>
-              ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${state.productCategory === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${state.productCategory === c.id ? 'selected' : ''}>${escapeHtml(categoryLabel(c))}</option>`).join('')}
             </select>
           </div>
           <div class="admin-toolbar-group">
@@ -652,8 +695,9 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
   function filterInventoryProducts() {
     const query = state.inventorySearch.trim().toLowerCase();
+    const catScope = getAdminCatScopeIds(state.inventoryCategory);
     return state.products.filter((p) => {
-      if (state.inventoryCategory !== 'all' && p.categoryId !== state.inventoryCategory) {
+      if (state.inventoryCategory !== 'all' && !catScope.has(p.categoryId)) {
         return false;
       }
       if (query) {
@@ -669,10 +713,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
   function groupProductsByCategory(products) {
     const groups = new Map();
+    const byId = new Map(state.categories.map((x) => [x.id, x]));
     for (const c of categoryOptions()) {
       groups.set(c.id, {
         id: c.id,
-        name: c.name,
+        name: categoryLabel(c, byId),
         items: [],
         totalUnits: 0,
         lowCount: 0,
@@ -809,7 +854,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <input class="admin-input admin-search-input" type="search" id="inventorySearchInput" placeholder="Search inventory by name, SKU, unit, or category…" value="${escapeHtml(state.inventorySearch)}" autocomplete="off">
             <select class="admin-select" id="inventoryCatFilter">
               <option value="all" ${state.inventoryCategory === 'all' ? 'selected' : ''}>All categories (${cats.length})</option>
-              ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${state.inventoryCategory === c.id ? 'selected' : ''}>${escapeHtml(c.name)} (${categorySkuCounts[c.id] || 0})</option>`).join('')}
+              ${cats.map((c) => {
+                const directCnt = categorySkuCounts[c.id] || 0;
+                const childCnt = cats.filter((sub) => sub.parentId === c.id).reduce((s, sub) => s + (categorySkuCounts[sub.id] || 0), 0);
+                return `<option value="${escapeHtml(c.id)}" ${state.inventoryCategory === c.id ? 'selected' : ''}>${escapeHtml(categoryLabel(c))} (${directCnt + childCnt})</option>`;
+              }).join('')}
             </select>
             <select class="admin-select" id="inventoryFilter">
               <option value="all" ${state.inventoryFilter === 'all' ? 'selected' : ''}>All SKUs (${state.products.length})</option>
@@ -868,17 +917,20 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
   function filterCategories() {
     const query = state.categorySearch.trim().toLowerCase();
+    const byId = new Map(state.categories.map((x) => [x.id, x]));
     return categoryOptions().filter((c) => {
       if (state.categoryFilter === 'active' && c.isActive === false) return false;
       if (state.categoryFilter === 'archived' && c.isActive !== false) return false;
       if (!query) return true;
-      const hay = `${c.name || ''} ${c.id || ''} ${c.desc || ''}`.toLowerCase();
+      const parentName = c.parentId && byId.get(c.parentId) ? byId.get(c.parentId).name : '';
+      const hay = `${c.name || ''} ${c.id || ''} ${c.desc || ''} ${parentName}`.toLowerCase();
       return hay.includes(query);
     });
   }
 
   function renderCategoriesTableHtml() {
     const filtered = filterCategories();
+    const byId = new Map(state.categories.map((x) => [x.id, x]));
     const productCounts = state.products.reduce((acc, p) => {
       const cid = p.categoryId || '';
       acc[cid] = (acc[cid] || 0) + 1;
@@ -904,14 +956,20 @@ export async function mountAdminDashboard(root, user, options = {}) {
           </thead>
           <tbody>
             ${filtered.length ? filtered.map((c) => {
-              const count = productCounts[c.id] || 0;
+              const directCount = productCounts[c.id] || 0;
+              const childCount = state.categories
+                .filter((sub) => sub.parentId === c.id)
+                .reduce((sum, sub) => sum + (productCounts[sub.id] || 0), 0);
+              const count = directCount + childCount;
+              const parentCat = c.parentId ? byId.get(c.parentId) : null;
               return `
                 <tr>
                   <td>
-                    <div class="admin-product-cell">
+                    <div class="admin-product-cell" style="${parentCat ? 'padding-left:20px;' : ''}">
                       ${c.img ? `<img class="admin-product-thumb" src="${escapeHtml(c.img)}" alt="">` : '<div class="admin-product-thumb" style="display:grid;place-items:center;background:#E8F5EC;color:#36A968;font-size:11px;">No img</div>'}
                       <div>
-                        <strong>${escapeHtml(c.name)}</strong>
+                        <strong>${parentCat ? '<span style="color:#E88A3C;">↳</span> ' : ''}${escapeHtml(c.name)}</strong>
+                        ${parentCat ? `<span class="admin-subtext" style="color:#089048;font-weight:600;">Subcategory of ${escapeHtml(parentCat.name)}</span>` : ''}
                         <span class="admin-subtext">
                           <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${escapeHtml(c.color || '#36A968')};vertical-align:middle;margin-right:4px;"></span>
                           ${escapeHtml(c.id)}
@@ -1374,7 +1432,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <label class="admin-field">
               <span>Category</span>
               <select name="categoryId">
-                ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${existing && existing.categoryId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                ${cats.map((c) => `<option value="${escapeHtml(c.id)}" ${existing && existing.categoryId === c.id ? 'selected' : ''}>${escapeHtml(categoryLabel(c))}</option>`).join('')}
               </select>
             </label>
             <label class="admin-field">
@@ -1449,6 +1507,16 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <label class="admin-field">
               <span>Slug ID</span>
               <input name="id" id="catSlugInput" required maxlength="64" ${existing ? 'readonly' : ''} placeholder="e.g. whole-grains" value="${escapeHtml(existing ? existing.id : '')}">
+            </label>
+            <label class="admin-field is-full">
+              <span>Parent Category (Optional — leave empty for top-level)</span>
+              <select name="parentId">
+                <option value="">None (Top-Level Category)</option>
+                ${categoryOptions()
+                  .filter((c) => !c.parentId && (!existing || c.id !== existing.id))
+                  .map((c) => `<option value="${escapeHtml(c.id)}" ${existing && existing.parentId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
+                  .join('')}
+              </select>
             </label>
             <label class="admin-field">
               <span>Sort Order</span>
@@ -2068,6 +2136,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
       const payload = {
         id: sanitizeLine(fd.get('id'), 64).toLowerCase().replace(/[^a-z0-9-]/g, '-'),
         name: sanitizeLine(fd.get('name'), 80),
+        parentId: sanitizeLine(fd.get('parentId'), 64) || null,
         sortOrder: Math.max(0, Number(fd.get('sortOrder')) || 0),
         color: sanitizeLine(fd.get('color'), 20) || '#36A968',
         img: sanitizeLine(fd.get('img'), 500),

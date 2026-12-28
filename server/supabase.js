@@ -264,10 +264,30 @@ export function mapDbCategory(row) {
     name: row.name,
     desc: row.description || '',
     img: row.image_url || '',
-    color: row.accent_color || '#6c8c53',
+    color: row.accent_color || '#36A968',
     sortOrder: Number(row.sort_order || 0),
-    isActive: row.is_active !== false
+    isActive: row.is_active !== false,
+    parentId: row.parent_id || null
   };
+}
+
+/** Collect a category ID and all of its descendant subcategory IDs. */
+export function getCategoryScopeIds(categories, rootId) {
+  const scope = new Set();
+  if (!rootId) return scope;
+  const list = Array.isArray(categories) ? categories : [];
+  const queue = [String(rootId)];
+  while (queue.length) {
+    const current = queue.shift();
+    if (!current || scope.has(current)) continue;
+    scope.add(current);
+    for (const c of list) {
+      if (c && c.parentId === current && !scope.has(c.id)) {
+        queue.push(c.id);
+      }
+    }
+  }
+  return scope;
 }
 
 export function mapDbProduct(row, categoryNameMap = new Map()) {

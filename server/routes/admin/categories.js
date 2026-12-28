@@ -19,7 +19,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const rows = await supabaseRest('categories', {
         query: {
-          select: 'id,name,description,image_url,accent_color,sort_order,is_active',
+          select: '*',
           order: 'sort_order.asc,name.asc'
         },
         useSecret: true
@@ -37,19 +37,26 @@ export default async function handler(req, res) {
       if (!SLUG_RE.test(id) || !name) {
         return sendJson(res, 400, { error: 'Valid category id and name are required' });
       }
+      const parentId = body.parentId ? sanitizeSlug(body.parentId) : null;
+      if (parentId && (!SLUG_RE.test(parentId) || parentId === id)) {
+        return sendJson(res, 400, { error: 'Parent category cannot be invalid or the category itself' });
+      }
+
+      const rowPayload = {
+        id,
+        name,
+        description: String(body.desc || '').trim().slice(0, 300),
+        image_url: String(body.img || '').trim().slice(0, 500),
+        accent_color: String(body.color || '#36A968').trim().slice(0, 20),
+        sort_order: Number.isFinite(Number(body.sortOrder)) ? Math.round(Number(body.sortOrder)) : 0,
+        is_active: body.isActive !== false
+      };
+      if (parentId) rowPayload.parent_id = parentId;
 
       const rows = await supabaseRest('categories', {
         method: 'POST',
         prefer: 'return=representation',
-        body: {
-          id,
-          name,
-          description: String(body.desc || '').trim().slice(0, 300),
-          image_url: String(body.img || '').trim().slice(0, 500),
-          accent_color: String(body.color || '#6c8c53').trim().slice(0, 20),
-          sort_order: Number.isFinite(Number(body.sortOrder)) ? Math.round(Number(body.sortOrder)) : 0,
-          is_active: body.isActive !== false
-        },
+        body: rowPayload,
         useSecret: true
       });
 
@@ -69,6 +76,13 @@ export default async function handler(req, res) {
       if (body.color !== undefined) patch.accent_color = String(body.color).trim().slice(0, 20);
       if (body.sortOrder !== undefined) patch.sort_order = Math.round(Number(body.sortOrder) || 0);
       if (body.isActive !== undefined) patch.is_active = Boolean(body.isActive);
+      if (body.parentId !== undefined) {
+        const parentId = body.parentId ? sanitizeSlug(body.parentId) : null;
+        if (parentId === id) {
+          return sendJson(res, 400, { error: 'A category cannot be its own parent' });
+        }
+        patch.parent_id = parentId || null;
+      }
 
       const rows = await supabaseRest('categories', {
         method: 'PATCH',
@@ -87,10 +101,21 @@ export default async function handler(req, res) {
       const id = sanitizeSlug(url.searchParams.get('id'));
       if (!SLUG_RE.test(id)) return sendJson(res, 400, { error: 'Valid category id is required' });
 
-      const assigned = await supabaseRest('products', {
-        query: { select: 'id', category_id: `eq.${id}`, limit: 1 },
-        useSecret: true
-      }).catch(() => []);
+      const [assigned, children] = await Promise.all([
+        supabaseRest('products', {
+          query: { select: 'id', category_id: `eq.${id}`, limit: 1 },
+          useSecret: true
+        }).catch(() => []),
+        supabaseRest('categories', {
+          query: { select: 'id', parent_id: `eq.${id}`, limit: 1 },
+          useSecret: true
+        }).catch(() => [])
+      ]);
+      if (Array.isArray(children) && children.length) {
+        return sendJson(res, 400, {
+          error: 'This category still has subcategories inside it. Reassign or delete its subcategories first.'
+        });
+      }
       if (Array.isArray(assigned) && assigned.length) {
         return sendJson(res, 400, {
           error: 'This category still has products assigned. Reassign or remove its products first, or mark it Archived.'

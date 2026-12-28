@@ -1,5 +1,5 @@
 import { methodNotAllowed } from '../server/http.js';
-import { getSupabaseConfig, supabaseRest, mapDbCategory, mapDbProduct } from '../server/supabase.js';
+import { getSupabaseConfig, supabaseRest, mapDbCategory, mapDbProduct, getCategoryScopeIds } from '../server/supabase.js';
 import {
   STORE_ENTITY,
   escHtml,
@@ -272,7 +272,7 @@ export default async function handler(req, res) {
   const [catRows, prodRows] = await Promise.all([
     supabaseRest('categories', {
       query: {
-        select: 'id,name,description,image_url,accent_color,sort_order,is_active',
+        select: '*',
         is_active: 'eq.true',
         order: 'sort_order.asc,name.asc'
       },
@@ -337,7 +337,7 @@ export default async function handler(req, res) {
         </nav>
         <div class="seo-chips" aria-label="Browse collections">
           <a class="seo-chip active" href="/shop">All Collections (${products.length})</a>
-          ${categories.map((c) => `<a class="seo-chip" href="/category/${encodeURIComponent(c.id)}">${escHtml(c.name)}</a>`).join('')}
+          ${categories.filter((c) => !c.parentId).map((c) => `<a class="seo-chip" href="/category/${encodeURIComponent(c.id)}">${escHtml(c.name)}</a>`).join('')}
         </div>
         <div class="seo-grid">
           ${visibleProducts.slice(0, 120).map(productCardHtml).join('')}
@@ -384,7 +384,11 @@ export default async function handler(req, res) {
       );
     }
 
-    const catProducts = products.filter((p) => p.categoryId === category.id);
+    const scopeIds = getCategoryScopeIds(categories, category.id);
+    const catProducts = products.filter((p) => scopeIds.has(p.categoryId));
+    const parentCategory = category.parentId ? categories.find((c) => c.id === category.parentId) || null : null;
+    const childCategories = categories.filter((c) => c.parentId === category.id);
+    const siblingCategories = parentCategory ? categories.filter((c) => c.parentId === parentCategory.id) : [];
     const inStockCount = catProducts.filter((p) => p.inStock !== false).length;
     const catDesc = category.desc || `Shop ${category.name} online from GoOrganic Store in Anna Nagar, Chennai. ${catProducts.length} chemical-free products with transparent pricing.`;
     const faqs = [
@@ -398,12 +402,15 @@ export default async function handler(req, res) {
       }
     ];
 
+    const breadcrumbTrail = [
+      { name: 'Home', path: '/' },
+      { name: 'Shop', path: '/shop' },
+      ...(parentCategory ? [{ name: parentCategory.name, path: `/category/${parentCategory.id}` }] : []),
+      { name: category.name, path: `/category/${category.id}` }
+    ];
+
     const schemas = [
-      buildBreadcrumbJsonLd(origin, [
-        { name: 'Home', path: '/' },
-        { name: 'Shop', path: '/shop' },
-        { name: category.name, path: `/category/${category.id}` }
-      ]),
+      buildBreadcrumbJsonLd(origin, breadcrumbTrail),
       {
         '@context': 'https://schema.org',
         '@type': 'CollectionPage',
@@ -414,25 +421,49 @@ export default async function handler(req, res) {
       buildFaqJsonLd(faqs)
     ];
 
+    const navSubcategories = childCategories.length ? childCategories : siblingCategories;
+    const subChipsHtml = navSubcategories.length
+      ? `<div class="seo-chips" aria-label="Subcategories">
+          ${parentCategory ? `<a class="seo-chip" href="/category/${encodeURIComponent(parentCategory.id)}">All ${escHtml(parentCategory.name)}</a>` : `<a class="seo-chip active" href="/category/${encodeURIComponent(category.id)}">All ${escHtml(category.name)} (${catProducts.length})</a>`}
+          ${navSubcategories.map((sub) => {
+            const subCount = products.filter((p) => p.categoryId === sub.id).length;
+            return `<a class="seo-chip${sub.id === category.id ? ' active' : ''}" href="/category/${encodeURIComponent(sub.id)}">${escHtml(sub.name)} (${subCount})</a>`;
+          }).join('')}
+        </div>`
+      : '';
+
     const bodyHtml = `
       <section class="legal-hero">
         <div class="legal-hero-inner">
-          <p class="eyebrow">COLLECTION · GOORGANIC CHENNAI</p>
+          <p class="eyebrow">${parentCategory ? `${escHtml(parentCategory.name)} · SUBCATEGORY` : 'COLLECTION · GOORGANIC CHENNAI'}</p>
           <h1>${escHtml(category.name)}</h1>
           <p>${escHtml(catDesc)}</p>
           <div class="seo-cta-row">
             <a class="seo-btn-primary" href="/home#category?cat=${encodeURIComponent(category.id)}">Shop ${escHtml(category.name)} in App ↗</a>
+            ${parentCategory ? `<a class="seo-btn-secondary" href="/category/${encodeURIComponent(parentCategory.id)}">← ${escHtml(parentCategory.name)}</a>` : ''}
             <a class="seo-btn-secondary" href="/shop">All Collections</a>
           </div>
         </div>
       </section>
       <main class="seo-wrap">
         <nav class="seo-crumb" aria-label="Breadcrumb">
-          <a href="/">Home</a><span>/</span><a href="/shop">Shop</a><span>/</span><span>${escHtml(category.name)} (${catProducts.length})</span>
+          <a href="/">Home</a><span>/</span><a href="/shop">Shop</a><span>/</span>
+          ${parentCategory ? `<a href="/category/${encodeURIComponent(parentCategory.id)}">${escHtml(parentCategory.name)}</a><span>/</span>` : ''}
+          <span>${escHtml(category.name)} (${catProducts.length})</span>
         </nav>
-        <div class="seo-grid">
+        ${subChipsHtml}
+        ${childCategories.length && catProducts.length
+          ? childCategories.map((sub) => {
+              const subItems = catProducts.filter((p) => p.categoryId === sub.id);
+              if (!subItems.length) return '';
+              return `<section style="margin-bottom:28px;">
+                <h2 style="font-family:'Playfair Display',serif;color:#075C35;margin:0 0 12px;">${escHtml(sub.name)} (${subItems.length})</h2>
+                <div class="seo-grid">${subItems.map(productCardHtml).join('')}</div>
+              </section>`;
+            }).join('')
+          : `<div class="seo-grid">
           ${catProducts.length ? catProducts.map(productCardHtml).join('') : '<p>No active products are currently assigned to this collection.</p>'}
-        </div>
+        </div>`}
         <section class="seo-aeo-box">
           <h2>About Our ${escHtml(category.name)} Collection</h2>
           ${faqs.map((f) => `<div class="seo-faq-item"><h3>${escHtml(f.question)}</h3><p>${escHtml(f.answer)}</p></div>`).join('')}

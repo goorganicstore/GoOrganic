@@ -33,7 +33,12 @@ export default async function handler(req, res) {
         useSecret: cfg.hasAdmin
       });
       const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
-      return sendJson(res, 200, { ok: true, config: row ? row.config : null });
+      return sendJson(
+        res,
+        200,
+        { ok: true, config: row ? row.config : null },
+        { cacheControl: 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300' }
+      );
     } catch (error) {
       return sendJson(res, error.status || 500, { error: error.message || 'Could not load site config' });
     }

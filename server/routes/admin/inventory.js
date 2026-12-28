@@ -48,7 +48,7 @@ export default async function handler(req, res) {
       return sendJson(res, 400, { error: 'Provide 1 to 100 stock adjustments' });
     }
 
-    const updated = {};
+    const validated = [];
     for (const item of adjustments) {
       const productId = String(item.productId || '').trim();
       const stockQty = Math.round(Number(item.stockQty));
@@ -56,16 +56,31 @@ export default async function handler(req, res) {
       if (!productId || !Number.isFinite(stockQty) || stockQty < 0) {
         return sendJson(res, 400, { error: `Invalid stock adjustment for ${productId || 'unknown'}` });
       }
-      const nextQty = await supabaseRpc(
-        'admin_adjust_stock',
-        {
-          p_product_id: productId,
-          p_new_qty: stockQty,
-          p_reason: reason
-        },
-        { useSecret: true }
+      validated.push({ productId, stockQty, reason });
+    }
+
+    // Run stock RPCs in bounded parallel chunks to avoid slow sequential loops and pool spikes
+    const updated = {};
+    const CHUNK_SIZE = 8;
+    for (let i = 0; i < validated.length; i += CHUNK_SIZE) {
+      const chunk = validated.slice(i, i + CHUNK_SIZE);
+      const results = await Promise.all(
+        chunk.map(async ({ productId, stockQty, reason }) => {
+          const nextQty = await supabaseRpc(
+            'admin_adjust_stock',
+            {
+              p_product_id: productId,
+              p_new_qty: stockQty,
+              p_reason: reason
+            },
+            { useSecret: true }
+          );
+          return [productId, Number(nextQty)];
+        })
       );
-      updated[productId] = Number(nextQty);
+      for (const [productId, nextQty] of results) {
+        updated[productId] = nextQty;
+      }
     }
 
     return sendJson(res, 200, { ok: true, inventory: updated });

@@ -162,7 +162,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const ext = path.extname(filePath);
-    if (ext === '.html') {
+    if (ext === '.html' || (process.env.NODE_ENV !== 'production' && (ext === '.js' || ext === '.mjs' || ext === '.css'))) {
       res.setHeader('Cache-Control', 'no-store');
     }
     res.setHeader('Content-Type', types[ext] || 'application/octet-stream');

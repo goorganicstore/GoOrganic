@@ -23,7 +23,7 @@ export default async function handler(req, res) {
     const [catRows, prodRows] = await Promise.all([
       supabaseRest('categories', {
         query: {
-          select: 'id,name,description,image_url,accent_color,sort_order,is_active',
+          select: '*',
           is_active: 'eq.true',
           order: 'sort_order.asc,name.asc'
         },
@@ -43,7 +43,12 @@ export default async function handler(req, res) {
     const catNameMap = new Map(categories.map((c) => [c.id, c.name]));
     const products = (Array.isArray(prodRows) ? prodRows : []).map((row) => mapDbProduct(row, catNameMap));
 
-    return sendJson(res, 200, { ok: true, source: 'supabase', categories, products });
+    return sendJson(
+      res,
+      200,
+      { ok: true, source: 'supabase', categories, products },
+      { cacheControl: 'public, max-age=0, must-revalidate, s-maxage=60, stale-while-revalidate=300' }
+    );
   } catch (error) {
     return sendJson(res, error.status || 500, {
       error: error.message || 'Could not load catalogue from Supabase',

@@ -25,7 +25,7 @@ export default async function handler(req, res) {
       const [catRows, prodRows] = await Promise.all([
         supabaseRest('categories', {
           query: {
-            select: 'id,name,description,image_url,accent_color,sort_order,is_active',
+            select: '*',
             order: 'sort_order.asc,name.asc'
           },
           useSecret: true

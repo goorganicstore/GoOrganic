@@ -325,6 +325,23 @@ const ShopApp = {
 
   /* ── Filtering & search ─────────────────────────────── */
 
+  getCategoryScopeIds(catId) {
+    const scope = new Set();
+    if (!catId) return scope;
+    const queue = [String(catId)];
+    while (queue.length) {
+      const curr = queue.shift();
+      if (!curr || scope.has(curr)) continue;
+      scope.add(curr);
+      for (const c of GOORGANIC_CATEGORIES) {
+        if (c && c.parentId === curr && !scope.has(c.id)) {
+          queue.push(c.id);
+        }
+      }
+    }
+    return scope;
+  },
+
   /**
    * Return a filtered & sorted slice of GOORGANIC_PRODUCTS
    * according to the current this.filters state.
@@ -334,9 +351,13 @@ const ShopApp = {
     let results = [...GOORGANIC_PRODUCTS];
     const f = this.filters;
 
-    // Category filter
+    // Category filter (expands parent categories to include child subcategories)
     if (f.categories && f.categories.length > 0) {
-      results = results.filter(p => f.categories.includes(p.categoryId));
+      const expanded = new Set();
+      for (const cid of f.categories) {
+        this.getCategoryScopeIds(cid).forEach(id => expanded.add(id));
+      }
+      results = results.filter(p => expanded.has(p.categoryId));
     }
 
     // Price range filter

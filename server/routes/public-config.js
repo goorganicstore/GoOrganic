@@ -16,5 +16,5 @@ export default async function handler(req, res) {
     razorpayConfigured: rp.hasCheckout,
     razorpayMode: rp.hasCheckout ? rp.mode : null,
     ga4MeasurementId: /^G-[A-Z0-9]{4,20}$/i.test(ga4MeasurementId) ? ga4MeasurementId : null
-  });
+  }, { cacheControl: 'public, max-age=60, s-maxage=300, stale-while-revalidate=600' });
 }

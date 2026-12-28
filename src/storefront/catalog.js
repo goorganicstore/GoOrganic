@@ -20,7 +20,9 @@ function setCatalogData(nextCategories, nextProducts) {
     : [];
 
   if (Array.isArray(nextCategories) && nextCategories.length) {
-    categories = nextCategories.map(c => [c.name, c.desc || '', c.img || '']);
+    const topCategories = nextCategories.filter(c => !c.parentId);
+    const list = topCategories.length ? topCategories : nextCategories;
+    categories = list.map(c => [c.name, c.desc || '', c.img || '']);
   } else {
     const seen = new Map();
     for (const p of products) {
