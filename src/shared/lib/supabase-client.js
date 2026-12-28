@@ -314,6 +314,7 @@ export async function handleOAuthCallback() {
   const searchParams = url.searchParams;
   const rawHash = url.hash.startsWith('#') ? url.hash.slice(1) : url.hash;
   const hashParams = new URLSearchParams(rawHash.includes('=') ? rawHash : '');
+  const callbackType = String(searchParams.get('type') || hashParams.get('type') || '').toLowerCase();
 
   const oauthError = searchParams.get('error_description') || searchParams.get('error')
     || hashParams.get('error_description') || hashParams.get('error');
@@ -325,6 +326,30 @@ export async function handleOAuthCallback() {
     if (hashParams.has('error') || hashParams.has('error_description')) url.hash = '#login';
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     throw new Error(oauthError);
+  }
+
+  const tokenHash = searchParams.get('token_hash');
+  if (tokenHash && callbackType) {
+    const cfg = await getPublicConfig();
+    if (!cfg.configured) throw new Error('Supabase is not configured.');
+    const res = await fetch(`${cfg.supabaseUrl}/auth/v1/verify`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.supabasePublishableKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ token_hash: tokenHash, type: callbackType })
+    });
+    const data = await res.json().catch(() => ({}));
+    url.searchParams.delete('token_hash');
+    url.searchParams.delete('type');
+    window.history.replaceState(null, '', url.pathname + url.search + (callbackType === 'recovery' ? '#login' : url.hash));
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error_description || data.msg || data.error || 'Verification link expired or invalid');
+    }
+    writeSession(buildSessionPayload(data));
+    const user = await fetchOwnProfile();
+    return { handled: true, user, type: callbackType };
   }
 
   const code = searchParams.get('code');
@@ -355,7 +380,7 @@ export async function handleOAuthCallback() {
 
     writeSession(buildSessionPayload(data));
     const user = await fetchOwnProfile();
-    return { handled: true, user };
+    return { handled: true, user, type: callbackType || 'oauth' };
   }
 
   const accessToken = hashParams.get('access_token');
@@ -370,10 +395,10 @@ export async function handleOAuthCallback() {
       }
     });
     const authUser = userRes.ok ? await userRes.json().catch(() => null) : null;
-    window.history.replaceState(null, '', url.pathname + url.search);
+    window.history.replaceState(null, '', url.pathname + url.search + (callbackType === 'recovery' ? '#login' : ''));
 
     if (!authUser || !authUser.id) {
-      throw new Error('Could not verify Google account with Supabase');
+      throw new Error('Could not verify account session with Supabase');
     }
 
     writeSession(buildSessionPayload({
@@ -383,10 +408,10 @@ export async function handleOAuthCallback() {
       user: authUser
     }));
     const user = await fetchOwnProfile();
-    return { handled: true, user };
+    return { handled: true, user, type: callbackType || 'oauth' };
   }
 
-  return { handled: false, user: null };
+  return { handled: false, user: null, type: null };
 }
 
 export async function signInWithPassword({ email, password }) {
@@ -420,7 +445,11 @@ export async function signUpWithEmail({ name, email, password, phone }) {
     throw new Error('Supabase is not configured. Check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env.');
   }
 
-  const res = await fetch(`${cfg.supabaseUrl}/auth/v1/signup`, {
+  const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/#login` : undefined;
+  const endpoint = new URL(`${cfg.supabaseUrl}/auth/v1/signup`);
+  if (redirectTo) endpoint.searchParams.set('redirect_to', redirectTo);
+
+  const res = await fetch(endpoint.toString(), {
     method: 'POST',
     headers: {
       apikey: cfg.supabasePublishableKey,
@@ -435,16 +464,74 @@ export async function signUpWithEmail({ name, email, password, phone }) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 429 || data.error_code === 'over_email_send_rate_limit') {
+      throw new Error('Signup email limit reached temporarily (default SMTP allows 2/hour). Please try again shortly or enable custom SMTP in Supabase.');
+    }
     throw new Error(data.error_description || data.msg || data.error || 'Could not create account');
+  }
+
+  // Supabase returns identities: [] when an email is already registered (if autoconfirm is off)
+  const identities = data.user ? data.user.identities : data.identities;
+  if (Array.isArray(identities) && identities.length === 0) {
+    return { requiresEmailConfirmation: false, alreadyExists: true, user: null };
   }
 
   if (data.access_token) {
     writeSession(buildSessionPayload(data));
     const profile = await fetchOwnProfile();
-    return { requiresEmailConfirmation: false, user: profile };
+    return { requiresEmailConfirmation: false, alreadyExists: false, user: profile };
   }
 
-  return { requiresEmailConfirmation: true, user: null };
+  return { requiresEmailConfirmation: true, alreadyExists: false, user: null };
+}
+
+export async function resendSignupConfirmation(email) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) {
+    throw new Error('Supabase is not configured.');
+  }
+  const emailRedirectTo = typeof window !== 'undefined' ? `${window.location.origin}/#login` : undefined;
+  const res = await fetch(`${cfg.supabaseUrl}/auth/v1/resend`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.supabasePublishableKey,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      type: 'signup',
+      email,
+      ...(emailRedirectTo ? { options: { emailRedirectTo } } : {})
+    })
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 429 || data.error_code === 'over_email_send_rate_limit') {
+      throw new Error('Too many emails sent right now — please wait a few minutes and try again.');
+    }
+    throw new Error(data.msg || data.error || 'Could not resend confirmation email');
+  }
+  return true;
+}
+
+export async function updateOwnPassword(newPassword) {
+  const cfg = await getPublicConfig();
+  if (!cfg.configured) throw new Error('Supabase is not configured.');
+  const token = await getValidAccessToken();
+  if (!token) throw new Error('Recovery session expired. Please request a new reset link.');
+  const res = await fetch(`${cfg.supabaseUrl}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      apikey: cfg.supabasePublishableKey,
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ password: newPassword })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error_description || data.msg || data.error || 'Could not update password');
+  }
+  return fetchOwnProfile();
 }
 
 export async function signOutSession() {
@@ -475,7 +562,11 @@ export async function requestPasswordRecovery(email) {
   if (!cfg.configured) {
     throw new Error('Supabase is not configured.');
   }
-  const res = await fetch(`${cfg.supabaseUrl}/auth/v1/recover`, {
+  const endpoint = new URL(`${cfg.supabaseUrl}/auth/v1/recover`);
+  if (typeof window !== 'undefined') {
+    endpoint.searchParams.set('redirect_to', `${window.location.origin}/#login`);
+  }
+  const res = await fetch(endpoint.toString(), {
     method: 'POST',
     headers: {
       apikey: cfg.supabasePublishableKey,
@@ -485,6 +576,9 @@ export async function requestPasswordRecovery(email) {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
+    if (res.status === 429 || data.error_code === 'over_email_send_rate_limit') {
+      throw new Error('Password reset email limit reached temporarily — please wait a few minutes and try again.');
+    }
     throw new Error(data.msg || data.error || 'Could not send password recovery email');
   }
   return true;
@@ -1133,6 +1227,8 @@ const backendApi = {
   handleOAuthCallback,
   signInWithPassword,
   signUpWithEmail,
+  resendSignupConfirmation,
+  updateOwnPassword,
   signOutSession,
   requestPasswordRecovery,
   fetchPublicCatalog,

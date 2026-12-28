@@ -58,24 +58,46 @@ drop trigger if exists trg_profiles_updated_at on public.profiles;
 create trigger trg_profiles_updated_at before update on public.profiles
   for each row execute function public.set_updated_at();
 
--- Automatically provision a customer profile when a user signs up via Supabase Auth
+-- Automatically provision customer profile + default notification preferences on Supabase Auth signup
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_full_name text;
+  v_phone text;
 begin
+  v_full_name := coalesce(
+    nullif(new.raw_user_meta_data ->> 'full_name', ''),
+    nullif(new.raw_user_meta_data ->> 'name', ''),
+    ''
+  );
+  v_phone := coalesce(
+    nullif(new.phone, ''),
+    nullif(new.raw_user_meta_data ->> 'phone', ''),
+    ''
+  );
+
   insert into public.profiles (id, full_name, email, phone, role)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', ''),
+    v_full_name,
     new.email,
-    coalesce(new.phone, new.raw_user_meta_data ->> 'phone', ''),
+    v_phone,
     'customer'
   )
   on conflict (id) do update
-    set email = excluded.email;
+    set
+      email = coalesce(excluded.email, public.profiles.email),
+      full_name = coalesce(nullif(public.profiles.full_name, ''), excluded.full_name),
+      phone = coalesce(nullif(public.profiles.phone, ''), excluded.phone);
+
+  insert into public.notification_preferences (user_id, order_updates, offers, newsletter)
+  values (new.id, true, true, false)
+  on conflict (user_id) do nothing;
+
   return new;
 end;
 $$;

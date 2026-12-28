@@ -439,7 +439,7 @@ function route() {
 
   if (auth) {
     clearInterval(heroTimer);
-    setAuthMode(hash === '#signup' ? 'signup' : 'signin');
+    setAuthMode(hash === '#signup' ? 'signup' : (authMode === 'recovery' ? 'recovery' : 'signin'));
   } else {
     startHero();
   }
@@ -491,15 +491,26 @@ function syncDevLoginFields() {
 function setAuthMode(mode) {
   authMode = mode;
   let signup = mode === 'signup';
-  $('#signInTab').classList.toggle('selected', !signup);
+  let recovery = mode === 'recovery';
+  $('#signInTab').classList.toggle('selected', !signup && !recovery);
   $('#signUpTab').classList.toggle('selected', signup);
-  $('#authTitle').innerHTML = signup ? 'Grow With <em>Us.</em>' : 'Back to <em>Roots.</em>';
-  $('#authSub').textContent = signup ? 'Create an account to make thoughtful shopping easier.' : 'Sign in to continue your journey with GoOrganic.';
+  $('#authTitle').innerHTML = recovery
+    ? 'Reset <em>Password.</em>'
+    : (signup ? 'Grow With <em>Us.</em>' : 'Back to <em>Roots.</em>');
+  $('#authSub').textContent = recovery
+    ? 'Choose a new password (at least 6 characters) for your GoOrganic account.'
+    : (signup ? 'Create an account to make thoughtful shopping easier.' : 'Sign in to continue your journey with GoOrganic.');
   $('#nameLabel').hidden = !signup;
   $('#phoneLabel').hidden = !signup;
+  const emailLabel = $('#authEmail')?.closest('label');
+  if (emailLabel) emailLabel.hidden = recovery;
+  const emailEl = $('#authEmail');
+  if (emailEl) emailEl.required = !recovery;
   const forgotBtn = $('#forgotPasswordBtn');
-  if (forgotBtn) forgotBtn.hidden = signup;
-  $('#authSubmit').innerHTML = signup ? 'Create account <span>↗</span>' : 'Sign in <span>↗</span>';
+  if (forgotBtn) forgotBtn.hidden = signup || recovery;
+  $('#authSubmit').innerHTML = recovery
+    ? 'Save new password <span>↗</span>'
+    : (signup ? 'Create account <span>↗</span>' : 'Sign in <span>↗</span>');
   $('#authMessage').textContent = '';
   syncDevLoginFields();
 }
@@ -881,12 +892,39 @@ $('#authEmail')?.addEventListener('input', syncDevLoginFields);
 
 $('#authForm').onsubmit = async e => {
   e.preventDefault();
-  const email = $('#authEmail').value.trim();
-  const password = $('#authPassword').value;
-  const name = $('#authName')?.value.trim() || email.split('@')[0];
-  const phone = $('#authPhone')?.value.trim() || '';
   const msgEl = $('#authMessage');
   const submitBtn = $('#authSubmit');
+  const password = $('#authPassword').value;
+
+  if (authMode === 'recovery') {
+    if (!password || password.length < 6) {
+      const msg = 'Password must be at least 6 characters';
+      if (msgEl) msgEl.textContent = msg;
+      toast(msg);
+      $('#authPassword')?.focus();
+      return;
+    }
+    if (msgEl) msgEl.textContent = '';
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const backend = await whenBackendReady();
+      currentUser = await backend.updateOwnPassword(password);
+      toast('Password updated! Entering store…');
+      updateUserHeader();
+      setTimeout(() => enterShopApp('#home'), 350);
+    } catch (err) {
+      const message = err.message || 'Could not update password';
+      if (msgEl) msgEl.textContent = message;
+      toast(message);
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+    return;
+  }
+
+  const email = $('#authEmail').value.trim();
+  const name = $('#authName')?.value.trim() || email.split('@')[0];
+  const phone = $('#authPhone')?.value.trim() || '';
   const isDevLogin = email.toLowerCase() === 'dev';
 
   if (isDevLogin) {
@@ -920,9 +958,23 @@ $('#authForm').onsubmit = async e => {
     return;
   }
 
-  if (authMode === 'signup' && !phone) {
-    toast('Mobile number is mandatory');
+  if (!password || password.length < 6) {
+    const msg = 'Password must be at least 6 characters';
+    if (msgEl) msgEl.textContent = msg;
+    toast(msg);
+    $('#authPassword')?.focus();
     return;
+  }
+
+  if (authMode === 'signup') {
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      const msg = 'Please enter a valid 10-digit mobile number';
+      if (msgEl) msgEl.textContent = msg;
+      toast(msg);
+      $('#authPhone')?.focus();
+      return;
+    }
   }
 
   if (msgEl) msgEl.textContent = '';
@@ -932,10 +984,35 @@ $('#authForm').onsubmit = async e => {
     const backend = await whenBackendReady();
     if (authMode === 'signup') {
       const res = await backend.signUpWithEmail({ name, email, password, phone });
-      if (res.requiresEmailConfirmation) {
-        if (msgEl) msgEl.textContent = 'Account created! Please check your email to confirm, then sign in.';
-        toast('Confirmation email sent — please verify your inbox');
+      if (res.alreadyExists) {
         setAuthMode('signin');
+        if (msgEl) msgEl.textContent = 'An account with this email already exists. Please sign in or reset your password.';
+        toast('Account already exists — please sign in');
+        return;
+      }
+      if (res.requiresEmailConfirmation) {
+        setAuthMode('signin');
+        if (msgEl) {
+          msgEl.innerHTML = '';
+          msgEl.appendChild(document.createTextNode('Account created! Check your inbox to confirm your email, then sign in. '));
+          const resendBtn = document.createElement('button');
+          resendBtn.type = 'button';
+          resendBtn.style.cssText = 'background:none;border:0;color:var(--forest);font-weight:700;text-decoration:underline;cursor:pointer;padding:0;';
+          resendBtn.textContent = 'Resend confirmation email';
+          resendBtn.onclick = async () => {
+            resendBtn.disabled = true;
+            try {
+              await backend.resendSignupConfirmation(email);
+              toast('Confirmation email resent');
+            } catch (resendErr) {
+              toast(resendErr.message || 'Could not resend email');
+            } finally {
+              resendBtn.disabled = false;
+            }
+          };
+          msgEl.appendChild(resendBtn);
+        }
+        toast('Confirmation email sent — please verify your inbox');
         return;
       }
       currentUser = res.user;
@@ -1186,12 +1263,22 @@ route();
     let oauthHandled = false;
     try {
       const oauthRes = await backend.handleOAuthCallback();
-      if (oauthRes.handled && oauthRes.user) {
-        currentUser = oauthRes.user;
-        oauthHandled = true;
-        updateUserHeader();
-        toast('Signed in with Google!');
-        setTimeout(() => enterShopApp('#home'), 350);
+      if (oauthRes.handled) {
+        if (oauthRes.type === 'recovery') {
+          location.hash = '#login';
+          setAuthMode('recovery');
+          oauthHandled = true;
+          toast('Verified! Please enter your new password.');
+        } else if (oauthRes.user) {
+          currentUser = oauthRes.user;
+          oauthHandled = true;
+          updateUserHeader();
+          const okMsg = oauthRes.type === 'signup' || oauthRes.type === 'email'
+            ? 'Email verified! Welcome to GoOrganic.'
+            : 'Signed in successfully!';
+          toast(okMsg);
+          setTimeout(() => enterShopApp('#home'), 350);
+        }
       }
     } catch (oauthErr) {
       const msgEl = $('#authMessage');
