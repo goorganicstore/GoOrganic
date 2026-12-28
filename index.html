@@ -564,11 +564,11 @@
         <div class="auth-tabs"><button class="selected" id="signInTab">Sign in</button><button id="signUpTab">Create
             account</button></div>
         <form id="authForm"><label id="nameLabel" hidden>Full name<input id="authName" autocomplete="name"
-              placeholder="Your name"></label><label>Email address<input id="authEmail" type="text" inputmode="email" required
-              autocomplete="email" placeholder="you@example.com"></label><label>Password<input id="authPassword"
+              placeholder="Your name"></label><label><span id="identifierLabelText">Email or mobile number</span><input id="authEmail" type="text" inputmode="text" required
+              autocomplete="username" placeholder="you@example.com or 9876543210"></label><label>Password<input id="authPassword"
               type="password" required minlength="6" autocomplete="current-password"
-              placeholder="At least 6 characters"></label><label id="phoneLabel" hidden>Mobile number<input
-              id="authPhone" type="tel" inputmode="numeric" placeholder="+91 98765 43210"></label>
+              placeholder="At least 6 characters"></label><label id="phoneLabel" hidden>Mobile number <small class="required-note" style="font-weight:500;">(Required)</small><input
+              id="authPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="+91 98765 43210"></label>
           <div style="display:flex;justify-content:flex-end;margin:-4px 0 8px;">
             <button type="button" id="forgotPasswordBtn" style="background:none;border:0;color:var(--forest);font-size:13px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;">Forgot password?</button>
           </div>
@@ -786,7 +786,7 @@
   <script src="/src/shared/lib/icons.js"></script>
   <script src="/src/shared/lib/search.js?v=1"></script>
   <script src="/src/storefront/catalog.js"></script>
-  <script src="/src/intro/app.js?v=2"></script>
+  <script src="/src/intro/app.js?v=3"></script>
   <script type="module" src="/src/shared/lib/apply-site-config.js"></script>
   <script type="module" src="/src/shared/lib/seo-meta.js"></script>
 </body>

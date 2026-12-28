@@ -61,6 +61,8 @@ function isShopSubdomainHost(hostHeader) {
 }
 
 const apiRoutes = new Map([
+  ['/api/auth/login', '../api/router.js'],
+  ['/api/auth/register', '../api/router.js'],
   ['/api/public-config', '../api/router.js'],
   ['/api/catalog', '../api/router.js'],
   ['/api/location/reverse', '../api/router.js'],

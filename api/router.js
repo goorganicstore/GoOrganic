@@ -1,4 +1,6 @@
 import { sendJson } from '../server/http.js';
+import authLoginHandler from '../server/routes/auth/login.js';
+import authRegisterHandler from '../server/routes/auth/register.js';
 import publicConfigHandler from '../server/routes/public-config.js';
 import catalogHandler from '../server/routes/catalog.js';
 import siteConfigHandler from '../server/routes/site-config.js';
@@ -20,6 +22,8 @@ import porterGetQuoteHandler from '../server/routes/porter/get-quote.js';
 
 /** Static route table so Vercel NFT bundles every handler without exceeding the Hobby function cap. */
 const ROUTES = new Map([
+  ['auth/login', authLoginHandler],
+  ['auth/register', authRegisterHandler],
   ['public-config', publicConfigHandler],
   ['catalog', catalogHandler],
   ['site-config', siteConfigHandler],

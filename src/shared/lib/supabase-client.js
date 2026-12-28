@@ -414,7 +414,40 @@ export async function handleOAuthCallback() {
   return { handled: false, user: null, type: null };
 }
 
-export async function signInWithPassword({ email, password }) {
+export async function signInWithPassword({ email, identifier, password }) {
+  const loginId = String(identifier || email || '').trim();
+  if (!loginId || !password) {
+    throw new Error('Please enter your email or mobile number and password.');
+  }
+
+  // Primary server route supports both Email and Mobile Number login securely
+  try {
+    const serverRes = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ identifier: loginId, password })
+    });
+    if (serverRes.status !== 404 && serverRes.status !== 503) {
+      const serverData = await serverRes.json().catch(() => ({}));
+      if (!serverRes.ok || !serverData.session?.access_token) {
+        throw new Error(serverData.error || 'Invalid email/mobile number or password');
+      }
+      writeSession(buildSessionPayload(serverData.session));
+      const profile = serverData.user || await fetchOwnProfile();
+      if (profile) writeLocalUser(profile);
+      return profile;
+    }
+  } catch (err) {
+    if (err && /Invalid|required|valid/i.test(err.message || '')) {
+      throw err;
+    }
+    // Fall back to direct Supabase password sign-in when backend secret key is not mounted
+  }
+
+  if (!loginId.includes('@')) {
+    throw new Error('Mobile number login requires the backend auth route. Please sign in with email or configure SUPABASE_SECRET_KEY.');
+  }
+
   const cfg = await getPublicConfig();
   if (!cfg.configured) {
     throw new Error('Supabase is not configured. Check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env.');
@@ -426,7 +459,7 @@ export async function signInWithPassword({ email, password }) {
       apikey: cfg.supabasePublishableKey,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ email: loginId, password })
   });
 
   const data = await res.json().catch(() => ({}));
@@ -440,6 +473,32 @@ export async function signInWithPassword({ email, password }) {
 }
 
 export async function signUpWithEmail({ name, email, password, phone }) {
+  // Primary server registration enforces compulsory unique phone and bypasses Supabase's 2/hr built-in SMTP limit
+  try {
+    const serverRes = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ name, email, password, phone })
+    });
+    if (serverRes.status !== 404 && serverRes.status !== 503) {
+      const serverData = await serverRes.json().catch(() => ({}));
+      if (!serverRes.ok) {
+        throw new Error(serverData.error || 'Could not create account');
+      }
+      if (serverData.session?.access_token) {
+        writeSession(buildSessionPayload(serverData.session));
+        const profile = serverData.user || await fetchOwnProfile();
+        if (profile) writeLocalUser(profile);
+        return { requiresEmailConfirmation: false, alreadyExists: false, user: profile };
+      }
+      return { requiresEmailConfirmation: false, alreadyExists: false, user: serverData.user || null };
+    }
+  } catch (err) {
+    if (err && !/Failed to fetch|NetworkError|Load failed/i.test(err.message || '')) {
+      throw err;
+    }
+  }
+
   const cfg = await getPublicConfig();
   if (!cfg.configured) {
     throw new Error('Supabase is not configured. Check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env.');

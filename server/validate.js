@@ -97,6 +97,42 @@ export function validatePorterQuote(body) {
  * @param {unknown} body
  * @returns {string[]}
  */
+export function normalizePhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return null;
+  if (/^(?:91)?([6-9]\d{9})$/.test(digits)) {
+    return `+91${digits.slice(-10)}`;
+  }
+  if (/^0([6-9]\d{9})$/.test(digits)) {
+    return `+91${digits.slice(-10)}`;
+  }
+  const trimmed = String(raw || '').trim();
+  if (trimmed.startsWith('+') && digits.length >= 8 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+  if (digits.length === 10) {
+    return `+91${digits}`;
+  }
+  if (digits.length >= 8 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+  return null;
+}
+
+export function buildPhoneLookupCandidates(raw) {
+  const normalized = normalizePhone(raw);
+  if (!normalized) return [];
+  const digits = normalized.replace(/\D/g, '');
+  const set = new Set([normalized, digits]);
+  if (digits.startsWith('91') && digits.length === 12) {
+    const local10 = digits.slice(2);
+    set.add(local10);
+    set.add(`0${local10}`);
+    set.add(`+91 ${local10.slice(0, 5)} ${local10.slice(5)}`);
+  }
+  return Array.from(set);
+}
+
 export function validatePorterOrder(body) {
   if (!body || typeof body !== 'object') return ['Body must be a JSON object'];
   const errors = moneyFieldErrors(body, 'body');

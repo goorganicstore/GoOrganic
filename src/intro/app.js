@@ -503,9 +503,23 @@ function setAuthMode(mode) {
   $('#nameLabel').hidden = !signup;
   $('#phoneLabel').hidden = !signup;
   const emailLabel = $('#authEmail')?.closest('label');
+  const idLabelText = $('#identifierLabelText');
   if (emailLabel) emailLabel.hidden = recovery;
   const emailEl = $('#authEmail');
-  if (emailEl) emailEl.required = !recovery;
+  if (emailEl) {
+    emailEl.required = !recovery;
+    if (signup) {
+      if (idLabelText) idLabelText.textContent = 'Email address';
+      emailEl.setAttribute('inputmode', 'email');
+      emailEl.setAttribute('autocomplete', 'email');
+      emailEl.setAttribute('placeholder', 'you@example.com');
+    } else if (!recovery) {
+      if (idLabelText) idLabelText.textContent = 'Email or mobile number';
+      emailEl.setAttribute('inputmode', 'text');
+      emailEl.setAttribute('autocomplete', 'username');
+      emailEl.setAttribute('placeholder', isLocalHostEnv() ? 'you@example.com, 9876543210, or dev' : 'you@example.com or 9876543210');
+    }
+  }
   const forgotBtn = $('#forgotPasswordBtn');
   if (forgotBtn) forgotBtn.hidden = signup || recovery;
   $('#authSubmit').innerHTML = recovery
@@ -922,10 +936,10 @@ $('#authForm').onsubmit = async e => {
     return;
   }
 
-  const email = $('#authEmail').value.trim();
-  const name = $('#authName')?.value.trim() || email.split('@')[0];
+  const identifier = $('#authEmail').value.trim();
+  const name = $('#authName')?.value.trim() || identifier.split('@')[0];
   const phone = $('#authPhone')?.value.trim() || '';
-  const isDevLogin = email.toLowerCase() === 'dev';
+  const isDevLogin = identifier.toLowerCase() === 'dev';
 
   if (isDevLogin) {
     if (!isLocalHostEnv()) {
@@ -950,8 +964,27 @@ $('#authForm').onsubmit = async e => {
     return;
   }
 
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    const msg = 'Please enter a valid email address';
+  const isEmailInput = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+  const identifierDigits = identifier.replace(/\D/g, '');
+  const isPhoneInput = !identifier.includes('@') && identifierDigits.length >= 8 && identifierDigits.length <= 15;
+
+  if (authMode === 'signup') {
+    if (!name || name.length < 2) {
+      const msg = 'Please enter your full name';
+      if (msgEl) msgEl.textContent = msg;
+      toast(msg);
+      $('#authName')?.focus();
+      return;
+    }
+    if (!isEmailInput) {
+      const msg = 'Please enter a valid email address';
+      if (msgEl) msgEl.textContent = msg;
+      toast(msg);
+      $('#authEmail')?.focus();
+      return;
+    }
+  } else if (!isEmailInput && !isPhoneInput) {
+    const msg = 'Enter a valid email address or 10-digit mobile number';
     if (msgEl) msgEl.textContent = msg;
     toast(msg);
     $('#authEmail')?.focus();
@@ -969,7 +1002,7 @@ $('#authForm').onsubmit = async e => {
   if (authMode === 'signup') {
     const digits = phone.replace(/\D/g, '');
     if (digits.length < 10) {
-      const msg = 'Please enter a valid 10-digit mobile number';
+      const msg = 'Mobile number is compulsory (enter a valid 10-digit number)';
       if (msgEl) msgEl.textContent = msg;
       toast(msg);
       $('#authPhone')?.focus();
@@ -983,7 +1016,7 @@ $('#authForm').onsubmit = async e => {
   try {
     const backend = await whenBackendReady();
     if (authMode === 'signup') {
-      const res = await backend.signUpWithEmail({ name, email, password, phone });
+      const res = await backend.signUpWithEmail({ name, email: identifier, password, phone });
       if (res.alreadyExists) {
         setAuthMode('signin');
         if (msgEl) msgEl.textContent = 'An account with this email already exists. Please sign in or reset your password.';
@@ -1002,7 +1035,7 @@ $('#authForm').onsubmit = async e => {
           resendBtn.onclick = async () => {
             resendBtn.disabled = true;
             try {
-              await backend.resendSignupConfirmation(email);
+              await backend.resendSignupConfirmation(identifier);
               toast('Confirmation email resent');
             } catch (resendErr) {
               toast(resendErr.message || 'Could not resend email');
@@ -1016,9 +1049,9 @@ $('#authForm').onsubmit = async e => {
         return;
       }
       currentUser = res.user;
-      toast('Welcome to GoOrganic!');
+      toast('Account created & signed in!');
     } else {
-      currentUser = await backend.signInWithPassword({ email, password });
+      currentUser = await backend.signInWithPassword({ identifier, password });
       toast('Signed in successfully!');
     }
 

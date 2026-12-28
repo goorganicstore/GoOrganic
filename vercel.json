@@ -36,6 +36,7 @@
     { "source": "/login", "destination": "/index.html" },
     { "source": "/signup", "destination": "/index.html" },
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/api/auth/:action", "destination": "/api/router?__route=auth/:action" },
     { "source": "/api/public-config", "destination": "/api/router?__route=public-config" },
     { "source": "/api/catalog", "destination": "/api/router?__route=catalog" },
     { "source": "/api/site-config", "destination": "/api/router?__route=site-config" },
