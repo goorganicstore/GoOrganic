@@ -36,8 +36,8 @@ const DELIVERY_PROVIDERS = [
   { id: 'store_pickup', label: 'Store Pickup' }
 ];
 const DELIVERY_STATUSES = [
-  { id: 'awaiting_quote', label: 'Awaiting Dispatch' },
-  { id: 'quoted', label: 'Quoted' },
+  { id: 'awaiting_quote', label: 'Awaiting Store Acceptance' },
+  { id: 'quoted', label: 'Accepted · Preparing' },
   { id: 'assigned', label: 'Rider Assigned' },
   { id: 'picked_up', label: 'Picked Up' },
   { id: 'in_transit', label: 'In Transit' },
@@ -392,11 +392,51 @@ export async function mountAdminDashboard(root, user, options = {}) {
     }
   }
 
+  let titleFlashTimer = null;
+  const baseDocumentTitle = document.title || 'Admin Portal — GoOrganic';
+  function startTitleFlash(order) {
+    if (titleFlashTimer) return;
+    let toggle = false;
+    titleFlashTimer = setInterval(() => {
+      toggle = !toggle;
+      const qOrder = state.incomingOrderQueue[0] || order;
+      document.title = toggle && qOrder
+        ? `NEW ORDER ${formatINR(qOrder.total)} (${qOrder.id})`
+        : baseDocumentTitle;
+    }, 1000);
+  }
+  function stopTitleFlash() {
+    if (titleFlashTimer) {
+      clearInterval(titleFlashTimer);
+      titleFlashTimer = null;
+    }
+    document.title = baseDocumentTitle;
+  }
+
+  function fireBrowserOrderNotification(order) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !order) return;
+    try {
+      const notif = new Notification(`New GoOrganic Order ${order.id}`, {
+        body: `${order.customerName || 'Customer'} · ${formatINR(order.total)} (${formatPaymentLabel(order.paymentStatus)})`,
+        tag: `order-${order.id}`,
+        requireInteraction: true
+      });
+      notif.onclick = () => {
+        window.focus();
+        notif.close();
+      };
+    } catch {
+      // Ignore notification API errors on restricted browsers
+    }
+  }
+
   function isActionableIncomingOrder(order) {
     if (!order || !order.id) return false;
     const st = String(order.status || '');
     const pay = String(order.paymentStatus || '').toLowerCase();
+    const dispatchStatus = String(order.porter?.status || 'awaiting_quote').toLowerCase();
     if (st === 'Cancelled' || st === 'Delivered' || pay === 'failed' || pay === 'refunded') return false;
+    if (dispatchStatus !== 'awaiting_quote') return false;
     return pay === 'cod' || pay === 'paid';
   }
 
@@ -404,10 +444,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
     const incomingIds = new Set(orders.map((o) => o.id));
     let queueChanged = false;
 
-    // Drop any queued real order if it was already cancelled/delivered/moved externally
     const filteredQueue = state.incomingOrderQueue.filter((q) => {
-      if (q.isTestAlert) return true;
-      if (!incomingIds.has(q.id)) return false;
+      if (!incomingIds.has(q.id)) {
+        queueChanged = true;
+        return false;
+      }
       const latest = orders.find((o) => o.id === q.id);
       if (!latest || !isActionableIncomingOrder(latest)) {
         queueChanged = true;
@@ -431,10 +472,9 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
       let shouldTrigger = false;
       if (isInitial) {
-        // On initial dashboard open, only alert for fresh unacknowledged orders from the last 5 minutes
+        // Alert immediately for unaccepted live COD/paid orders placed in the last 24 hours
         const createdMs = order.createdAt ? new Date(order.createdAt).getTime() : 0;
-        const dispatchStatus = order.porter?.status || 'awaiting_quote';
-        if (createdMs && nowMs - createdMs <= 5 * 60 * 1000 && dispatchStatus === 'awaiting_quote' && order.status === 'Pending') {
+        if (!createdMs || nowMs - createdMs <= 24 * 60 * 60 * 1000) {
           shouldTrigger = true;
         }
       } else {
@@ -448,18 +488,20 @@ export async function mountAdminDashboard(root, user, options = {}) {
       if (shouldTrigger && !state.incomingOrderQueue.some((q) => q.id === order.id)) {
         state.incomingOrderQueue.push(order);
         queueChanged = true;
+        if (!isInitial) fireBrowserOrderNotification(order);
       } else if (state.incomingOrderQueue.some((q) => q.id === order.id)) {
-        // Refresh payload in queue (e.g., if items/status updated)
         state.incomingOrderQueue = state.incomingOrderQueue.map((q) => (q.id === order.id ? order : q));
       }
     }
 
     if (state.incomingOrderQueue.length > 0) {
+      startTitleFlash(state.incomingOrderQueue[0]);
       if (!state.ringtoneActive && !state.ringtoneSilenced) {
         startOrderRingtone();
       }
-    } else if (state.ringtoneActive) {
-      stopOrderRingtone();
+    } else {
+      stopTitleFlash();
+      if (state.ringtoneActive) stopOrderRingtone();
     }
 
     if (queueChanged) {
@@ -1946,8 +1988,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
               <h1>${viewTitles[state.view]}</h1>
             </div>
             <div class="admin-topbar-actions">
-              <button type="button" class="admin-pill admin-pill-green" id="soundReadyPill" title="Click to unlock or test alert audio" style="cursor:pointer;border:0;">Order Alerts On</button>
-              <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="testOrderAlertBtn">Test Order Alert</button>
+              <button type="button" class="admin-pill admin-pill-green" id="soundReadyPill" title="Click to unlock order alert audio &amp; browser notifications" style="cursor:pointer;border:0;">Order Alerts On</button>
               <span class="admin-host-pill ${subdomainActive ? 'is-subdomain' : ''}">
                 ${escapeHtml(subdomainActive ? window.location.host : `${window.location.host}/admin`)}
               </span>
@@ -1998,7 +2039,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
           <div class="admin-incoming-head">
             <div class="admin-incoming-badge-row">
               <span class="admin-incoming-ring-dot" aria-hidden="true"></span>
-              <span class="admin-incoming-kicker">NEW ORDER ARRIVED · ${order.isTestAlert ? 'TEST PREVIEW' : 'ACTION REQUIRED'}</span>
+              <span class="admin-incoming-kicker">NEW ORDER ARRIVED · ACTION REQUIRED</span>
               <span class="admin-pill admin-pill-muted" id="incomingTonePill">Tone: ${escapeHtml((ORDER_RINGTONES[activeToneIdx] || ORDER_RINGTONES[0]).name)}</span>
               ${totalQueued > 1 ? `<span class="admin-pill admin-pill-amber">1 of ${totalQueued} waiting</span>` : ''}
             </div>
@@ -2101,15 +2142,6 @@ export async function mountAdminDashboard(root, user, options = {}) {
     });
 
     hostEl.querySelector('#incomingAcceptBtn')?.addEventListener('click', async () => {
-      if (order.isTestAlert) {
-        state.incomingOrderQueue.shift();
-        state.incomingRefundConfirmId = null;
-        if (!state.incomingOrderQueue.length) stopOrderRingtone();
-        else { pickNextRandomToneIndex(); syncSoundBadges(); }
-        renderIncomingOrderLayer();
-        showToast('Test order accepted — proceeding with order');
-        return;
-      }
       state.incomingActionBusy = true;
       renderIncomingOrderLayer();
       try {
@@ -2117,8 +2149,13 @@ export async function mountAdminDashboard(root, user, options = {}) {
         markOrderAcknowledged(order.id);
         state.incomingOrderQueue = state.incomingOrderQueue.filter((q) => q.id !== order.id);
         state.incomingRefundConfirmId = null;
-        if (!state.incomingOrderQueue.length) stopOrderRingtone();
-        else { pickNextRandomToneIndex(); syncSoundBadges(); }
+        if (!state.incomingOrderQueue.length) {
+          stopTitleFlash();
+          stopOrderRingtone();
+        } else {
+          pickNextRandomToneIndex();
+          syncSoundBadges();
+        }
         state.view = 'orders';
         state.selectedOrderId = order.id;
         showToast(`Order ${order.id} accepted! Ready for dispatch.`);
@@ -2133,15 +2170,6 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
     hostEl.querySelector('#incomingConfirmRefundBtn')?.addEventListener('click', async () => {
       const reason = String(hostEl.querySelector('#incomingRefundReason')?.value || '').trim() || 'Refund offered by store admin';
-      if (order.isTestAlert) {
-        state.incomingOrderQueue.shift();
-        state.incomingRefundConfirmId = null;
-        if (!state.incomingOrderQueue.length) stopOrderRingtone();
-        else { pickNextRandomToneIndex(); syncSoundBadges(); }
-        renderIncomingOrderLayer();
-        showToast('Test refund & cancel processed — ringtone stopped');
-        return;
-      }
       state.incomingActionBusy = true;
       renderIncomingOrderLayer();
       try {
@@ -2149,8 +2177,13 @@ export async function mountAdminDashboard(root, user, options = {}) {
         markOrderAcknowledged(order.id);
         state.incomingOrderQueue = state.incomingOrderQueue.filter((q) => q.id !== order.id);
         state.incomingRefundConfirmId = null;
-        if (!state.incomingOrderQueue.length) stopOrderRingtone();
-        else { pickNextRandomToneIndex(); syncSoundBadges(); }
+        if (!state.incomingOrderQueue.length) {
+          stopTitleFlash();
+          stopOrderRingtone();
+        } else {
+          pickNextRandomToneIndex();
+          syncSoundBadges();
+        }
         showToast(
           res.gatewayRefundId
             ? `Razorpay refund ${res.gatewayRefundId} issued & order ${order.id} cancelled`
@@ -2184,6 +2217,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         clearInterval(orderPollTimer);
         orderPollTimer = null;
       }
+      stopTitleFlash();
       stopOrderRingtone();
       document.removeEventListener('pointerdown', unlockAudioGesture);
       document.removeEventListener('keydown', unlockAudioGesture);
@@ -2193,8 +2227,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
     root.querySelector('#sidebarSignOutBtn')?.addEventListener('click', signOutHandler);
     root.querySelector('#signOutSettingsBtn')?.addEventListener('click', signOutHandler);
 
-    root.querySelector('#soundReadyPill')?.addEventListener('click', () => {
+    root.querySelector('#soundReadyPill')?.addEventListener('click', async () => {
       unlockAudioGesture();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        await Notification.requestPermission().catch(() => {});
+      }
       if (!state.ringtoneActive) {
         state.ringtoneActive = true;
         state.ringtoneSilenced = false;
@@ -2203,35 +2240,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
           if (!state.incomingOrderQueue.length) stopOrderRingtone();
         }, 950);
       }
-      showToast('Order ringtone audio unlocked');
-    });
-
-    root.querySelector('#testOrderAlertBtn')?.addEventListener('click', () => {
-      unlockAudioGesture();
-      const sampleOrder = {
-        id: `DEMO-${String(Date.now()).slice(-5)}`,
-        status: 'Pending',
-        paymentMethod: 'razorpay',
-        paymentStatus: 'paid',
-        subtotal: 495,
-        deliveryFee: 50,
-        total: 545,
-        customerName: 'Aarthi Sundaram',
-        customerPhone: '+91 98765 43210',
-        customerEmail: 'customer@example.com',
-        deliveryAddress: 'No. 14, 2nd Main Road, Anna Nagar West, Chennai 600040',
-        createdAt: new Date().toISOString(),
-        isTestAlert: true,
-        items: [
-          { name: 'Karuppu Kavuni Rice', unit: '1 kg', qty: 1, price: 320 },
-          { name: 'A2 Ghee', unit: '500 ml', qty: 1, price: 175 }
-        ]
-      };
-      if (!state.incomingOrderQueue.some((q) => q.isTestAlert)) {
-        state.incomingOrderQueue.unshift(sampleOrder);
-      }
-      startOrderRingtone();
-      renderIncomingOrderLayer();
+      showToast('Order alert sound & notifications enabled');
     });
 
     root.querySelector('#quickAddProductBtn')?.addEventListener('click', () => {

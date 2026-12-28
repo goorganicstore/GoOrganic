@@ -25,6 +25,7 @@ export async function apiRequest(path, options = {}) {
   const init = {
     method: options.method || 'GET',
     credentials: 'include',
+    cache: 'no-store',
     headers
   };
   if (options.body !== undefined) {

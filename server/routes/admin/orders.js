@@ -85,15 +85,23 @@ export default async function handler(req, res) {
           if (!rpConfig.hasCheckout) {
             return sendJson(res, 503, { error: 'Razorpay credentials are not configured on the server to process refund' });
           }
-          const refundRes = await refundRazorpayPayment(
-            payRow.gateway_payment_id,
-            {
-              amountPaise: payRow.amount_paise,
-              notes: { orderId, reason: refundReason }
-            },
-            rpConfig
-          );
-          gatewayRefundId = refundRes.id || null;
+          let refundRes = null;
+          try {
+            refundRes = await refundRazorpayPayment(
+              payRow.gateway_payment_id,
+              {
+                amountPaise: payRow.amount_paise,
+                notes: { orderId, reason: refundReason }
+              },
+              rpConfig
+            );
+          } catch (rpErr) {
+            if (!/already\s+(?:been\s+)?refunded|fully\s+refunded/i.test(rpErr.message || '')) {
+              throw rpErr;
+            }
+            refundRes = { status: 'already_refunded', message: rpErr.message };
+          }
+          gatewayRefundId = refundRes && refundRes.id ? refundRes.id : null;
           await supabaseRest('payments', {
             method: 'PATCH',
             query: { id: `eq.${payRow.id}` },
@@ -106,12 +114,42 @@ export default async function handler(req, res) {
         }
 
         await supabaseRpc('cancel_order_and_restore_stock', { p_order_id: orderId }, { useSecret: true });
-        await supabaseRest('orders', {
-          method: 'PATCH',
-          query: { id: `eq.${orderId}` },
-          body: { payment_status: 'refunded' },
+        await Promise.all([
+          supabaseRest('orders', {
+            method: 'PATCH',
+            query: { id: `eq.${orderId}` },
+            body: { payment_status: 'refunded' },
+            useSecret: true
+          }),
+          supabaseRest('deliveries', {
+            method: 'PATCH',
+            query: { order_id: `eq.${orderId}` },
+            body: { status: 'cancelled' },
+            useSecret: true
+          }).catch(() => {})
+        ]);
+      }
+
+      if (action === 'accept' && !dispatch) {
+        const existingDel = await supabaseRest('deliveries', {
+          query: { select: 'id,status', order_id: `eq.${orderId}`, limit: 1 },
           useSecret: true
-        });
+        }).catch(() => []);
+        const delRow = Array.isArray(existingDel) && existingDel[0] ? existingDel[0] : null;
+        if (!delRow) {
+          await supabaseRest('deliveries', {
+            method: 'POST',
+            body: { order_id: orderId, provider: 'self', status: 'quoted' },
+            useSecret: true
+          }).catch(() => {});
+        } else if (delRow.status === 'awaiting_quote') {
+          await supabaseRest('deliveries', {
+            method: 'PATCH',
+            query: { id: `eq.${delRow.id}` },
+            body: { status: 'quoted' },
+            useSecret: true
+          }).catch(() => {});
+        }
       }
 
       if (action !== 'refund' && status === 'Cancelled') {
