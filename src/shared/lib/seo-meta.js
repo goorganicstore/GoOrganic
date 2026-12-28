@@ -1,21 +1,62 @@
 /**
  * Lightweight client SEO & GA4 loader.
- * - Normalizes canonical/og:url to active origin when previewed on staging/local hosts.
+ * - Normalizes canonical, og:url, og:image, and twitter:image across subdomains and staging/local hosts.
  * - Loads Google Analytics 4 only when GA4_MEASUREMENT_ID is configured on the server.
  */
 (async function initSeoRuntime() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   try {
-    const canonical = document.querySelector('link[rel="canonical"]');
-    if (canonical && window.location.hostname !== 'goorganic.co.in') {
-      const current = canonical.getAttribute('href') || '';
-      if (current.startsWith('https://goorganic.co.in')) {
-        canonical.setAttribute('href', current.replace('https://goorganic.co.in', window.location.origin));
+    const hostname = (window.location.hostname || '').toLowerCase();
+    const isProdStoreDomain =
+      hostname === 'goorganic.co.in' ||
+      hostname === 'www.goorganic.co.in' ||
+      hostname === 'shop.goorganic.co.in' ||
+      hostname === 'store.goorganic.co.in';
+    const isProdAdminDomain = hostname === 'admin.goorganic.co.in';
+
+    let targetOrigin = window.location.origin;
+    if (isProdStoreDomain) {
+      targetOrigin = 'https://goorganic.co.in';
+    } else if (isProdAdminDomain) {
+      targetOrigin = 'https://admin.goorganic.co.in';
+    } else if (/^(?:admin|shop|store|www)\./i.test(hostname) && !isProdAdminDomain) {
+      const stripped = hostname.replace(/^(?:shop|store|www)\./i, '');
+      const port = window.location.port ? `:${window.location.port}` : '';
+      targetOrigin = `${window.location.protocol}//${stripped}${port}`;
+    }
+
+    const replaceProdOrigin = (rawUrl) => {
+      if (!rawUrl) return rawUrl;
+      if (rawUrl.startsWith('https://goorganic.co.in')) {
+        return rawUrl.replace('https://goorganic.co.in', targetOrigin);
       }
+      if (rawUrl.startsWith('https://admin.goorganic.co.in')) {
+        return rawUrl.replace('https://admin.goorganic.co.in', isProdAdminDomain ? 'https://admin.goorganic.co.in' : window.location.origin);
+      }
+      return rawUrl;
+    };
+
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical) {
+      const current = canonical.getAttribute('href') || '';
+      const next = replaceProdOrigin(current);
+      if (next && next !== current) canonical.setAttribute('href', next);
+    }
+
+    for (const selector of [
+      'meta[property="og:url"]',
+      'meta[property="og:image"]',
+      'meta[name="twitter:image"]'
+    ]) {
+      const el = document.querySelector(selector);
+      if (!el) continue;
+      const current = el.getAttribute('content') || '';
+      const next = replaceProdOrigin(current);
+      if (next && next !== current) el.setAttribute('content', next);
     }
   } catch {
-    // Ignore canonical normalization failures.
+    // Ignore canonical/OG normalization failures.
   }
 
   try {

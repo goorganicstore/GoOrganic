@@ -116,11 +116,11 @@ function toggleWishlist(id) {
 
 function enterShopApp(extraHash) {
   const hash = extraHash || '#home';
-  window.location.href = 'home.html' + hash;
+  window.location.href = '/home' + hash;
 }
 
 function categoryMarkup(c) {
-  const shopHref = currentUser ? 'home.html#shop' : '#login';
+  const shopHref = currentUser ? '/home#shop' : '#login';
   return `<article class="category-card" data-intro-category="${esc(c[0])}">
     <div class="category-card-thumb">
       <div class="thumb-circle-decor"></div>
@@ -1025,7 +1025,7 @@ function updateUserHeader() {
     if (currentUser) {
       const safeName = esc(currentUser.name.split(' ')[0]);
       loginBtn.innerHTML = `${uiIcon('user', 16)} ${safeName} <span>↗</span>`;
-      loginBtn.setAttribute('href', 'home.html#home');
+      loginBtn.setAttribute('href', '/home#home');
       loginBtn.title = 'Open shopping home';
       loginBtn.onclick = e => {
         e.preventDefault();
@@ -1042,7 +1042,7 @@ function updateUserHeader() {
   const featuredCta = $('#featuredShopCta');
   if (featuredCta) {
     if (currentUser) {
-      featuredCta.setAttribute('href', 'home.html#shop');
+      featuredCta.setAttribute('href', '/home#shop');
       featuredCta.innerHTML = 'Enter the store <span>↗</span>';
       featuredCta.onclick = e => {
         e.preventDefault();

@@ -1,11 +1,43 @@
 import { methodNotAllowed } from '../server/http.js';
 import { getSupabaseConfig, supabaseRest } from '../server/supabase.js';
-import { resolveSiteOrigin, escXml } from '../server/seo.js';
+import { resolveSiteOrigin, isAdminHost, escXml } from '../server/seo.js';
+
+function sendRobotsTxt(req, res, origin) {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+  if (isAdminHost(req)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.end('User-agent: *\nDisallow: /\n');
+    return;
+  }
+  res.end(
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin',
+      'Disallow: /admin/',
+      'Disallow: /api/',
+      'Disallow: /checkout',
+      'Disallow: /delivery',
+      'Disallow: /login',
+      'Disallow: /signup',
+      '',
+      `Sitemap: ${origin}/sitemap.xml`,
+      ''
+    ].join('\n')
+  );
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
 
   const origin = resolveSiteOrigin(req);
+  const host = String((req.headers && req.headers.host) || 'localhost:3000');
+  const url = new URL(req.url || '/', `http://${host}`);
+  if (url.searchParams.get('type') === 'robots' || url.pathname === '/robots.txt') {
+    return sendRobotsTxt(req, res, origin);
+  }
   const today = new Date().toISOString().slice(0, 10);
 
   const urls = [

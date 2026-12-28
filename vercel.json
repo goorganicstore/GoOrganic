@@ -5,7 +5,19 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.goorganic.co.in" }],
+      "destination": "https://goorganic.co.in/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/robots.txt",
+      "destination": "/api/sitemap?type=robots"
+    },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "^admin\\..+" }],
@@ -15,6 +27,11 @@
       "source": "/(overview|orders|products|categories|inventory|dispatch|customers|support|settings|customizer|login)",
       "has": [{ "type": "host", "value": "^admin\\..+" }],
       "destination": "/admin.html"
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "^(?:shop|store)\\..+" }],
+      "destination": "/home.html"
     },
     { "source": "/login", "destination": "/index.html" },
     { "source": "/signup", "destination": "/index.html" },
@@ -58,6 +75,19 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(self), payment=(self)" },
         { "key": "X-DNS-Prefetch-Control", "value": "off" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "^admin\\..+" }],
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+      ]
+    },
+    {
+      "source": "/(admin|checkout|delivery|login|signup)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
     },
     {

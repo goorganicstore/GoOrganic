@@ -55,6 +55,11 @@ function isAdminSubdomainHost(hostHeader) {
   return hostname === 'admin.localhost' || hostname.startsWith('admin.');
 }
 
+function isShopSubdomainHost(hostHeader) {
+  const hostname = String(hostHeader || '').split(':')[0].toLowerCase();
+  return hostname === 'shop.localhost' || hostname === 'store.localhost' || hostname.startsWith('shop.') || hostname.startsWith('store.');
+}
+
 const apiRoutes = new Map([
   ['/api/public-config', '../api/router.js'],
   ['/api/catalog', '../api/router.js'],
@@ -77,6 +82,7 @@ const apiRoutes = new Map([
   ['/api/admin/upload', '../api/router.js'],
   ['/api/sitemap', '../api/sitemap.js'],
   ['/sitemap.xml', '../api/sitemap.js'],
+  ['/robots.txt', '../api/sitemap.js'],
   ['/api/catalog-page', '../api/catalog-page.js']
 ]);
 
@@ -108,11 +114,13 @@ function applyHeaders(res, filePath) {
   }
 }
 
-function safeFile(urlPath, isAdminSubdomain = false) {
+function safeFile(urlPath, { isAdminSubdomain = false, isShopSubdomain = false } = {}) {
   const decoded = decodeURIComponent(urlPath.split('?')[0]);
   const rewriteTarget = isAdminSubdomain
     ? (adminSubdomainRewrites.get(decoded) || rewrites.get(decoded) || decoded)
-    : (rewrites.get(decoded) || decoded);
+    : (isShopSubdomain && decoded === '/'
+        ? '/home.html'
+        : (rewrites.get(decoded) || decoded));
   const relative = rewriteTarget.replace(/^\/+/, '');
   const filePath = path.resolve(staticRoot, relative);
   const rootPrefix = staticRoot.endsWith(path.sep) ? staticRoot : staticRoot + path.sep;
@@ -123,9 +131,14 @@ function safeFile(urlPath, isAdminSubdomain = false) {
 
 const server = http.createServer(async (req, res) => {
   const hostHeader = req.headers.host || `127.0.0.1:${port}`;
-  const adminSubdomain = isAdminSubdomainHost(req.headers['x-forwarded-host'] || hostHeader);
+  const effectiveHost = req.headers['x-forwarded-host'] || hostHeader;
+  const adminSubdomain = isAdminSubdomainHost(effectiveHost);
+  const shopSubdomain = isShopSubdomainHost(effectiveHost);
   const url = new URL(req.url || '/', `http://${hostHeader}`);
   applyHeaders(res, url.pathname.includes('/assets/') ? path.join(staticRoot, 'assets', 'x') : '');
+  if (adminSubdomain || /^\/(admin|checkout|delivery|login|signup)(?:\/|$)/.test(url.pathname)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
 
   if (apiRoutes.has(url.pathname)) {
     const mod = await import(apiRoutes.get(url.pathname));
@@ -148,7 +161,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const filePath = safeFile(url.pathname, adminSubdomain);
+  const filePath = safeFile(url.pathname, { isAdminSubdomain: adminSubdomain, isShopSubdomain: shopSubdomain });
   if (!filePath) {
     res.statusCode = 400;
     res.end('Bad path');

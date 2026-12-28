@@ -39,6 +39,27 @@ export function escXml(str) {
   return escHtml(str);
 }
 
+export function resolveRawHost(req) {
+  return String((req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || 'localhost:3000')
+    .split(',')[0]
+    .trim();
+}
+
+export function isAdminHost(req) {
+  const hostname = resolveRawHost(req).split(':')[0].toLowerCase();
+  return hostname === 'admin.localhost' || hostname.startsWith('admin.');
+}
+
+export function normalizeStorefrontHost(host) {
+  const clean = String(host || '').trim();
+  const [rawName, ...portParts] = clean.split(':');
+  const stripped = String(rawName || '')
+    .toLowerCase()
+    .replace(/^(?:admin|www|shop|store)\./i, '');
+  if (!stripped) return clean;
+  return portParts.length ? `${stripped}:${portParts.join(':')}` : stripped;
+}
+
 export function resolveSiteOrigin(req) {
   const isProd = Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
   const configured = String(
@@ -49,9 +70,7 @@ export function resolveSiteOrigin(req) {
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured;
   }
-  const host = String((req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || 'localhost:3000')
-    .split(',')[0]
-    .trim();
+  const host = normalizeStorefrontHost(resolveRawHost(req));
   const protoHeader = String((req && req.headers && req.headers['x-forwarded-proto']) || '').split(',')[0].trim().toLowerCase();
   const isLocal = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
   const proto = protoHeader || (isLocal ? 'http' : 'https');

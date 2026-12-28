@@ -22,10 +22,10 @@ export function isAdminSubdomain() {
 
 export function getStorefrontOrigin() {
   const { protocol, host, hostname, port } = window.location;
-  if (isAdminSubdomain()) {
-    const baseHostname = hostname.replace(/^admin\./i, '');
+  const stripped = hostname.replace(/^(?:admin|shop|store|www)\./i, '');
+  if (stripped && stripped !== hostname) {
     const portSuffix = port ? `:${port}` : '';
-    return `${protocol}//${baseHostname}${portSuffix}`;
+    return `${protocol}//${stripped}${portSuffix}`;
   }
   return `${protocol}//${host}`;
 }

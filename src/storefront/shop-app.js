@@ -223,13 +223,13 @@ function authGuard() {
   if (hasOAuthCallbackParams()) return true;
   const raw = localStorage.getItem('goorganic-user');
   if (!raw) {
-    window.location.href = 'index.html#login';
+    window.location.href = '/#login';
     return false;
   }
   try {
     JSON.parse(raw);
   } catch (e) {
-    window.location.href = 'index.html#login';
+    window.location.href = '/#login';
     return false;
   }
   return true;
@@ -269,12 +269,35 @@ function parseHash() {
   return { view: VIEWS.includes(view) ? view : 'home', params };
 }
 
+function getCanonicalStoreOrigin() {
+  const host = (window.location.hostname || '').toLowerCase();
+  if (
+    host === 'goorganic.co.in' ||
+    host === 'www.goorganic.co.in' ||
+    host === 'shop.goorganic.co.in' ||
+    host === 'store.goorganic.co.in'
+  ) {
+    return 'https://goorganic.co.in';
+  }
+  if (/^(?:www|shop|store)\./i.test(host)) {
+    const stripped = host.replace(/^(?:www|shop|store)\./i, '');
+    const port = window.location.port ? ':' + window.location.port : '';
+    return window.location.protocol + '//' + stripped + port;
+  }
+  return window.location.origin;
+}
+
 function syncDynamicSeo({ canonicalPath = '/shop', description = '', schema = null } = {}) {
   try {
-    const origin = window.location.origin;
+    const origin = getCanonicalStoreOrigin();
+    const canonicalUrl = canonicalPath ? origin + canonicalPath : '';
     const canonicalEl = document.querySelector('link[rel="canonical"]');
-    if (canonicalEl && canonicalPath) {
-      canonicalEl.setAttribute('href', origin + canonicalPath);
+    if (canonicalEl && canonicalUrl) {
+      canonicalEl.setAttribute('href', canonicalUrl);
+    }
+    const ogUrlEl = document.querySelector('meta[property="og:url"]');
+    if (ogUrlEl && canonicalUrl) {
+      ogUrlEl.setAttribute('content', canonicalUrl);
     }
     const descEl = document.querySelector('meta[name="description"]');
     if (descEl && description) {
@@ -3724,6 +3747,8 @@ function bindGlobalEvents() {
     if (rawLink) {
       const href = rawLink.getAttribute('href') || '';
       if (
+        href === '/' ||
+        href === '/#login' ||
         href === 'index.html' ||
         href.startsWith('index.html#') ||
         href === '#about' ||
@@ -4748,7 +4773,7 @@ async function boot() {
     const devActive = Boolean(!token && backend.isDevUserActive && backend.isDevUserActive());
     if (!token && !devActive) {
       localStorage.removeItem('goorganic-user');
-      window.location.href = 'index.html#login';
+      window.location.href = '/#login';
       return;
     }
 

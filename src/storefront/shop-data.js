@@ -465,7 +465,7 @@ const ShopApp = {
     this.currentUser = null;
     this.toast('You have been signed out. See you soon!', 'info');
     setTimeout(() => {
-      window.location.href = 'index.html#login';
+      window.location.href = '/#login';
     }, 600);
   },
 
