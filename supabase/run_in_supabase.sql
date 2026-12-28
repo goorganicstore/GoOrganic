@@ -1442,7 +1442,8 @@ values
   ('prakruthivanam-oils', 'Cold-Pressed Oils', 'Pure Prakruthivanam cold-pressed groundnut oil.', 'assets/images/placeholders/oils.svg', '#E88A3C', 7, true, 'prakruthivanam'),
   ('prakruthivanam-honey-sweeteners', 'Honey & Sweeteners', 'Prakruthivanam raw forest honey and unrefined khandsari sugar.', 'assets/images/placeholders/sweeteners.svg', '#D95D24', 8, true, 'prakruthivanam'),
   ('prakruthivanam-nuts-coconut', 'Nuts & Dry Coconut', 'Prakruthivanam farm groundnuts and whole dry coconut.', 'assets/images/placeholders/nuts-dry-fruits.svg', '#36A968', 9, true, 'prakruthivanam'),
-  ('prakruthivanam-tamarind', 'Tamarind', 'Sun-cured Prakruthivanam whole tamarind.', 'assets/images/placeholders/cooking-essentials.svg', '#075C35', 10, true, 'prakruthivanam')
+  ('prakruthivanam-tamarind', 'Tamarind', 'Sun-cured Prakruthivanam whole tamarind.', 'assets/images/placeholders/cooking-essentials.svg', '#075C35', 10, true, 'prakruthivanam'),
+  ('a2-products', 'A2 Products', 'Farm-fresh indigenous A2 cow milk, cultured curd, bilona ghee, and pure A2 butter.', 'assets/images/placeholders/chilled-fresh-products.svg', '#E88A3C', 35, true, null)
 on conflict (id) do update set
   name = excluded.name,
   description = excluded.description,
@@ -1462,6 +1463,7 @@ update public.products set category_id = 'prakruthivanam-oils' where id in ('go-
 update public.products set category_id = 'prakruthivanam-honey-sweeteners' where id in ('go-0321', 'go-0322');
 update public.products set category_id = 'prakruthivanam-nuts-coconut' where id in ('go-0319', 'go-0320');
 update public.products set category_id = 'prakruthivanam-tamarind' where id in ('go-0318');
+update public.products set category_id = 'a2-products' where id in ('go-0301', 'go-0303', 'go-0304', 'go-0305', 'go-0306', 'go-0307');
 
 delete from public.categories
 where id in ('prakruthivanam-millets-malt', 'prakruthivanam-powders', 'prakruthivanam-oils-sweeteners', 'prakruthivanam-pantry-staples');
