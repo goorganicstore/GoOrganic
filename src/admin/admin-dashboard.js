@@ -254,7 +254,6 @@ export async function mountAdminDashboard(root, user, options = {}) {
   let ringInterval = null;
   let activeNodes = [];
   let activeToneIdx = Math.floor(Math.random() * ORDER_RINGTONES.length);
-  let ringBurstCount = 0;
 
   function pickNextRandomToneIndex() {
     if (ORDER_RINGTONES.length <= 1) return 0;
@@ -299,12 +298,6 @@ export async function mountAdminDashboard(root, user, options = {}) {
     }
     state.audioBlocked = false;
 
-    if (ringBurstCount > 0 && ringBurstCount % 2 === 0) {
-      pickNextRandomToneIndex();
-      syncSoundBadges();
-    }
-    ringBurstCount += 1;
-
     const tone = ORDER_RINGTONES[activeToneIdx] || ORDER_RINGTONES[0];
     const baseTime = ctx.currentTime + 0.02;
     for (const [freq, offset, dur] of tone.notes) {
@@ -327,7 +320,6 @@ export async function mountAdminDashboard(root, user, options = {}) {
   function startOrderRingtone() {
     state.ringtoneActive = true;
     state.ringtoneSilenced = false;
-    ringBurstCount = 0;
     pickNextRandomToneIndex();
     const ctx = ensureAudioContext();
     if (ctx && ctx.state === 'suspended') {
@@ -2113,6 +2105,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         state.incomingOrderQueue.shift();
         state.incomingRefundConfirmId = null;
         if (!state.incomingOrderQueue.length) stopOrderRingtone();
+        else { pickNextRandomToneIndex(); syncSoundBadges(); }
         renderIncomingOrderLayer();
         showToast('Test order accepted — proceeding with order');
         return;
@@ -2125,6 +2118,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         state.incomingOrderQueue = state.incomingOrderQueue.filter((q) => q.id !== order.id);
         state.incomingRefundConfirmId = null;
         if (!state.incomingOrderQueue.length) stopOrderRingtone();
+        else { pickNextRandomToneIndex(); syncSoundBadges(); }
         state.view = 'orders';
         state.selectedOrderId = order.id;
         showToast(`Order ${order.id} accepted! Ready for dispatch.`);
@@ -2143,6 +2137,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         state.incomingOrderQueue.shift();
         state.incomingRefundConfirmId = null;
         if (!state.incomingOrderQueue.length) stopOrderRingtone();
+        else { pickNextRandomToneIndex(); syncSoundBadges(); }
         renderIncomingOrderLayer();
         showToast('Test refund & cancel processed — ringtone stopped');
         return;
@@ -2155,6 +2150,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         state.incomingOrderQueue = state.incomingOrderQueue.filter((q) => q.id !== order.id);
         state.incomingRefundConfirmId = null;
         if (!state.incomingOrderQueue.length) stopOrderRingtone();
+        else { pickNextRandomToneIndex(); syncSoundBadges(); }
         showToast(
           res.gatewayRefundId
             ? `Razorpay refund ${res.gatewayRefundId} issued & order ${order.id} cancelled`
