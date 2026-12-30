@@ -3602,17 +3602,17 @@ function renderProfileSection(section) {
           : '<p>No saved addresses yet.</p>') +
       '</div>' +
       '<form id="addressForm" class="profile-form">' +
-        '<label>Label <input id="addrLabel" placeholder="Home / Work" required></label>' +
+        '<label>Label <input id="addrLabel" placeholder="Enter address label" required></label>' +
         '<div class="gps-locate-row">' +
           '<span>Street Address</span>' +
           '<button type="button" class="gps-locate-btn" id="addrUseGpsBtn">' +
             uiIcon('map-pin', 14) + ' Use Current GPS Location' +
           '</button>' +
         '</div>' +
-        '<textarea id="addrLine" rows="2" required placeholder="House / street, area" aria-label="Address"></textarea>' +
+        '<textarea id="addrLine" rows="2" required placeholder="Enter house, street, and area" aria-label="Address"></textarea>' +
         '<p class="gps-status-note" id="addrGpsStatus" hidden></p>' +
         '<label>City <input id="addrCity" value="Chennai" required></label>' +
-        '<label>Pincode <input id="addrPincode" pattern="[1-9][0-9]{5}" inputmode="numeric" placeholder="600101" required></label>' +
+        '<label>Pincode <input id="addrPincode" pattern="[1-9][0-9]{5}" inputmode="numeric" placeholder="Enter 6-digit PIN code" required></label>' +
         '<button type="submit" class="btn-primary">Add address</button>' +
       '</form>';
     return;

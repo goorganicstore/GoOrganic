@@ -517,7 +517,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
-            <input type="text" id="trackOrderInput" placeholder="Track by Order ID (e.g. GO-20261230-10014)" aria-label="Enter order ID">
+            <input type="text" id="trackOrderInput" placeholder="Enter your Order ID" aria-label="Enter order ID">
             <button type="button" class="btn-primary" id="trackSearchBtn">Track →</button>
           </div>
           <div class="track-select-wrap">
@@ -732,9 +732,9 @@
         <h2>Complete Your <em>Order</em></h2>
         <form id="checkoutForm">
           <div class="co-order-summary" id="coOrderSummary"></div>
-          <label>Full Name <input id="coName" required maxlength="80" placeholder="Your full name"></label>
-          <label>Mobile Number <input id="coPhone" type="tel" required placeholder="+91 98765 43210"></label>
-          <label>Email <input id="coEmail" type="email" required maxlength="100" placeholder="you@example.com"></label>
+          <label>Full Name <input id="coName" required maxlength="80" placeholder="Enter your full name"></label>
+          <label>Mobile Number <input id="coPhone" type="tel" required placeholder="Enter your phone number"></label>
+          <label>Email <input id="coEmail" type="email" required maxlength="100" placeholder="Enter your email"></label>
           <div class="co-saved-addresses" id="coSavedAddresses" hidden></div>
           <div class="gps-locate-row">
             <span>Delivery Address</span>
@@ -743,7 +743,7 @@
               Use Current GPS Location
             </button>
           </div>
-          <textarea id="coAddress" required rows="3" maxlength="160" placeholder="House / street, area, city, 6-digit PIN code" aria-label="Delivery Address"></textarea>
+          <textarea id="coAddress" required rows="3" maxlength="160" placeholder="Enter your delivery address" aria-label="Delivery Address"></textarea>
           <p class="gps-status-note" id="coLocationStatus" hidden></p>
           <div class="payment-choice">
             <b>Payment Method</b>
@@ -830,7 +830,7 @@
           </div>
         </div>
         <form id="newsletterForm" class="newsletter-form">
-          <input type="email" placeholder="Type your mail address..." required aria-label="Email address">
+          <input type="email" placeholder="Enter your email" required aria-label="Email address">
           <button type="submit">Subscribe <span>→</span></button>
         </form>
       </div>
@@ -955,7 +955,7 @@
   <script src="/src/shared/lib/icons.js?v=2"></script>
   <script src="/src/shared/lib/search.js?v=1"></script>
   <script src="/src/storefront/shop-data.js?v=shop18"></script>
-  <script src="/src/storefront/shop-app.js?v=shop23"></script>
+  <script src="/src/storefront/shop-app.js?v=shop24"></script>
   <script type="module" src="/src/shared/lib/apply-site-config.js"></script>
   <script type="module" src="/src/shared/lib/seo-meta.js"></script>
 

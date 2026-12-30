@@ -477,12 +477,12 @@ function setAuthMode(mode) {
       if (idLabelText) idLabelText.textContent = 'Email address';
       emailEl.setAttribute('inputmode', 'email');
       emailEl.setAttribute('autocomplete', 'email');
-      emailEl.setAttribute('placeholder', 'you@example.com');
+      emailEl.setAttribute('placeholder', 'Enter your email');
     } else if (!recovery) {
       if (idLabelText) idLabelText.textContent = 'Email or mobile number';
       emailEl.setAttribute('inputmode', 'text');
       emailEl.setAttribute('autocomplete', 'username');
-      emailEl.setAttribute('placeholder', isLocalHostEnv() ? 'you@example.com, 9876543210, or dev' : 'you@example.com or 9876543210');
+      emailEl.setAttribute('placeholder', isLocalHostEnv() ? 'Enter your email, mobile number, or dev' : 'Enter your email or mobile number');
     }
   }
   const forgotBtn = $('#forgotPasswordBtn');

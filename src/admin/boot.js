@@ -49,7 +49,7 @@ function renderAdminLogin(decision) {
         <form class="admin-auth-form" id="adminLoginForm" novalidate>
           <label class="admin-field">
             <span>Work Email</span>
-            <input type="text" inputmode="email" id="adminEmailInput" name="email" placeholder="${localDevAllowed ? 'admin@goorganic.co.in (or type dev)' : 'admin@goorganic.co.in'}" required maxlength="120" autocomplete="email">
+            <input type="text" inputmode="email" id="adminEmailInput" name="email" placeholder="${localDevAllowed ? 'Enter admin email (or dev)' : 'Enter admin email'}" required maxlength="120" autocomplete="email">
           </label>
           <label class="admin-field" id="adminPasswordField">
             <span>Password</span>

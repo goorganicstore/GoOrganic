@@ -89,6 +89,26 @@ export async function confirmAdminPasswordChange({ challengeToken, otpCode, newP
   });
 }
 
+export async function fetchAdminTeam() {
+  return apiRequest('/api/admin/admins', { admin: true });
+}
+
+export async function addAdminMember({ email, fullName, phone, password }) {
+  return apiRequest('/api/admin/admins', {
+    method: 'POST',
+    admin: true,
+    body: { email, fullName, phone, password }
+  });
+}
+
+export async function revokeAdminMember(id) {
+  return apiRequest('/api/admin/admins', {
+    method: 'DELETE',
+    admin: true,
+    body: { id }
+  });
+}
+
 export async function fetchPublicSystemStatus() {
   return apiRequest('/api/public-config');
 }

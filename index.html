@@ -528,11 +528,11 @@
         <div class="auth-tabs"><button class="selected" id="signInTab">Sign in</button><button id="signUpTab">Create
             account</button></div>
         <form id="authForm"><label id="nameLabel" hidden>Full name<input id="authName" autocomplete="name"
-              placeholder="Your name"></label><label><span id="identifierLabelText">Email or mobile number</span><input id="authEmail" type="text" inputmode="text" required
-              autocomplete="username" placeholder="you@example.com or 9876543210"></label><label>Password<input id="authPassword"
+              placeholder="Enter your full name"></label><label><span id="identifierLabelText">Email or mobile number</span><input id="authEmail" type="text" inputmode="text" required
+              autocomplete="username" placeholder="Enter your email or mobile number"></label><label>Password<input id="authPassword"
               type="password" required minlength="6" autocomplete="current-password"
-              placeholder="At least 6 characters"></label><label id="phoneLabel" hidden>Mobile number <small class="required-note" style="font-weight:500;">(Required)</small><input
-              id="authPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="+91 98765 43210"></label>
+              placeholder="Enter your password (min. 6 characters)"></label><label id="phoneLabel" hidden>Mobile number <small class="required-note" style="font-weight:500;">(Required)</small><input
+              id="authPhone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Enter your phone number"></label>
           <div style="display:flex;justify-content:flex-end;margin:-4px 0 8px;">
             <button type="button" id="forgotPasswordBtn" style="background:none;border:0;color:var(--forest);font-size:13px;font-weight:600;cursor:pointer;padding:0;text-decoration:underline;">Forgot password?</button>
           </div>
@@ -559,7 +559,7 @@
           </div>
         </div>
         <form id="newsletterForm" class="newsletter-form">
-          <input type="email" placeholder="Type your mail address..." required aria-label="Email address">
+          <input type="email" placeholder="Enter your email" required aria-label="Email address">
           <button type="submit">Subscribe <span>→</span></button>
         </form>
       </div>
@@ -711,16 +711,16 @@
       <p class="eyebrow">ALMOST AT YOUR DOOR</p>
       <h2>Complete your <em>order.</em></h2>
       <form id="checkoutForm"><label>Full name<input id="checkoutName" required
-            placeholder="Your full name"></label><label>Mobile number <small class="required-note">Required for order &
+            placeholder="Enter your full name"></label><label>Mobile number <small class="required-note">Required for order &
             delivery updates</small><input id="checkoutPhone" type="tel" required inputmode="numeric"
-            pattern="[+]?[0-9 ]{10,15}" placeholder="+91 98765 43210"></label><label>Email address<input
-            id="checkoutEmail" type="email" required placeholder="you@example.com"></label>
+            pattern="[+]?[0-9 ]{10,15}" placeholder="Enter your phone number"></label><label>Email address<input
+            id="checkoutEmail" type="email" required placeholder="Enter your email"></label>
         <div class="gps-locate-row">
           <span>Delivery address</span>
           <button type="button" class="gps-locate-btn" id="introUseGpsBtn">Use Current GPS Location</button>
         </div>
         <textarea id="checkoutAddress" required rows="3"
-          placeholder="House / street, area, city, PIN code" aria-label="Delivery address"></textarea>
+          placeholder="Enter your delivery address" aria-label="Delivery address"></textarea>
         <p class="gps-status-note" id="introLocationStatus" hidden></p>
         <div class="payment-choice"><b>Payment method</b><label><input type="radio" name="payment" value="razorpay"
               checked> Online payment (Razorpay)</label><small>Payment gateway status will be confirmed at checkout.</small></div><button class="primary-btn" type="submit">Place order · <span
@@ -750,7 +750,7 @@
   <script src="/src/shared/lib/icons.js"></script>
   <script src="/src/shared/lib/search.js?v=1"></script>
   <script src="/src/storefront/catalog.js"></script>
-  <script src="/src/intro/app.js?v=5"></script>
+  <script src="/src/intro/app.js?v=6"></script>
   <script type="module" src="/src/shared/lib/apply-site-config.js"></script>
   <script type="module" src="/src/shared/lib/seo-meta.js"></script>
 </body>

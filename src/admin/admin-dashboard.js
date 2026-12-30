@@ -24,6 +24,9 @@ import {
   sendAdminNewsletter,
   requestAdminPasswordOtp,
   confirmAdminPasswordChange,
+  fetchAdminTeam,
+  addAdminMember,
+  revokeAdminMember,
   fetchPublicSystemStatus,
   aggregateCustomers,
   downloadJson
@@ -161,6 +164,12 @@ export async function mountAdminDashboard(root, user, options = {}) {
     pwBusy: false,
     pwStatusMsg: '',
     pwStatusOk: false,
+    adminTeam: [],
+    isPrimaryAdmin: false,
+    primaryAdminEmail: 'organicstorego@gmail.com',
+    teamBusy: false,
+    teamMsg: '',
+    teamOk: false,
     systemStatus: null,
     orderFilter: 'All',
     orderPaymentFilter: 'All',
@@ -573,12 +582,13 @@ export async function mountAdminDashboard(root, user, options = {}) {
       render();
     }
     try {
-      const [catRes, ordRes, movRes, ticketRes, subRes, pubCfg] = await Promise.all([
+      const [catRes, ordRes, movRes, ticketRes, subRes, teamRes, pubCfg] = await Promise.all([
         fetchAdminCatalog(),
         fetchAdminOrders(),
         fetchAdminInventoryMovements().catch(() => ({ movements: [] })),
         fetchAdminSupportTickets().catch(() => ({ tickets: [] })),
         fetchNewsletterSubscribers().catch(() => ({ subscribers: [] })),
+        fetchAdminTeam().catch(() => ({ admins: [], isPrimaryAdmin: false, primaryAdminEmail: 'organicstorego@gmail.com' })),
         fetchPublicSystemStatus().catch(() => null)
       ]);
       state.categories = Array.isArray(catRes.categories) ? catRes.categories : [];
@@ -589,6 +599,9 @@ export async function mountAdminDashboard(root, user, options = {}) {
       state.profiles = Array.isArray(ordRes.profiles) ? ordRes.profiles : [];
       state.supportTickets = Array.isArray(ticketRes.tickets) ? ticketRes.tickets : [];
       state.newsletterSubscribers = Array.isArray(subRes.subscribers) ? subRes.subscribers : [];
+      state.adminTeam = Array.isArray(teamRes.admins) ? teamRes.admins : [];
+      state.isPrimaryAdmin = Boolean(teamRes.isPrimaryAdmin) || String(user.email || '').trim().toLowerCase() === 'organicstorego@gmail.com';
+      state.primaryAdminEmail = teamRes.primaryAdminEmail || 'organicstorego@gmail.com';
       state.systemStatus = pubCfg;
       state.loadError = '';
       reconcileIncomingOrders(state.orders, { isInitial: !baselineLoaded });
@@ -678,6 +691,129 @@ export async function mountAdminDashboard(root, user, options = {}) {
     }));
     const maxCount = Math.max(1, ...statusCounts.map((s) => s.count));
 
+    // 7-day local-timezone sales & order analytics
+    const toLocalDayKey = (val) => {
+      const dt = val instanceof Date ? val : new Date(val);
+      if (Number.isNaN(dt.getTime())) return String(val || '').slice(0, 10);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    };
+
+    const dayBuckets = [];
+    const bucketMap = new Map();
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() - i);
+      const iso = toLocalDayKey(d);
+      const label = d.toLocaleDateString('en-IN', { weekday: 'short' });
+      const dateShort = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      const entry = { iso, label, dateShort, orders: 0, cancelled: 0, revenue: 0 };
+      dayBuckets.push(entry);
+      bucketMap.set(iso, entry);
+    }
+    const productSales = new Map();
+    let paidOnlineCount = 0;
+    let paidOnlineTotal = 0;
+    let codCount = 0;
+    let codTotal = 0;
+    let cancelledCount = 0;
+    let cancelledTotal = 0;
+    let refundedCount = 0;
+    let refundedTotal = 0;
+
+    for (const order of state.orders) {
+      const pay = String(order.paymentStatus || '').toLowerCase();
+      const st = String(order.status || '');
+      const ordTotal = Number(order.total || 0);
+      const dateKey = toLocalDayKey(order.createdAt || order.date);
+      const bucket = bucketMap.get(dateKey);
+
+      if (st === 'Cancelled') {
+        cancelledCount += 1;
+        cancelledTotal += ordTotal;
+        if (bucket) bucket.cancelled += 1;
+      }
+      if (pay === 'refunded') {
+        refundedCount += 1;
+        refundedTotal += ordTotal;
+      } else if (pay === 'paid') {
+        paidOnlineCount += 1;
+        paidOnlineTotal += ordTotal;
+      } else if (pay === 'cod') {
+        codCount += 1;
+        codTotal += ordTotal;
+      }
+
+      if (st !== 'Cancelled') {
+        if (bucket) {
+          bucket.orders += 1;
+          bucket.revenue += ordTotal;
+        }
+        for (const item of (order.items || [])) {
+          const key = item.name || getProductName(item.productId);
+          const qty = Number(item.qty || item.quantity || 1);
+          const rev = Number(item.lineTotal != null ? item.lineTotal : (Number(item.price || 0) * qty));
+          const prev = productSales.get(key) || { name: key, qty: 0, revenue: 0 };
+          prev.qty += qty;
+          prev.revenue += rev;
+          productSales.set(key, prev);
+        }
+      }
+    }
+
+    const maxDayRev = Math.max(100, ...dayBuckets.map((b) => b.revenue));
+    const weekRevenue = dayBuckets.reduce((s, b) => s + b.revenue, 0);
+    const weekOrders = dayBuckets.reduce((s, b) => s + b.orders, 0);
+    const activeOrdersCount = Math.max(0, state.orders.length - cancelledCount);
+    const fulfillmentRate = state.orders.length ? Math.round((activeOrdersCount / state.orders.length) * 100) : 100;
+    const topProducts = Array.from(productSales.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
+    const maxTopProdRev = Math.max(1, ...topProducts.map((p) => p.revenue));
+    const activeSubs = (state.newsletterSubscribers || []).filter((s) => s.status === 'subscribed').length;
+
+    const svgW = 540;
+    const svgH = 210;
+    const padL = 48;
+    const padR = 14;
+    const padT = 24;
+    const padB = 42;
+    const plotW = svgW - padL - padR;
+    const plotH = svgH - padT - padB;
+    const colW = plotW / 7;
+    const barW = Math.min(34, colW * 0.52);
+
+    const gridTicks = [0, 0.5, 1].map((frac) => {
+      const y = Math.round(padT + plotH * (1 - frac));
+      const val = Math.round(maxDayRev * frac);
+      const label = val >= 1000 ? `₹${(val / 1000).toFixed(1).replace(/\.0$/, '')}k` : `₹${val}`;
+      return { y, label };
+    });
+
+    const barEls = dayBuckets.map((b, idx) => {
+      const cx = padL + colW * idx + colW / 2;
+      const barX = Math.round(cx - barW / 2);
+      const barH = b.revenue > 0 ? Math.max(10, Math.round((b.revenue / maxDayRev) * plotH)) : 4;
+      const barY = Math.round(padT + plotH - barH);
+      const fill = b.revenue > 0 ? '#089048' : '#E2DFD1';
+      const valText = b.revenue > 0 ? formatINR(b.revenue) : (b.cancelled > 0 ? `${b.cancelled} canc.` : '');
+      return `
+        <g>
+          <title>${escapeHtml(`${b.dateShort}: ${b.orders} active order(s), ${formatINR(b.revenue)} (${b.cancelled} cancelled)`)}</title>
+          ${valText ? `<text x="${cx}" y="${Math.max(12, barY - 6)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${b.revenue > 0 ? '#075C35' : '#8a6230'}">${escapeHtml(valText)}</text>` : ''}
+          <rect x="${barX}" y="${barY}" width="${barW}" height="${barH}" rx="6" fill="${fill}"></rect>
+          <text x="${cx}" y="${svgH - 22}" text-anchor="middle" font-size="11" font-weight="700" fill="#303A33">${escapeHtml(b.label)}</text>
+          <text x="${cx}" y="${svgH - 8}" text-anchor="middle" font-size="9.5" fill="#788076">${escapeHtml(b.dateShort)}</text>
+        </g>
+      `;
+    }).join('');
+
+    const mixRows = [
+      { label: 'Online Paid', count: paidOnlineCount, total: paidOnlineTotal, color: '#089048' },
+      { label: 'Cash on Delivery', count: codCount, total: codTotal, color: '#2f5484' },
+      { label: 'Cancelled', count: cancelledCount, total: cancelledTotal, color: '#d97706' },
+      { label: 'Refunded', count: refundedCount, total: refundedTotal, color: '#b42318' }
+    ];
+    const totalMixCount = Math.max(1, state.orders.length);
+
     return `
       <section class="admin-kpi-grid">
         <article class="admin-kpi-card">
@@ -688,7 +824,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         <article class="admin-kpi-card">
           <div class="admin-kpi-label">Total Orders</div>
           <div class="admin-kpi-value">${metrics.totalOrders}</div>
-          <div class="admin-kpi-sub">${metrics.pendingDispatch} awaiting dispatch</div>
+          <div class="admin-kpi-sub">${metrics.pendingDispatch} awaiting dispatch · ${fulfillmentRate}% active</div>
         </article>
         <article class="admin-kpi-card">
           <div class="admin-kpi-label">Active Catalogue</div>
@@ -700,6 +836,76 @@ export async function mountAdminDashboard(root, user, options = {}) {
           <div class="admin-kpi-value">${metrics.lowStockCount}</div>
           <div class="admin-kpi-sub">Threshold &le; ${LOW_STOCK_THRESHOLD} units</div>
         </article>
+      </section>
+
+      <section class="admin-panel" style="margin-bottom:16px;">
+        <div class="admin-panel-head">
+          <div>
+            <h2>Store Analytics &amp; Revenue Graph (Last 7 Days)</h2>
+            <p class="admin-subtext" style="margin:4px 0 0;">
+              7-Day Revenue: <strong>${formatINR(weekRevenue)}</strong> &middot;
+              7-Day Active Orders: <strong>${weekOrders}</strong> &middot;
+              Completion Rate: <strong>${fulfillmentRate}%</strong>
+            </p>
+          </div>
+          <span class="admin-pill admin-pill-green">${state.profiles.length} customers &middot; ${activeSubs} subscribers</span>
+        </div>
+
+        <div class="admin-grid-2" style="align-items:start;">
+          <div style="background:#FFF8ED;border:1px solid #F0E6D8;border-radius:14px;padding:12px 14px;">
+            <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" style="display:block;height:auto;max-height:230px;" role="img" aria-label="7-day store revenue bar graph">
+              ${gridTicks.map((t) => `
+                <line x1="${padL}" y1="${t.y}" x2="${svgW - padR}" y2="${t.y}" stroke="#E6DEC9" stroke-dasharray="3 3" stroke-width="1"></line>
+                <text x="${padL - 8}" y="${t.y + 4}" text-anchor="end" font-size="10" fill="#788076">${escapeHtml(t.label)}</text>
+              `).join('')}
+              ${barEls}
+            </svg>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div>
+              <strong style="font-size:13px;color:var(--forest);">Payment &amp; Order Breakdown</strong>
+              <div class="admin-breakdown-list" style="margin-top:8px;">
+                ${mixRows.map((row) => {
+                  const pct = Math.round((row.count / totalMixCount) * 100);
+                  return `
+                    <div class="admin-breakdown-row">
+                      <div class="admin-breakdown-meta">
+                        <span>${escapeHtml(row.label)} <small class="admin-subtext" style="display:inline;">(${row.count} &middot; ${pct}%)</small></span>
+                        <strong>${formatINR(row.total)}</strong>
+                      </div>
+                      <div class="admin-bar-track">
+                        <div class="admin-bar-fill" style="width:${row.count ? Math.max(4, pct) : 0}%;background:${row.color};"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div>
+              <strong style="font-size:13px;color:var(--forest);">Top Selling Products</strong>
+              ${topProducts.length ? `
+                <div class="admin-breakdown-list" style="margin-top:8px;">
+                  ${topProducts.map((tp) => {
+                    const pct = Math.round((tp.revenue / maxTopProdRev) * 100);
+                    return `
+                      <div class="admin-breakdown-row">
+                        <div class="admin-breakdown-meta">
+                          <span>${escapeHtml(tp.name)} <small class="admin-subtext" style="display:inline;">(${tp.qty} sold)</small></span>
+                          <strong>${formatINR(tp.revenue)}</strong>
+                        </div>
+                        <div class="admin-bar-track">
+                          <div class="admin-bar-fill" style="width:${Math.max(8, pct)}%;"></div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : `<p class="admin-subtext" style="margin-top:8px;">Top selling products will appear here once orders are placed.</p>`}
+            </div>
+          </div>
+        </div>
       </section>
 
       <div class="admin-grid-2">
@@ -770,6 +976,89 @@ export async function mountAdminDashboard(root, user, options = {}) {
               `).join('')}
             </div>
           ` : `<p class="admin-subtext">${state.products.length ? 'All products are well stocked.' : 'No products in catalogue yet.'}</p>`}
+        </section>
+
+        <section class="admin-panel" style="grid-column:1 / -1;">
+          <div class="admin-panel-head">
+            <div>
+              <h2>Admin Team &amp; Access Control</h2>
+              <p class="admin-subtext" style="margin:4px 0 0;">
+                Primary Admin: <strong>${escapeHtml(state.primaryAdminEmail)}</strong>
+                ${state.isPrimaryAdmin ? ' — You can add new admins, promote existing accounts, or revoke admin access.' : ' — Only the primary admin can add or remove admins.'}
+              </p>
+            </div>
+            <span class="admin-pill ${state.isPrimaryAdmin ? 'admin-pill-green' : 'admin-pill-muted'}">
+              ${state.isPrimaryAdmin ? 'Primary Admin' : 'Standard Admin'}
+            </span>
+          </div>
+
+          ${state.teamMsg ? `
+            <div class="admin-panel" style="margin:0 0 12px;padding:10px 12px;border-color:${state.teamOk ? '#16a34a' : '#d92d20'};background:${state.teamOk ? '#f0fdf4' : '#fef2f2'};">
+              ${escapeHtml(state.teamMsg)}
+            </div>
+          ` : ''}
+
+          <div class="admin-table-wrap" style="margin-bottom:${state.isPrimaryAdmin ? '16px' : '0'};">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${state.adminTeam.length ? state.adminTeam.map((adm) => `
+                  <tr>
+                    <td><strong>${escapeHtml(adm.name || 'Admin')}</strong></td>
+                    <td>${escapeHtml(adm.email)}</td>
+                    <td>
+                      <span class="admin-pill ${adm.isPrimary ? 'admin-pill-green' : 'admin-pill-blue'}">
+                        ${adm.isPrimary ? 'Primary Admin' : 'Admin'}
+                      </span>
+                    </td>
+                    <td>
+                      ${adm.isPrimary
+                        ? '<span class="admin-subtext">Protected</span>'
+                        : (state.isPrimaryAdmin
+                            ? `<button type="button" class="admin-btn admin-btn-danger admin-btn-sm" data-revoke-admin="${escapeHtml(adm.id)}" data-revoke-email="${escapeHtml(adm.email)}" ${state.teamBusy ? 'disabled' : ''}>Revoke Admin</button>`
+                            : '<span class="admin-subtext">—</span>')}
+                    </td>
+                  </tr>
+                `).join('') : `
+                  <tr><td colspan="4" class="admin-subtext" style="text-align:center;padding:16px;">No admin accounts found.</td></tr>
+                `}
+              </tbody>
+            </table>
+          </div>
+
+          ${state.isPrimaryAdmin ? `
+            <form id="addAdminForm" class="admin-form-grid">
+              <label class="admin-field">
+                <span>Full Name</span>
+                <input type="text" id="newAdminNameInput" required maxlength="120" placeholder="Enter admin full name">
+              </label>
+              <label class="admin-field">
+                <span>Admin Email</span>
+                <input type="email" id="newAdminEmailInput" required maxlength="160" placeholder="Enter admin email">
+              </label>
+              <label class="admin-field">
+                <span>Phone Number (Optional)</span>
+                <input type="tel" id="newAdminPhoneInput" maxlength="24" placeholder="Enter phone number">
+              </label>
+              <label class="admin-field">
+                <span>Temporary Password (min 6 chars for new users)</span>
+                <input type="password" id="newAdminPasswordInput" minlength="6" autocomplete="new-password" placeholder="Enter temporary password">
+              </label>
+              <div class="is-full" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="admin-subtext">If the email already has a customer account, they will be promoted to Admin immediately.</span>
+                <button type="submit" class="admin-btn admin-btn-primary" ${state.teamBusy ? 'disabled' : ''}>
+                  ${state.teamBusy ? 'Adding Admin…' : '+ Add / Promote Admin'}
+                </button>
+              </div>
+            </form>
+          ` : ''}
         </section>
       </div>
     `;
@@ -1591,7 +1880,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
           <div class="admin-field">
             <label for="nlSubjectInput">Email Subject</label>
-            <input id="nlSubjectInput" type="text" maxlength="180" placeholder="e.g. Fresh Karuppu Kavuni Harvest & Weekend Organic Offers" value="${escapeHtml(state.newsletterSubject)}" required>
+            <input id="nlSubjectInput" type="text" maxlength="180" placeholder="Enter newsletter subject" value="${escapeHtml(state.newsletterSubject)}" required>
           </div>
 
           <div class="admin-field">
@@ -1805,8 +2094,8 @@ export async function mountAdminDashboard(root, user, options = {}) {
         <section class="admin-panel">
           <div class="admin-panel-head">
             <div>
-              <h2>Admin Password &amp; Two-Step Verification</h2>
-              <p class="admin-subtext" style="margin:4px 0 0;">Verify your current password, then confirm with a 6-digit code sent to <strong>${escapeHtml(user.email || 'admin')}</strong>.</p>
+              <h2>Change Admin Password</h2>
+              <p class="admin-subtext" style="margin:4px 0 0;">Change your admin login password with two-step verification. Verify your current password, then enter the 6-digit code sent to <strong>${escapeHtml(user.email || 'admin')}</strong> to set a new password.</p>
             </div>
             <span class="admin-pill ${state.pwStep === 2 ? 'admin-pill-blue' : 'admin-pill-green'}">
               Step ${state.pwStep} of 2
@@ -1835,7 +2124,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <form id="adminPwStep2Form" style="display:flex;flex-direction:column;gap:12px;">
               <label class="admin-field">
                 <span>6-Digit Verification Code (sent to ${escapeHtml(user.email || '')})</span>
-                <input type="text" id="adminOtpCodeInput" required pattern="\\d{6}" maxlength="6" inputmode="numeric" placeholder="e.g. 482910">
+                <input type="text" id="adminOtpCodeInput" required pattern="\\d{6}" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit verification code">
               </label>
               <label class="admin-field">
                 <span>New Password (min 6 characters)</span>
@@ -1853,6 +2142,89 @@ export async function mountAdminDashboard(root, user, options = {}) {
               </div>
             </form>
           `}
+        </section>
+
+        <section class="admin-panel" style="grid-column:1 / -1;">
+          <div class="admin-panel-head">
+            <div>
+              <h2>Admin Team &amp; Access Control</h2>
+              <p class="admin-subtext" style="margin:4px 0 0;">
+                Primary Admin: <strong>${escapeHtml(state.primaryAdminEmail)}</strong>
+                ${state.isPrimaryAdmin ? ' — You can add new admins, promote existing accounts, or revoke admin access.' : ' — Only the primary admin can add or remove admins.'}
+              </p>
+            </div>
+            <span class="admin-pill ${state.isPrimaryAdmin ? 'admin-pill-green' : 'admin-pill-muted'}">
+              ${state.isPrimaryAdmin ? 'Primary Admin' : 'Standard Admin'}
+            </span>
+          </div>
+
+          ${state.teamMsg ? `
+            <div class="admin-panel" style="margin:0 0 12px;padding:10px 12px;border-color:${state.teamOk ? '#16a34a' : '#d92d20'};background:${state.teamOk ? '#f0fdf4' : '#fef2f2'};">
+              ${escapeHtml(state.teamMsg)}
+            </div>
+          ` : ''}
+
+          <div class="admin-table-wrap" style="margin-bottom:${state.isPrimaryAdmin ? '16px' : '0'};">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${state.adminTeam.length ? state.adminTeam.map((adm) => `
+                  <tr>
+                    <td><strong>${escapeHtml(adm.name || 'Admin')}</strong></td>
+                    <td>${escapeHtml(adm.email)}</td>
+                    <td>
+                      <span class="admin-pill ${adm.isPrimary ? 'admin-pill-green' : 'admin-pill-blue'}">
+                        ${adm.isPrimary ? 'Primary Admin' : 'Admin'}
+                      </span>
+                    </td>
+                    <td>
+                      ${adm.isPrimary
+                        ? '<span class="admin-subtext">Protected</span>'
+                        : (state.isPrimaryAdmin
+                            ? `<button type="button" class="admin-btn admin-btn-danger admin-btn-sm" data-revoke-admin="${escapeHtml(adm.id)}" data-revoke-email="${escapeHtml(adm.email)}" ${state.teamBusy ? 'disabled' : ''}>Revoke Admin</button>`
+                            : '<span class="admin-subtext">—</span>')}
+                    </td>
+                  </tr>
+                `).join('') : `
+                  <tr><td colspan="4" class="admin-subtext" style="text-align:center;padding:16px;">No admin accounts found.</td></tr>
+                `}
+              </tbody>
+            </table>
+          </div>
+
+          ${state.isPrimaryAdmin ? `
+            <form id="addAdminForm" class="admin-form-grid">
+              <label class="admin-field">
+                <span>Full Name</span>
+                <input type="text" id="newAdminNameInput" required maxlength="120" placeholder="Enter admin full name">
+              </label>
+              <label class="admin-field">
+                <span>Admin Email</span>
+                <input type="email" id="newAdminEmailInput" required maxlength="160" placeholder="Enter admin email">
+              </label>
+              <label class="admin-field">
+                <span>Phone Number (Optional)</span>
+                <input type="tel" id="newAdminPhoneInput" maxlength="24" placeholder="Enter phone number">
+              </label>
+              <label class="admin-field">
+                <span>Temporary Password (min 6 chars for new users)</span>
+                <input type="password" id="newAdminPasswordInput" minlength="6" autocomplete="new-password" placeholder="Enter temporary password">
+              </label>
+              <div class="is-full" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="admin-subtext">If the email already has a customer account, they will be promoted to Admin immediately.</span>
+                <button type="submit" class="admin-btn admin-btn-primary" ${state.teamBusy ? 'disabled' : ''}>
+                  ${state.teamBusy ? 'Adding Admin…' : '+ Add / Promote Admin'}
+                </button>
+              </div>
+            </form>
+          ` : ''}
         </section>
       </div>
     `;
@@ -3366,6 +3738,59 @@ export async function mountAdminDashboard(root, user, options = {}) {
         showToast(state.pwStatusMsg);
       }
       render();
+    });
+
+    root.querySelector('#addAdminForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.teamBusy) return;
+      const fullName = String(root.querySelector('#newAdminNameInput')?.value || '').trim();
+      const email = String(root.querySelector('#newAdminEmailInput')?.value || '').trim().toLowerCase();
+      const phone = String(root.querySelector('#newAdminPhoneInput')?.value || '').trim();
+      const password = String(root.querySelector('#newAdminPasswordInput')?.value || '');
+      state.teamBusy = true;
+      state.teamMsg = '';
+      render();
+      try {
+        const res = await addAdminMember({ fullName, email, phone, password });
+        state.teamBusy = false;
+        state.teamOk = true;
+        state.teamMsg = res.promoted
+          ? `Promoted existing user ${email} to Admin.`
+          : `Created new Admin account for ${email}.`;
+        showToast(state.teamMsg);
+        await refreshAllData(true);
+      } catch (err) {
+        state.teamBusy = false;
+        state.teamOk = false;
+        state.teamMsg = err.message || 'Could not add admin';
+        showToast(state.teamMsg);
+      }
+      render();
+    });
+
+    root.querySelectorAll('[data-revoke-admin]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (state.teamBusy) return;
+        const id = btn.dataset.revokeAdmin;
+        const email = btn.dataset.revokeEmail || 'this admin';
+        state.teamBusy = true;
+        state.teamMsg = '';
+        render();
+        try {
+          await revokeAdminMember(id);
+          state.teamBusy = false;
+          state.teamOk = true;
+          state.teamMsg = `Revoked admin access for ${email}.`;
+          showToast(state.teamMsg);
+          await refreshAllData(true);
+        } catch (err) {
+          state.teamBusy = false;
+          state.teamOk = false;
+          state.teamMsg = err.message || 'Could not revoke admin';
+          showToast(state.teamMsg);
+        }
+        render();
+      });
     });
 
     if (state.view === 'customizer') {

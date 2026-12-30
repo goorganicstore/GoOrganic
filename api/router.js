@@ -8,6 +8,7 @@ import locationReverseHandler from '../server/routes/location/reverse.js';
 import newsletterSubscribeHandler from '../server/routes/newsletter/subscribe.js';
 import myOrdersHandler from '../server/routes/orders/my-orders.js';
 import supportTicketsHandler from '../server/routes/support/tickets.js';
+import adminAdminsHandler from '../server/routes/admin/admins.js';
 import adminCategoriesHandler from '../server/routes/admin/categories.js';
 import adminChangePasswordHandler from '../server/routes/admin/change-password.js';
 import adminInventoryHandler from '../server/routes/admin/inventory.js';
@@ -33,6 +34,7 @@ const ROUTES = new Map([
   ['newsletter/subscribe', newsletterSubscribeHandler],
   ['orders/my-orders', myOrdersHandler],
   ['support/tickets', supportTicketsHandler],
+  ['admin/admins', adminAdminsHandler],
   ['admin/categories', adminCategoriesHandler],
   ['admin/change-password', adminChangePasswordHandler],
   ['admin/inventory', adminInventoryHandler],

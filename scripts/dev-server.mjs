@@ -78,6 +78,7 @@ const apiRoutes = new Map([
   ['/api/support/tickets', '../api/router.js'],
   ['/api/newsletter/subscribe', '../api/router.js'],
   ['/api/admin/products', '../api/router.js'],
+  ['/api/admin/admins', '../api/router.js'],
   ['/api/admin/categories', '../api/router.js'],
   ['/api/admin/change-password', '../api/router.js'],
   ['/api/admin/inventory', '../api/router.js'],
