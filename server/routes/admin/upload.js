@@ -16,7 +16,7 @@ export default async function handler(req, res) {
 
   try {
     await requireAdmin(req);
-    const body = await readJson(req);
+    const body = await readJson(req, { maxBytes: 8 * 1024 * 1024 });
 
     const bucket = String(body.bucket || 'product-images').trim();
     if (!ALLOWED_BUCKETS.has(bucket)) {
@@ -39,6 +39,14 @@ export default async function handler(req, res) {
     const buffer = Buffer.from(base64, 'base64');
     if (!buffer.length || buffer.length > MAX_BYTES) {
       return sendJson(res, 400, { error: 'Image must be between 1 byte and 5 MB' });
+    }
+
+    const isJpeg = contentType === 'image/jpeg' && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    const isPng = contentType === 'image/png' && buffer.length >= 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+    const isGif = contentType === 'image/gif' && buffer.length >= 4 && buffer.subarray(0, 4).toString('ascii') === 'GIF8';
+    const isWebp = contentType === 'image/webp' && buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+    if (!(isJpeg || isPng || isGif || isWebp)) {
+      return sendJson(res, 400, { error: 'File contents do not match declared image type' });
     }
 
     const baseName = String(body.filename || 'image')

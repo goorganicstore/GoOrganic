@@ -1,6 +1,7 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { getSupabaseConfig, supabaseRest } from '../../supabase.js';
 import { normalizePhone, buildPhoneLookupCandidates } from '../../validate.js';
+import { enforceRateLimit } from '../../rate-limit.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -12,6 +13,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  */
 export default async function handler(req, res) {
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
+  if (!enforceRateLimit(req, res, { scope: 'auth-register', limit: 10, windowMs: 15 * 60_000 })) return;
 
   const cfg = getSupabaseConfig();
   if (!cfg.hasAdmin || !cfg.hasPublic) {

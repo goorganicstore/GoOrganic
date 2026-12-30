@@ -44,6 +44,7 @@ const adminSubdomainRewrites = new Map([
   ['/inventory', '/admin.html'],
   ['/dispatch', '/admin.html'],
   ['/customers', '/admin.html'],
+  ['/newsletter', '/admin.html'],
   ['/support', '/admin.html'],
   ['/settings', '/admin.html'],
   ['/customizer', '/admin.html'],
@@ -119,18 +120,29 @@ function applyHeaders(res, filePath) {
   }
 }
 
+const BLOCKED_STATIC_PREFIXES = ['server/', 'api/', 'scripts/', 'supabase/', 'security-audit/'];
+const BLOCKED_STATIC_FILES = new Set(['package.json', 'package-lock.json', 'vercel.json', 'nginx-security.conf']);
+
 function safeFile(urlPath, { isAdminSubdomain = false, isShopSubdomain = false } = {}) {
-  const decoded = decodeURIComponent(urlPath.split('?')[0]);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath.split('?')[0]);
+  } catch {
+    return null;
+  }
   const rewriteTarget = isAdminSubdomain
     ? (adminSubdomainRewrites.get(decoded) || rewrites.get(decoded) || decoded)
     : (isShopSubdomain && decoded === '/'
         ? '/home.html'
         : (rewrites.get(decoded) || decoded));
   const relative = rewriteTarget.replace(/^\/+/, '');
+  if (/(^|[\\/])\./.test(relative)) return null;
+  const relSlash = relative.replace(/\\/g, '/').toLowerCase();
+  if (BLOCKED_STATIC_PREFIXES.some((prefix) => relSlash.startsWith(prefix))) return null;
+  if (BLOCKED_STATIC_FILES.has(relSlash) || /\.(?:md|sql|log)$/i.test(relSlash)) return null;
   const filePath = path.resolve(staticRoot, relative);
   const rootPrefix = staticRoot.endsWith(path.sep) ? staticRoot : staticRoot + path.sep;
   if (filePath !== staticRoot && !filePath.startsWith(rootPrefix)) return null;
-  if (path.basename(filePath).startsWith('.env')) return null;
   return filePath;
 }
 

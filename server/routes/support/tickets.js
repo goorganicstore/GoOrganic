@@ -1,4 +1,5 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
+import { enforceRateLimit } from '../../rate-limit.js';
 import {
   authenticateRequest,
   requireUser,
@@ -54,6 +55,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST', 'PATCH']);
+    if (!enforceRateLimit(req, res, { scope: 'support-ticket', limit: 15, windowMs: 10 * 60_000 })) return;
 
     const body = await readJson(req);
     const category = String(body.category || '').trim().slice(0, 60);

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { requireAdmin, getSupabaseConfig } from '../../supabase.js';
+import { enforceRateLimit } from '../../rate-limit.js';
 import { escapeHtml } from '../../../src/shared/lib/sanitize.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -127,6 +128,7 @@ export default async function handler(req, res) {
     const adminEmail = String(auth.profile?.email || auth.user.email || '').trim().toLowerCase();
     const adminName = String(auth.profile?.full_name || 'GoOrganic Admin').trim();
     const userId = auth.user.id;
+    if (!enforceRateLimit(req, res, { scope: 'admin-2fa-pw', limit: 8, windowMs: 10 * 60_000, extraKey: userId })) return;
     const secret = getChallengeSecret(supaCfg);
 
     const body = await readJson(req);

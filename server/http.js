@@ -11,9 +11,17 @@ export function methodNotAllowed(res, allowed) {
   sendJson(res, 405, { error: 'Method not allowed' });
 }
 
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024; // 1 MB
+
 /** Prefer an already-parsed body. Otherwise read the request stream once. */
-export function readJson(req) {
+export function readJson(req, options = {}) {
+  const maxBytes = Number(options.maxBytes) > 0 ? Number(options.maxBytes) : DEFAULT_MAX_BODY_BYTES;
   if (typeof req.body === 'string') {
+    if (Buffer.byteLength(req.body, 'utf8') > maxBytes) {
+      const error = new Error('Payload too large');
+      error.status = 413;
+      return Promise.reject(error);
+    }
     try {
       return Promise.resolve(req.body ? JSON.parse(req.body) : {});
     } catch {
@@ -25,7 +33,7 @@ export function readJson(req) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
     return Promise.resolve(req.body);
   }
-  return readRawBody(req).then((raw) => {
+  return readRawBody(req, maxBytes).then((raw) => {
     if (!raw.length) return {};
     try {
       return JSON.parse(raw.toString('utf8'));
@@ -37,11 +45,34 @@ export function readJson(req) {
   });
 }
 
-export function readRawBody(req) {
+export function readRawBody(req, maxBytes = DEFAULT_MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
-    req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
+    let totalBytes = 0;
+    let settled = false;
+
+    req.on('data', (chunk) => {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        settled = true;
+        const error = new Error('Payload too large');
+        error.status = 413;
+        reject(error);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
+    });
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }

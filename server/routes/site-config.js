@@ -1,13 +1,33 @@
 import { sendJson, methodNotAllowed, readJson } from '../http.js';
 import { getSupabaseConfig, requireAdmin, supabaseRest } from '../supabase.js';
 
+const ALLOWED_ORIGINS = new Set([
+  'https://goorganic.co.in',
+  'https://www.goorganic.co.in',
+  'https://admin.goorganic.co.in',
+  'https://shop.goorganic.co.in',
+  'https://store.goorganic.co.in'
+]);
+
+function isAllowedCorsOrigin(origin) {
+  if (!origin) return false;
+  const clean = String(origin).trim();
+  if (ALLOWED_ORIGINS.has(clean)) return true;
+  const envOrigin = String(process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+  if (envOrigin && clean === envOrigin) return true;
+  if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
+    if (/^https?:\/\/(?:localhost|127\.0\.0\.1|[a-z0-9-]+\.localhost)(?::\d+)?$/i.test(clean)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function setCorsHeaders(req, res) {
   const origin = req.headers.origin;
-  if (origin) {
+  if (origin && isAllowedCorsOrigin(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', '*');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');

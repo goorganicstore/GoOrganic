@@ -1,6 +1,6 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { validatePorterQuote } from '../../validate.js';
-import { getSupabaseConfig, supabaseRest } from '../../supabase.js';
+import { getSupabaseConfig, requireAdmin, supabaseRest } from '../../supabase.js';
 
 /**
  * POST /api/porter/get-quote
@@ -10,6 +10,11 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return methodNotAllowed(res, ['POST']);
 
   try {
+    const cfg = getSupabaseConfig();
+    if (cfg.hasAdmin) {
+      await requireAdmin(req);
+    }
+
     const body = await readJson(req);
     const errors = validatePorterQuote(body);
     if (errors.length) return sendJson(res, 400, { error: 'Invalid quote request', details: errors });
@@ -45,7 +50,6 @@ export default async function handler(req, res) {
       status: 'quoted'
     };
 
-    const cfg = getSupabaseConfig();
     if (cfg.hasAdmin && body.orderId) {
       await supabaseRest('deliveries', {
         method: 'PATCH',

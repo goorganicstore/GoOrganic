@@ -1,5 +1,6 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { requireAdmin, supabaseRest } from '../../supabase.js';
+import { enforceRateLimit } from '../../rate-limit.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SUB_STATUSES = new Set(['subscribed', 'unsubscribed']);
@@ -45,6 +46,7 @@ export default async function handler(req, res) {
     }
 
     if (req.method !== 'POST') return methodNotAllowed(res, ['GET', 'POST', 'PATCH']);
+    if (!enforceRateLimit(req, res, { scope: 'newsletter-sub', limit: 15, windowMs: 10 * 60_000 })) return;
 
     const body = await readJson(req);
     const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
