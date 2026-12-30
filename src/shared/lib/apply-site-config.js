@@ -96,22 +96,11 @@ export function applySiteConfig(config) {
     }
   }
 
-  // 4. Header nav & CTA (index.html)
+  // 4. Header CTA (index.html)
   if (config.header && !isHomePage) {
     const loginBtn = document.getElementById('loginNavBtn');
     if (loginBtn && loginBtn.getAttribute('href') === '#login') {
       loginBtn.innerHTML = `${escapeHtml(config.header.ctaText || 'Login')} <span>↗</span>`;
-    }
-    const nav = document.getElementById('mainNav');
-    if (nav && Array.isArray(config.header.navLinks)) {
-      const links = nav.querySelectorAll('a');
-      config.header.navLinks.forEach((item, idx) => {
-        const a = links[idx];
-        if (!a) return;
-        a.textContent = item.label;
-        a.setAttribute('href', item.href);
-        a.hidden = item.visible === false;
-      });
     }
   }
 
