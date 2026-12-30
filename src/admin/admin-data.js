@@ -169,42 +169,6 @@ export function extractPincode(addressText) {
   return match ? match[1] : '600040';
 }
 
-export async function requestOrderPorterQuote(order) {
-  const dropAddress = typeof order.deliveryAddress === 'string'
-    ? order.deliveryAddress
-    : (order.deliveryAddress && order.deliveryAddress.line1) || 'Chennai';
-
-  return apiRequest('/api/porter/get-quote', {
-    method: 'POST',
-    body: {
-      orderId: order.id,
-      pickup: {
-        line1: 'GoOrganic Hub, Anna Nagar West Extn',
-        city: 'Chennai',
-        pincode: '600101'
-      },
-      drop: {
-        line1: dropAddress.slice(0, 160),
-        city: 'Chennai',
-        pincode: extractPincode(dropAddress)
-      }
-    }
-  });
-}
-
-export async function dispatchOrderViaPorter(order, quoteId) {
-  if (!quoteId) {
-    throw new Error('Request a Porter quote before dispatching.');
-  }
-  return apiRequest('/api/porter/create-order', {
-    method: 'POST',
-    body: {
-      orderId: order.id,
-      quoteId
-    }
-  });
-}
-
 export function aggregateCustomers(orders) {
   const map = new Map();
   for (const order of orders) {

@@ -20,8 +20,6 @@ import checkoutCancelPaymentHandler from '../server/routes/checkout/cancel-payme
 import checkoutCreateOrderHandler from '../server/routes/checkout/create-order.js';
 import checkoutOrderStatusHandler from '../server/routes/checkout/order-status.js';
 import checkoutVerifyPaymentHandler from '../server/routes/checkout/verify-payment.js';
-import porterCreateOrderHandler from '../server/routes/porter/create-order.js';
-import porterGetQuoteHandler from '../server/routes/porter/get-quote.js';
 
 /** Static route table so Vercel NFT bundles every handler without exceeding the Hobby function cap. */
 const ROUTES = new Map([
@@ -45,9 +43,7 @@ const ROUTES = new Map([
   ['checkout/cancel-payment', checkoutCancelPaymentHandler],
   ['checkout/create-order', checkoutCreateOrderHandler],
   ['checkout/order-status', checkoutOrderStatusHandler],
-  ['checkout/verify-payment', checkoutVerifyPaymentHandler],
-  ['porter/create-order', porterCreateOrderHandler],
-  ['porter/get-quote', porterGetQuoteHandler]
+  ['checkout/verify-payment', checkoutVerifyPaymentHandler]
 ]);
 
 function resolveRouteKey(req) {

@@ -15,8 +15,6 @@ import {
   acceptAdminOrder,
   refundAdminOrder,
   uploadAdminImage,
-  requestOrderPorterQuote,
-  dispatchOrderViaPorter,
   fetchAdminSupportTickets,
   updateAdminSupportTicket,
   fetchNewsletterSubscribers,
@@ -2381,18 +2379,12 @@ export async function mountAdminDashboard(root, user, options = {}) {
               </div>
             </form>
 
+            ${porter.trackingUrl ? `
             <div class="admin-porter-bar">
-              <div class="admin-subtext" id="porterDrawerNote">
-                ${porter.trackingId || porter.quoteId
-                  ? `${porter.quoteId ? `Quote: ${escapeHtml(porter.quoteId)} · ` : ''}${porter.trackingId ? `Tracking: ${escapeHtml(porter.trackingId)}` : ''}${porter.fareInr != null ? ` · Fare: ${formatINR(porter.fareInr)}` : ''}`
-                  : 'Optional: request an automated Porter Express quote & booking (uses server PORTER_API_KEY).'}
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a class="admin-btn admin-btn-secondary admin-btn-sm" href="${escapeHtml(porter.trackingUrl)}" target="_blank" rel="noopener">Open Tracking &rarr;</a>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="porterQuoteBtn" ${isCancelled ? 'disabled' : ''}>Get Porter Quote</button>
-                <button type="button" class="admin-btn admin-btn-gold admin-btn-sm" id="porterDispatchBtn" ${isCancelled ? 'disabled' : ''}>Book Porter Rider</button>
-                ${porter.trackingUrl ? `<a class="admin-btn admin-btn-secondary admin-btn-sm" href="${escapeHtml(porter.trackingUrl)}" target="_blank" rel="noopener">Open Tracking &rarr;</a>` : ''}
-              </div>
-            </div>
+            </div>` : ''}
           </div>
         </aside>
       </div>
@@ -2550,7 +2542,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
     const metrics = computeMetrics();
     const viewTitles = {
       overview: 'Overview',
-      orders: 'Orders & Porter Dispatch',
+      orders: 'Orders & Dispatch',
       products: 'Product Catalogue',
       categories: 'Categories Configuration',
       inventory: 'Inventory Control',
@@ -3087,37 +3079,6 @@ export async function mountAdminDashboard(root, user, options = {}) {
         await refreshAllData(true);
       } catch (err) {
         showToast(err.message || 'Could not save dispatch');
-      }
-    });
-    root.querySelector('#porterQuoteBtn')?.addEventListener('click', async () => {
-      const order = state.orders.find((o) => o.id === state.selectedOrderId);
-      const note = root.querySelector('#porterDrawerNote');
-      if (!order || !note) return;
-      note.textContent = 'Requesting Porter quote…';
-      try {
-        const quote = await requestOrderPorterQuote(order);
-        order.porter = { ...(order.porter || {}), ...quote };
-        showToast(`Porter quote received for ${order.id}`);
-        render();
-      } catch (err) {
-        note.textContent = `${err.message || 'Porter API not configured.'} Use Local / Self Rider or Store Pickup above.`;
-        showToast(err.message || 'Porter API not configured');
-      }
-    });
-    root.querySelector('#porterDispatchBtn')?.addEventListener('click', async () => {
-      const order = state.orders.find((o) => o.id === state.selectedOrderId);
-      const note = root.querySelector('#porterDrawerNote');
-      if (!order || !note) return;
-      note.textContent = 'Booking Porter rider…';
-      try {
-        const res = await dispatchOrderViaPorter(order, order.porter && order.porter.quoteId);
-        order.porter = { ...(order.porter || {}), ...res, provider: 'porter' };
-        order.status = 'Out for Delivery';
-        showToast(`Dispatched ${order.id} via Porter`);
-        render();
-      } catch (err) {
-        note.textContent = `${err.message || 'Porter dispatch not configured.'} Select Local / Self Rider above and click Save Dispatch.`;
-        showToast(err.message || 'Porter dispatch failed');
       }
     });
 

@@ -77,8 +77,6 @@ const apiRoutes = new Map([
   ['/api/checkout/cancel-payment', '../api/router.js'],
   ['/api/checkout/order-status', '../api/router.js'],
   ['/api/checkout/verify-webhook', '../api/checkout/verify-webhook.js'],
-  ['/api/porter/get-quote', '../api/router.js'],
-  ['/api/porter/create-order', '../api/router.js'],
   ['/api/site-config', '../api/router.js'],
   ['/api/orders/my-orders', '../api/router.js'],
   ['/api/support/tickets', '../api/router.js'],

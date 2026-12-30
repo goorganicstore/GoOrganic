@@ -1,49 +1,21 @@
-import { requestPorterQuote } from './porter-service.js';
-import { sanitizeLine } from '../shared/lib/sanitize.js';
-import { formatINR } from '../shared/lib/format.js';
-
 /**
- * Placeholder live-status surface. No partner coordinates are invented.
+ * Manual local delivery surface (`/delivery`).
+ * Porter rides are booked manually by our store team; customers track live status in `/home#history`.
  * @param {HTMLElement} root
  */
 export function mountDeliveryTracker(root) {
   root.innerHTML = `
     <header>
       <a class="brand" href="/"><img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic"></a>
-      <a href="/home#track">Order tracking</a>
+      <a href="/home#history">Order tracking</a>
     </header>
-    <h1>Porter delivery</h1>
+    <h1>Delivery &amp; Dispatch</h1>
     <section class="extension-card">
-      <p>Quote and dispatch run on the server. This page only collects the drop address and shows the fare the API returns.</p>
-      <form id="porterQuoteForm">
-        <label>Drop address<br><input name="line1" required maxlength="160" placeholder="Anna Nagar, Chennai"></label><br><br>
-        <label>Pincode<br><input name="pincode" required pattern="[0-9]{6}" inputmode="numeric"></label>
-        <div class="extension-actions">
-          <button class="primary-btn" type="submit">Get quote</button>
-        </div>
-      </form>
-      <p class="extension-note" id="porterStatus">Status: awaiting quote.</p>
+      <p>Deliveries are dispatched manually from our Anna Nagar store via Porter or our local rider team. Once assigned, your rider details and tracking link appear on your order.</p>
+      <div class="extension-actions" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;">
+        <a class="primary-btn" href="/home#history" style="text-decoration:none;">View My Orders &amp; Tracking ↗</a>
+        <a href="tel:+917358707173" style="align-self:center;color:#089048;font-weight:600;">Call Store: +91 73587 07173</a>
+      </div>
     </section>
   `;
-
-  const status = root.querySelector('#porterStatus');
-  root.querySelector('#porterQuoteForm').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    status.textContent = 'Requesting a server-side Porter quote…';
-    try {
-      const quote = await requestPorterQuote({
-        pickup: { line1: 'GoOrganic, Anna Nagar West Extn', pincode: '600101', city: 'Chennai' },
-        drop: {
-          line1: sanitizeLine(data.get('line1'), 160),
-          pincode: String(data.get('pincode') || '').replace(/\D/g, '').slice(0, 6),
-          city: 'Chennai'
-        }
-      });
-      const fare = quote.fareInr != null ? formatINR(quote.fareInr) : 'pending';
-      status.textContent = `Quote ${quote.quoteId || 'pending'} · fare ${fare} · ${quote.status || 'quoted'}`;
-    } catch (error) {
-      status.textContent = error.message || 'Porter is not configured.';
-    }
-  });
 }
