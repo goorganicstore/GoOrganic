@@ -9,7 +9,9 @@ import newsletterSubscribeHandler from '../server/routes/newsletter/subscribe.js
 import myOrdersHandler from '../server/routes/orders/my-orders.js';
 import supportTicketsHandler from '../server/routes/support/tickets.js';
 import adminCategoriesHandler from '../server/routes/admin/categories.js';
+import adminChangePasswordHandler from '../server/routes/admin/change-password.js';
 import adminInventoryHandler from '../server/routes/admin/inventory.js';
+import adminNewsletterHandler from '../server/routes/admin/newsletter.js';
 import adminOrdersHandler from '../server/routes/admin/orders.js';
 import adminProductsHandler from '../server/routes/admin/products.js';
 import adminUploadHandler from '../server/routes/admin/upload.js';
@@ -32,7 +34,9 @@ const ROUTES = new Map([
   ['orders/my-orders', myOrdersHandler],
   ['support/tickets', supportTicketsHandler],
   ['admin/categories', adminCategoriesHandler],
+  ['admin/change-password', adminChangePasswordHandler],
   ['admin/inventory', adminInventoryHandler],
+  ['admin/newsletter', adminNewsletterHandler],
   ['admin/orders', adminOrdersHandler],
   ['admin/products', adminProductsHandler],
   ['admin/upload', adminUploadHandler],

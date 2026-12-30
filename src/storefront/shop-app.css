@@ -6455,7 +6455,13 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   padding: clamp(20px, 3vw, 36px);
   box-shadow: 0 12px 32px rgba(8, 144, 72, 0.05);
 }
+.product-page-media {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
 .product-page-img-frame {
+  width: 100%;
   background: #FFFFFF;
   border: 1px solid #F0E6D8;
   border-radius: 16px;
@@ -6471,7 +6477,9 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   height: 100%;
   max-height: 340px;
   object-fit: contain;
+  object-position: center;
   display: block;
+  margin: 0 auto;
 }
 .product-page-info {
   display: flex;
@@ -6642,6 +6650,10 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 @media (max-width: 980px) {
   .product-page-hero {
     grid-template-columns: 1fr;
+  }
+  .product-page-img-frame {
+    max-width: 440px;
+    margin: 0 auto;
   }
   .product-similar-grid {
     grid-template-columns: repeat(3, 1fr);
@@ -6959,6 +6971,20 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 .order-pay-pill.is-cod { background: #FFF8ED; color: #5A665E; border: 1px solid #e2dfd1; }
 .order-pay-pill.is-failed { background: #fdecea; color: #E88A3C; border: 1px solid #f4cbc6; }
 .order-pay-pill.is-refunded { background: #eff3f9; color: #2f5484; border: 1px solid #cfdced; }
+.order-pay-pill.is-accepted { background: #E8F5EC; color: #089048; border: 1px solid #cde2c6; }
+.order-pay-pill.is-cancelled { background: #fef2f2; color: #b42318; border: 1px solid #f5c2c0; }
+
+.order-cancel-notice {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #f5c2c0;
+  color: #7a271a;
+  font-size: 0.84rem;
+}
+.order-cancel-notice strong { display: block; margin-bottom: 2px; }
+.order-cancel-notice p { margin: 0; }
 
 .order-refund-notice {
   margin-top: 10px;
@@ -7004,6 +7030,18 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   border-radius: 18px;
   padding: 18px 20px;
   box-shadow: 0 22px 48px rgba(18, 43, 74, 0.22);
+}
+
+.customer-refund-toast-card.is-cancelled {
+  border-color: #b42318;
+}
+
+.customer-refund-toast-card.is-cancelled h3 {
+  color: #b42318;
+}
+
+.customer-refund-toast-card.is-accepted {
+  border-color: #089048;
 }
 
 .customer-refund-toast-card__head {
@@ -7789,12 +7827,21 @@ body.shop-app-page {
   }
 
   .product-page-img-frame {
-    padding: 10px;
+    width: 100%;
+    max-width: 100%;
+    height: 220px;
     max-height: 220px;
+    aspect-ratio: auto;
+    padding: 12px;
+    margin: 0 auto;
   }
 
   .product-page-img {
-    max-height: 195px;
+    width: 100%;
+    height: 100%;
+    max-height: 196px;
+    object-fit: contain;
+    object-position: center;
   }
 
   .product-page-actions {

@@ -24,7 +24,7 @@
       "destination": "/admin.html"
     },
     {
-      "source": "/(overview|orders|products|categories|inventory|dispatch|customers|support|settings|customizer|login)",
+      "source": "/(overview|orders|products|categories|inventory|dispatch|customers|newsletter|support|settings|customizer|login)",
       "has": [{ "type": "host", "value": "^admin\\..+" }],
       "destination": "/admin.html"
     },

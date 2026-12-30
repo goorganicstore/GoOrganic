@@ -1,7 +1,7 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { requireAdmin, supabaseRest, supabaseRpc, mapDbOrder } from '../../supabase.js';
 import { getRazorpayConfig, refundRazorpayPayment } from '../../razorpay.js';
-import { notifyCustomerRefund } from '../../notify.js';
+import { notifyCustomerRefund, notifyCustomerOrderEvent } from '../../notify.js';
 
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'cod'];
@@ -68,6 +68,13 @@ export default async function handler(req, res) {
       if (!action && status === undefined && paymentStatus === undefined && !dispatch) {
         return sendJson(res, 400, { error: 'Provide action, status, paymentStatus, or dispatch updates' });
       }
+
+      const prevRows = await supabaseRest('orders', {
+        query: { select: 'id,status,payment_status', id: `eq.${orderId}`, limit: 1 },
+        useSecret: true
+      }).catch(() => []);
+      const prevOrder = Array.isArray(prevRows) && prevRows[0] ? prevRows[0] : null;
+      const prevStatus = String(prevOrder?.status || '');
 
       let gatewayRefundId = null;
       if (action === 'refund') {
@@ -178,6 +185,12 @@ export default async function handler(req, res) {
 
       if (action !== 'refund' && status === 'Cancelled') {
         await supabaseRpc('cancel_order_and_restore_stock', { p_order_id: orderId }, { useSecret: true });
+        await supabaseRest('deliveries', {
+          method: 'PATCH',
+          query: { order_id: `eq.${orderId}` },
+          body: { status: 'cancelled' },
+          useSecret: true
+        }).catch(() => {});
       }
 
       const orderPatch = {};
@@ -256,6 +269,17 @@ export default async function handler(req, res) {
           amountInr: updatedOrder.refund?.amountInr ?? updatedOrder.total,
           reason: updatedOrder.refund?.reason || refundReason,
           gatewayRefundId: updatedOrder.refund?.gatewayRefundId || gatewayRefundId
+        });
+      } else if (status === 'Cancelled' && prevStatus !== 'Cancelled') {
+        customerNotified = await notifyCustomerOrderEvent({
+          order: updatedOrder,
+          eventType: 'cancelled',
+          reason: body.cancelReason !== undefined ? String(body.cancelReason).trim().slice(0, 200) : ''
+        });
+      } else if (action === 'accept' || (status === 'Processing' && prevStatus === 'Pending')) {
+        customerNotified = await notifyCustomerOrderEvent({
+          order: updatedOrder,
+          eventType: 'accepted'
         });
       }
 

@@ -47,8 +47,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,600&family=Outfit:wght@500;600;700;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/src/shared/styles/styles.css?v=shop17">
-  <link rel="stylesheet" href="/src/storefront/shop-app.css?v=shop20">
+  <link rel="stylesheet" href="/src/shared/styles/styles.css?v=shop18">
+  <link rel="stylesheet" href="/src/storefront/shop-app.css?v=shop22">
 </head>
 <body class="shop-app-page">
 
@@ -142,9 +142,9 @@
         </div>
         <a href="#history" class="fnav-item" data-view="history">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+            <rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
           </svg>
-          History
+          Orders
         </a>
         <a href="#help" class="fnav-item" data-view="help">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -154,12 +154,6 @@
         </a>
       </div>
       <div class="fnav-right">
-        <a href="#track" class="fnav-item" data-view="track">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
-          </svg>
-          Track Order
-        </a>
         <a href="#wishlist" class="fnav-item" data-view="wishlist">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
@@ -189,8 +183,7 @@
           <span class="side-nav-caret">▾</span>
         </button>
         <div class="side-nav-cats-list" id="sideNavCategoriesList" hidden></div>
-        <a href="#history" class="side-nav-item" data-view="history">Order History</a>
-        <a href="#track" class="side-nav-item" data-view="track">Track Order</a>
+        <a href="#history" class="side-nav-item" data-view="history">Orders &amp; Tracking</a>
         <a href="#wishlist" class="side-nav-item" data-view="wishlist">
           <span>Wishlist</span>
           <span class="fnav-badge" id="sideWishlistBadge" data-wishlist-count>0</span>
@@ -511,13 +504,32 @@
     </section><!-- /view-cart -->
 
     <!-- ─────────────────────────────────────────────────────────────
-         VIEW: HISTORY
+         VIEW: ORDERS & TRACKING (Merged History + Live Tracker)
     ───────────────────────────────────────────────────────────── -->
     <section class="view" id="view-history" role="main">
       <div class="page-hero page-hero--compact">
-        <h2>Your <em>Orders</em></h2>
+        <h2>Your <em>Orders &amp; Tracking</em></h2>
       </div>
       <div class="section-pad history-page">
+        <!-- Live Order Tracker -->
+        <div class="track-search-wrap" style="margin-bottom:24px;">
+          <div class="track-search-bar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" id="trackOrderInput" placeholder="Track by Order ID (e.g. GO-20261230-10014)" aria-label="Enter order ID">
+            <button type="button" class="btn-primary" id="trackSearchBtn">Track →</button>
+          </div>
+          <div class="track-select-wrap">
+            <label>Or select from your recent orders:
+              <select id="trackOrderSelect"><option value="">— Choose an order —</option></select>
+            </label>
+          </div>
+        </div>
+        <div id="trackResult" style="margin-bottom:28px;" hidden>
+          <!-- JS renders tracking info + timeline -->
+        </div>
+
         <div class="order-stats-bar" id="orderStatsBar" hidden></div>
         <!-- Order Search -->
         <div class="order-search-wrap">
@@ -632,39 +644,6 @@
         </div>
       </div>
     </section><!-- /view-help -->
-
-    <!-- ─────────────────────────────────────────────────────────────
-         VIEW: TRACK ORDER
-    ───────────────────────────────────────────────────────────── -->
-    <section class="view" id="view-track" role="main">
-      <div class="page-hero page-hero--compact">
-        <h2>Track Your <em>Order</em></h2>
-      </div>
-      <div class="section-pad track-page">
-        <!-- Track Search -->
-        <div class="track-search-wrap">
-          <div class="track-search-bar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-            <input type="text" id="trackOrderInput" placeholder="Enter your Order ID" aria-label="Enter order ID">
-            <button class="btn-primary" id="trackSearchBtn">Track →</button>
-          </div>
-          <div class="track-select-wrap">
-            <label>Or select from your recent orders:
-              <select id="trackOrderSelect"><option value="">— Choose an order —</option></select>
-            </label>
-          </div>
-        </div>
-        <div id="trackResult" hidden>
-          <!-- JS renders tracking info + timeline -->
-        </div>
-        <div class="track-empty" id="trackEmpty">
-          <div class="empty-icon"><svg class="ui-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div>
-          <p>Enter your Order ID above to track your delivery.</p>
-        </div>
-      </div>
-    </section><!-- /view-track -->
 
     <!-- ─────────────────────────────────────────────────────────────
          VIEW: PROFILE
@@ -888,8 +867,7 @@
             <li><a href="#home" data-nav="home">Home</a></li>
             <li><a href="#shop" data-nav="shop">Shop</a></li>
             <li><a href="/shop">Public Catalogue</a></li>
-            <li><a href="#history" data-nav="history">Order History</a></li>
-            <li><a href="#track" data-nav="track">Track Order</a></li>
+            <li><a href="#history" data-nav="history">Orders &amp; Tracking</a></li>
             <li><a href="#help" data-nav="help">Help &amp; Support</a></li>
             <li><a href="/privacy">Privacy Policy</a></li>
             <li><a href="/terms">Terms &amp; Conditions</a></li>
@@ -977,7 +955,7 @@
   <script src="/src/shared/lib/icons.js?v=2"></script>
   <script src="/src/shared/lib/search.js?v=1"></script>
   <script src="/src/storefront/shop-data.js?v=shop18"></script>
-  <script src="/src/storefront/shop-app.js?v=shop20"></script>
+  <script src="/src/storefront/shop-app.js?v=shop23"></script>
   <script type="module" src="/src/shared/lib/apply-site-config.js"></script>
   <script type="module" src="/src/shared/lib/seo-meta.js"></script>
 

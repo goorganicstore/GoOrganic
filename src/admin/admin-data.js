@@ -65,6 +65,30 @@ export async function updateNewsletterSubscriber(id, status) {
   });
 }
 
+export async function sendAdminNewsletter({ subject, message, recipientEmails = [], sendToAll = false }) {
+  return apiRequest('/api/admin/newsletter', {
+    method: 'POST',
+    admin: true,
+    body: { subject, message, recipientEmails, sendToAll }
+  });
+}
+
+export async function requestAdminPasswordOtp(currentPassword) {
+  return apiRequest('/api/admin/change-password', {
+    method: 'POST',
+    admin: true,
+    body: { action: 'request-otp', currentPassword }
+  });
+}
+
+export async function confirmAdminPasswordChange({ challengeToken, otpCode, newPassword, confirmPassword }) {
+  return apiRequest('/api/admin/change-password', {
+    method: 'POST',
+    admin: true,
+    body: { action: 'confirm', challengeToken, otpCode, newPassword, confirmPassword }
+  });
+}
+
 export async function fetchPublicSystemStatus() {
   return apiRequest('/api/public-config');
 }

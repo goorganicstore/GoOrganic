@@ -21,13 +21,16 @@ import {
   updateAdminSupportTicket,
   fetchNewsletterSubscribers,
   updateNewsletterSubscriber,
+  sendAdminNewsletter,
+  requestAdminPasswordOtp,
+  confirmAdminPasswordChange,
   fetchPublicSystemStatus,
   aggregateCustomers,
   downloadJson
 } from './admin-data.js';
 import { createCustomizerController } from './admin-customizer.js';
 
-const VIEWS = ['overview', 'orders', 'products', 'categories', 'inventory', 'customers', 'support', 'customizer', 'settings'];
+const VIEWS = ['overview', 'orders', 'products', 'categories', 'inventory', 'customers', 'newsletter', 'support', 'customizer', 'settings'];
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
 const PAYMENT_STATUSES = ['pending', 'paid', 'cod', 'failed', 'refunded'];
 const DELIVERY_PROVIDERS = [
@@ -143,6 +146,21 @@ export async function mountAdminDashboard(root, user, options = {}) {
     profiles: [],
     supportTickets: [],
     newsletterSubscribers: [],
+    newsletterSearch: '',
+    newsletterStatusFilter: 'all',
+    newsletterMode: 'all',
+    newsletterSelectedEmails: new Set(),
+    newsletterSubject: '',
+    newsletterMessage: '',
+    newsletterPreview: false,
+    newsletterSending: false,
+    newsletterResult: null,
+    newsletterSentLogs: [],
+    pwStep: 1,
+    pwChallengeToken: '',
+    pwBusy: false,
+    pwStatusMsg: '',
+    pwStatusOk: false,
     systemStatus: null,
     orderFilter: 'All',
     orderPaymentFilter: 'All',
@@ -808,8 +826,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
                     <span class="admin-subtext">${escapeHtml(formatDateTimeIN(order.createdAt) || formatDateIN(order.date) || order.date)}</span>
                   </td>
                   <td>
-                    <strong>${escapeHtml(order.customerName || 'Customer')}</strong>
-                    <span class="admin-subtext">${escapeHtml(order.customerPhone || order.customerEmail || 'No contact')}</span>
+                    <strong style="font-size:14px;">${escapeHtml(order.customerName || 'Customer')}</strong>
+                    <span class="admin-subtext" style="font-weight:700;color:var(--forest);">
+                      ${order.customerPhone ? `<a class="admin-inline-link" href="tel:${escapeHtml(order.customerPhone)}">${escapeHtml(order.customerPhone)}</a>` : 'No phone'}
+                      ${order.customerEmail ? ` &middot; ${escapeHtml(order.customerEmail)}` : ''}
+                    </span>
                     <span class="admin-subtext admin-addr-clamp" title="${escapeHtml(order.deliveryAddress || '')}">
                       ${escapeHtml(order.deliveryAddress || 'Address not specified')}
                       ${hasGps && mapsUrl ? ` &middot; <a class="admin-inline-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">GPS Pin</a>` : ''}
@@ -1457,38 +1478,229 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
       <section class="admin-panel">
         <div class="admin-panel-head">
-          <h2>Newsletter Subscribers (Supabase <code>newsletter_subscribers</code>)</h2>
-          <span class="admin-subtext">${subscribers.length} subscriber(s)</span>
+          <div>
+            <h2>Newsletter Subscribers</h2>
+            <p class="admin-subtext" style="margin:4px 0 0;">${subscribers.filter((s) => s.status === 'subscribed').length} active of ${subscribers.length} total subscriber(s) in Supabase</p>
+          </div>
+          <button type="button" class="admin-btn admin-btn-primary admin-btn-sm" data-nav="newsletter">Open Newsletter Page &rarr;</button>
         </div>
+      </section>
+    `;
+  }
+
+  function getFilteredNewsletterSubscribers() {
+    const query = String(state.newsletterSearch || '').trim().toLowerCase();
+    const filter = state.newsletterStatusFilter || 'all';
+    return (state.newsletterSubscribers || []).filter((s) => {
+      if (filter !== 'all' && s.status !== filter) return false;
+      if (query && !String(s.email || '').toLowerCase().includes(query)) return false;
+      return true;
+    });
+  }
+
+  function renderNewsletterRowsHtml() {
+    const rows = getFilteredNewsletterSubscribers();
+    if (!rows.length) {
+      return '<tr><td colspan="5" class="admin-subtext" style="text-align:center;padding:20px;">No newsletter subscribers match the current filter.</td></tr>';
+    }
+    return rows.map((s) => {
+      const email = String(s.email || '').toLowerCase();
+      const isSubscribed = s.status === 'subscribed';
+      const checked = isSubscribed && state.newsletterSelectedEmails.has(email);
+      return `
+        <tr>
+          <td style="width:36px;">
+            <input type="checkbox" class="nl-sub-check" data-nl-check="${escapeHtml(email)}" ${checked ? 'checked' : ''} ${isSubscribed ? '' : 'disabled title="Unsubscribed users cannot receive campaigns"'}>
+          </td>
+          <td><strong>${escapeHtml(s.email)}</strong></td>
+          <td><span class="admin-pill ${isSubscribed ? 'admin-pill-green' : 'admin-pill-muted'}">${escapeHtml(s.status)}</span></td>
+          <td>${escapeHtml(formatDateIN(s.createdAt) || s.createdAt)}</td>
+          <td>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${isSubscribed ? `<button type="button" class="admin-btn admin-btn-primary admin-btn-sm" data-nl-direct="${escapeHtml(email)}">Send Mail</button>` : ''}
+              <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-toggle-sub="${escapeHtml(s.id)}" data-next-status="${isSubscribed ? 'unsubscribed' : 'subscribed'}">
+                ${isSubscribed ? 'Unsubscribe' : 'Resubscribe'}
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderNewsletter() {
+    const allSubscribers = state.newsletterSubscribers || [];
+    const activeSubscribers = allSubscribers.filter((s) => s.status === 'subscribed');
+    const activeEmailSet = new Set(activeSubscribers.map((s) => String(s.email || '').toLowerCase()));
+    const selectedActiveEmails = Array.from(state.newsletterSelectedEmails).filter((e) => activeEmailSet.has(e));
+    const targetCount = state.newsletterMode === 'selected' ? selectedActiveEmails.length : activeSubscribers.length;
+    const mailReady = state.systemStatus?.newsletterMailConfigured !== false;
+    const adminSenderEmail = user.email || 'admin@goorganic.co.in';
+    const adminSenderName = user.name || 'GoOrganic Admin';
+
+    const previewParagraphs = String(state.newsletterMessage || '')
+      .trim()
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => `<p style="margin:0 0 12px;line-height:1.6;">${p.split('\n').map(escapeHtml).join('<br>')}</p>`)
+      .join('');
+
+    return `
+      <section class="admin-panel" style="margin-bottom:16px;">
+        <div class="admin-panel-head">
+          <div>
+            <h2>Sender Identity (Logged-in Admin)</h2>
+            <p class="admin-subtext" style="margin:4px 0 0;">
+              Emails are sent from <strong>${escapeHtml(adminSenderName)} &lt;${escapeHtml(adminSenderEmail)}&gt;</strong> with Reply-To set to your login email.
+            </p>
+          </div>
+          <span class="admin-pill ${mailReady ? 'admin-pill-green' : 'admin-pill-amber'}">
+            ${mailReady ? 'Resend Mail Ready' : 'RESEND_API_KEY Not Configured'}
+          </span>
+        </div>
+      </section>
+
+      <section class="admin-panel" style="margin-bottom:16px;">
+        <div class="admin-panel-head">
+          <div>
+            <h2>Compose Newsletter Campaign</h2>
+            <p class="admin-subtext" style="margin:4px 0 0;">Send updates, harvest announcements, or offers directly to subscribers.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-nl-template="harvest">Harvest Template</button>
+            <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-nl-template="arrivals">New Arrivals</button>
+            <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-nl-template="offer">Weekend Offer</button>
+          </div>
+        </div>
+
+        <form id="newsletterComposeForm" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+              <input type="radio" name="nlMode" value="all" ${state.newsletterMode === 'all' ? 'checked' : ''}>
+              All Subscribed (${activeSubscribers.length})
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;">
+              <input type="radio" name="nlMode" value="selected" ${state.newsletterMode === 'selected' ? 'checked' : ''}>
+              Selected Subscribers (${selectedActiveEmails.length})
+            </label>
+            ${state.newsletterMode === 'selected' && selectedActiveEmails.length ? `
+              <span class="admin-subtext">Sending to: <strong>${escapeHtml(selectedActiveEmails.slice(0, 4).join(', '))}${selectedActiveEmails.length > 4 ? ` +${selectedActiveEmails.length - 4} more` : ''}</strong></span>
+            ` : ''}
+          </div>
+
+          <div class="admin-field">
+            <label for="nlSubjectInput">Email Subject</label>
+            <input id="nlSubjectInput" type="text" maxlength="180" placeholder="e.g. Fresh Karuppu Kavuni Harvest & Weekend Organic Offers" value="${escapeHtml(state.newsletterSubject)}" required>
+          </div>
+
+          <div class="admin-field">
+            <label for="nlMessageInput">Message Body</label>
+            <textarea id="nlMessageInput" rows="7" placeholder="Write your newsletter message here. Blank lines create new paragraphs..." required>${escapeHtml(state.newsletterMessage)}</textarea>
+          </div>
+
+          ${state.newsletterPreview ? `
+            <div style="border:1px solid #EFE4D4;border-radius:12px;overflow:hidden;background:#FAF7F0;padding:16px;">
+              <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #EFE4D4;border-radius:12px;overflow:hidden;">
+                <div style="background:#075C35;color:#FFFFFF;padding:16px 20px;">
+                  <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;opacity:0.85;">GoOrganic Store · From ${escapeHtml(adminSenderEmail)}</div>
+                  <h3 style="margin:6px 0 0;color:#FFFFFF;">${escapeHtml(state.newsletterSubject || '(No subject yet)')}</h3>
+                </div>
+                <div style="padding:18px 20px;color:#223026;font-size:14px;">
+                  ${previewParagraphs || '<p class="admin-subtext">Your formatted message preview will appear here.</p>'}
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${state.newsletterResult ? `
+            <div class="admin-panel" style="margin:0;padding:12px 14px;border-color:${state.newsletterResult.ok ? '#16a34a' : '#d92d20'};background:${state.newsletterResult.ok ? '#f0fdf4' : '#fef2f2'};">
+              <strong>${state.newsletterResult.ok ? 'Newsletter Sent' : 'Delivery Issue'}:</strong>
+              <span>${escapeHtml(state.newsletterResult.summary)}</span>
+              ${state.newsletterResult.meta ? `<div class="admin-subtext" style="margin-top:4px;">${escapeHtml(state.newsletterResult.meta)}</div>` : ''}
+            </div>
+          ` : ''}
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <button type="button" class="admin-btn admin-btn-secondary" id="nlPreviewToggleBtn">
+              ${state.newsletterPreview ? 'Hide Preview' : 'Preview Email'}
+            </button>
+            <button type="submit" class="admin-btn admin-btn-primary" id="nlSendBtn" ${state.newsletterSending || targetCount === 0 ? 'disabled' : ''}>
+              ${state.newsletterSending ? 'Sending…' : `Send from ${escapeHtml(adminSenderEmail)} to ${targetCount} Subscriber(s)`}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-panel" style="margin-bottom:16px;">
+        <div class="admin-panel-head">
+          <div>
+            <h2>Newsletter Subscribers (Supabase <code>newsletter_subscribers</code>)</h2>
+            <p class="admin-subtext" style="margin:4px 0 0;">${activeSubscribers.length} subscribed · ${allSubscribers.length - activeSubscribers.length} unsubscribed</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="nlSelectAllSubBtn">Select All Active</button>
+            <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="nlClearSelBtn">Clear Selection</button>
+          </div>
+        </div>
+
+        <div class="admin-toolbar" style="margin-bottom:12px;">
+          <input id="nlSearchInput" class="admin-input" type="search" placeholder="Search subscriber email…" value="${escapeHtml(state.newsletterSearch)}" style="max-width:300px;">
+          <select id="nlStatusFilter" class="admin-select" style="max-width:180px;">
+            <option value="all" ${state.newsletterStatusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
+            <option value="subscribed" ${state.newsletterStatusFilter === 'subscribed' ? 'selected' : ''}>Subscribed Only</option>
+            <option value="unsubscribed" ${state.newsletterStatusFilter === 'unsubscribed' ? 'selected' : ''}>Unsubscribed Only</option>
+          </select>
+        </div>
+
         <div class="admin-table-wrap">
           <table class="admin-table">
             <thead>
               <tr>
+                <th style="width:36px;">Pick</th>
                 <th>Email</th>
                 <th>Status</th>
                 <th>Subscribed At</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
-            <tbody>
-              ${subscribers.length ? subscribers.map((s) => `
-                <tr>
-                  <td><strong>${escapeHtml(s.email)}</strong></td>
-                  <td><span class="admin-pill ${s.status === 'subscribed' ? 'admin-pill-green' : 'admin-pill-muted'}">${escapeHtml(s.status)}</span></td>
-                  <td>${escapeHtml(formatDateIN(s.createdAt) || s.createdAt)}</td>
-                  <td>
-                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-toggle-sub="${escapeHtml(s.id)}" data-next-status="${s.status === 'subscribed' ? 'unsubscribed' : 'subscribed'}">
-                      ${s.status === 'subscribed' ? 'Unsubscribe' : 'Resubscribe'}
-                    </button>
-                  </td>
-                </tr>
-              `).join('') : `
-                <tr><td colspan="4" class="admin-subtext" style="text-align:center;padding:20px;">No newsletter subscribers yet.</td></tr>
-              `}
+            <tbody id="nlSubscribersBody">
+              ${renderNewsletterRowsHtml()}
             </tbody>
           </table>
         </div>
       </section>
+
+      ${state.newsletterSentLogs.length ? `
+        <section class="admin-panel">
+          <div class="admin-panel-head">
+            <h2>Sent in This Session</h2>
+            <span class="admin-subtext">${state.newsletterSentLogs.length} campaign(s)</span>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Subject</th>
+                  <th>Sent From</th>
+                  <th>Delivered</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${state.newsletterSentLogs.map((log) => `
+                  <tr>
+                    <td>${escapeHtml(log.sentAt)}</td>
+                    <td><strong>${escapeHtml(log.subject)}</strong></td>
+                    <td>${escapeHtml(log.fromUsed)}</td>
+                    <td><span class="admin-pill admin-pill-green">${log.sentCount}/${log.totalRecipients} sent</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ` : ''}
     `;
   }
 
@@ -1588,6 +1800,59 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <button class="admin-btn admin-btn-secondary" id="exportProductsBtn">Export Products JSON</button>
             <button class="admin-btn admin-btn-secondary" id="refreshDbBtn">Refresh from Supabase</button>
           </div>
+        </section>
+
+        <section class="admin-panel">
+          <div class="admin-panel-head">
+            <div>
+              <h2>Admin Password &amp; Two-Step Verification</h2>
+              <p class="admin-subtext" style="margin:4px 0 0;">Verify your current password, then confirm with a 6-digit code sent to <strong>${escapeHtml(user.email || 'admin')}</strong>.</p>
+            </div>
+            <span class="admin-pill ${state.pwStep === 2 ? 'admin-pill-blue' : 'admin-pill-green'}">
+              Step ${state.pwStep} of 2
+            </span>
+          </div>
+
+          ${state.pwStatusMsg ? `
+            <div class="admin-panel" style="margin:0 0 12px;padding:10px 12px;border-color:${state.pwStatusOk ? '#16a34a' : '#d92d20'};background:${state.pwStatusOk ? '#f0fdf4' : '#fef2f2'};">
+              ${escapeHtml(state.pwStatusMsg)}
+            </div>
+          ` : ''}
+
+          ${state.pwStep === 1 ? `
+            <form id="adminPwStep1Form" style="display:flex;flex-direction:column;gap:12px;">
+              <label class="admin-field">
+                <span>Current Password</span>
+                <input type="password" id="adminCurrentPwInput" required autocomplete="current-password" placeholder="Enter your current admin password">
+              </label>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="admin-btn admin-btn-primary" ${state.pwBusy ? 'disabled' : ''}>
+                  ${state.pwBusy ? 'Sending 6-Digit Code…' : 'Send 6-Digit Verification Code →'}
+                </button>
+              </div>
+            </form>
+          ` : `
+            <form id="adminPwStep2Form" style="display:flex;flex-direction:column;gap:12px;">
+              <label class="admin-field">
+                <span>6-Digit Verification Code (sent to ${escapeHtml(user.email || '')})</span>
+                <input type="text" id="adminOtpCodeInput" required pattern="\\d{6}" maxlength="6" inputmode="numeric" placeholder="e.g. 482910">
+              </label>
+              <label class="admin-field">
+                <span>New Password (min 6 characters)</span>
+                <input type="password" id="adminNewPwInput" required minlength="6" autocomplete="new-password" placeholder="Enter new password">
+              </label>
+              <label class="admin-field">
+                <span>Confirm New Password</span>
+                <input type="password" id="adminConfirmPwInput" required minlength="6" autocomplete="new-password" placeholder="Re-enter new password">
+              </label>
+              <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="admin-btn admin-btn-secondary" id="adminPwResetStepBtn" ${state.pwBusy ? 'disabled' : ''}>Back / Resend Code</button>
+                <button type="submit" class="admin-btn admin-btn-primary" ${state.pwBusy ? 'disabled' : ''}>
+                  ${state.pwBusy ? 'Updating Password…' : 'Verify Code & Update Password'}
+                </button>
+              </div>
+            </form>
+          `}
         </section>
       </div>
     `;
@@ -1689,8 +1954,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
                   ${PAYMENT_STATUSES.map((p) => `<option value="${escapeHtml(p)}" ${String(order.paymentStatus || '').toLowerCase() === p ? 'selected' : ''}>${escapeHtml(formatPaymentLabel(p))}</option>`).join('')}
                 </select>
               </label>
-              <div class="is-full" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span class="admin-subtext">${isCancelled ? 'Cancelled orders already restored inventory.' : 'Marking Cancelled automatically restores SKU stock.'}</span>
+              <div class="is-full" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="admin-subtext">
+                  ${isCancelled ? 'Cancelled orders already restored inventory.' : 'Marking Cancelled automatically restores SKU stock.'}
+                  ${!isCancelled && order.customerPhone ? ` · Call customer: <a class="admin-inline-link" href="tel:${escapeHtml(order.customerPhone)}"><strong>${escapeHtml(order.customerPhone)}</strong></a>` : ''}
+                </span>
                 <button type="submit" class="admin-btn admin-btn-secondary admin-btn-sm">Update Stage</button>
               </div>
             </form>
@@ -1911,7 +2179,8 @@ export async function mountAdminDashboard(root, user, options = {}) {
       products: 'Product Catalogue',
       categories: 'Categories Configuration',
       inventory: 'Inventory Control',
-      customers: 'Customers & Subscribers',
+      customers: 'Customers & Accounts',
+      newsletter: 'Newsletter Campaigns',
       support: 'Support Tickets',
       customizer: 'Storefront Editor',
       settings: 'Subdomain & Settings'
@@ -1924,6 +2193,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
     else if (state.view === 'categories') bodyHtml = renderCategories();
     else if (state.view === 'inventory') bodyHtml = renderInventory();
     else if (state.view === 'customers') bodyHtml = renderCustomers();
+    else if (state.view === 'newsletter') bodyHtml = renderNewsletter();
     else if (state.view === 'support') bodyHtml = renderSupport();
     else if (state.view === 'customizer') bodyHtml = customizer.render(() => render());
     else bodyHtml = renderSettings();
@@ -1955,6 +2225,10 @@ export async function mountAdminDashboard(root, user, options = {}) {
               </button>
               <button class="admin-nav-btn ${state.view === 'customers' ? 'active' : ''}" data-nav="customers">
                 <span>Customers</span>
+              </button>
+              <button class="admin-nav-btn ${state.view === 'newsletter' ? 'active' : ''}" data-nav="newsletter">
+                <span>Newsletter</span>
+                ${state.newsletterSubscribers.filter((s) => s.status === 'subscribed').length ? `<span class="admin-nav-badge">${state.newsletterSubscribers.filter((s) => s.status === 'subscribed').length}</span>` : ''}
               </button>
               <button class="admin-nav-btn ${state.view === 'support' ? 'active' : ''}" data-nav="support">
                 <span>Support Tickets</span>
@@ -2054,8 +2328,8 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
           <div class="admin-incoming-summary">
             <div>
-              <h2>${escapeHtml(order.id)}</h2>
-              <p class="admin-subtext">${escapeHtml(formatDateTimeIN(order.createdAt) || 'Just now')} &middot; ${escapeHtml(String(order.paymentMethod || 'razorpay').toUpperCase())}</p>
+              <h2>${escapeHtml(order.customerName || 'Customer')} &middot; ${order.customerPhone ? `<a class="admin-inline-link" href="tel:${escapeHtml(order.customerPhone)}">${escapeHtml(order.customerPhone)}</a>` : 'No phone'}</h2>
+              <p class="admin-subtext"><strong>${escapeHtml(order.id)}</strong> &middot; ${escapeHtml(formatDateTimeIN(order.createdAt) || 'Just now')} &middot; ${escapeHtml(String(order.paymentMethod || 'razorpay').toUpperCase())}</p>
             </div>
             <div style="text-align:right;">
               <div class="admin-incoming-total">${formatINR(order.total)}</div>
@@ -2066,8 +2340,13 @@ export async function mountAdminDashboard(root, user, options = {}) {
           <div class="admin-incoming-grid">
             <div class="admin-incoming-card">
               <span class="admin-incoming-label">Customer &amp; Delivery</span>
-              <strong>${escapeHtml(order.customerName || 'Customer')}</strong>
-              <p>${escapeHtml(order.customerPhone || 'No phone')}${order.customerEmail ? ` &middot; ${escapeHtml(order.customerEmail)}` : ''}</p>
+              <strong style="font-size:15px;">${escapeHtml(order.customerName || 'Customer')}</strong>
+              <p style="margin:4px 0;">
+                ${order.customerPhone
+                  ? `<a class="admin-inline-link" href="tel:${escapeHtml(order.customerPhone)}" style="font-weight:700;font-size:14px;">📞 ${escapeHtml(order.customerPhone)}</a>`
+                  : '<span>No phone provided</span>'}
+                ${order.customerEmail ? ` &middot; ${escapeHtml(order.customerEmail)}` : ''}
+              </p>
               <p class="admin-incoming-addr">${escapeHtml(addrText)}</p>
               ${mapsUrl ? `<a class="admin-inline-link" href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener">View delivery pin on Maps &rarr;</a>` : ''}
             </div>
@@ -2091,6 +2370,15 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
           ${refundConfirmOpen ? `
             <div class="admin-incoming-refund-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;border-radius:10px;background:#FFF8ED;border:1px solid #F3D9B1;">
+                <div>
+                  <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.6px;color:#8a4f0e;font-weight:700;">Call Customer Before Cancelling</div>
+                  <div style="font-size:14px;font-weight:700;color:#1f2d23;margin-top:2px;">
+                    ${escapeHtml(order.customerName || 'Customer')} &middot; ${order.customerPhone ? escapeHtml(order.customerPhone) : 'No phone number'}
+                  </div>
+                </div>
+                ${order.customerPhone ? `<a class="admin-btn admin-btn-secondary admin-btn-sm" href="tel:${escapeHtml(order.customerPhone)}">Call ${escapeHtml(order.customerPhone)}</a>` : ''}
+              </div>
               <label class="admin-field">
                 <span>Reason for offering refund (cancels order &amp; restores stock${isPaidOnline ? ' + refunds Razorpay payment' : ''})</span>
                 <input type="text" id="incomingRefundReason" maxlength="200" value="Item unavailable / unable to fulfil right now" placeholder="Reason for refund">
@@ -2839,19 +3127,170 @@ export async function mountAdminDashboard(root, user, options = {}) {
         }
       });
     });
-    root.querySelectorAll('[data-toggle-sub]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const id = btn.dataset.toggleSub;
-        const nextStatus = btn.dataset.nextStatus;
-        try {
-          await updateNewsletterSubscriber(id, nextStatus);
-          showToast(`Subscriber marked as ${nextStatus}`);
-          await refreshAllData(true);
-        } catch (err) {
-          showToast(err.message || 'Could not update subscriber');
+
+    function bindNewsletterSubscriberRowEvents() {
+      root.querySelectorAll('[data-toggle-sub]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.toggleSub;
+          const nextStatus = btn.dataset.nextStatus;
+          try {
+            await updateNewsletterSubscriber(id, nextStatus);
+            showToast(`Subscriber marked as ${nextStatus}`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not update subscriber');
+          }
+        });
+      });
+
+      root.querySelectorAll('[data-nl-check]').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const email = cb.dataset.nlCheck;
+          if (!email) return;
+          if (cb.checked) {
+            state.newsletterSelectedEmails.add(email);
+            state.newsletterMode = 'selected';
+          } else {
+            state.newsletterSelectedEmails.delete(email);
+          }
+          render();
+        });
+      });
+
+      root.querySelectorAll('[data-nl-direct]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const email = btn.dataset.nlDirect;
+          if (!email) return;
+          state.newsletterSelectedEmails = new Set([email]);
+          state.newsletterMode = 'selected';
+          state.newsletterResult = null;
+          render();
+          root.querySelector('#nlSubjectInput')?.focus();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+    bindNewsletterSubscriberRowEvents();
+
+    if (state.view === 'newsletter') {
+      root.querySelectorAll('input[name="nlMode"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+          state.newsletterMode = radio.value === 'selected' ? 'selected' : 'all';
+          render();
+        });
+      });
+
+      root.querySelector('#nlSubjectInput')?.addEventListener('input', (e) => {
+        state.newsletterSubject = e.target.value;
+      });
+      root.querySelector('#nlMessageInput')?.addEventListener('input', (e) => {
+        state.newsletterMessage = e.target.value;
+      });
+
+      root.querySelector('#nlPreviewToggleBtn')?.addEventListener('click', () => {
+        state.newsletterPreview = !state.newsletterPreview;
+        render();
+      });
+
+      root.querySelectorAll('[data-nl-template]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.nlTemplate;
+          if (key === 'harvest') {
+            state.newsletterSubject = 'Fresh Seasonal Harvest at GoOrganic Anna Nagar';
+            state.newsletterMessage = 'Vanakkam from GoOrganic Store!\n\nThis week’s fresh harvest of native Tamil heirloom rice (Karuppu Kavuni, Mapillai Samba), wood-pressed chekku oils, and wild forest honey is now in stock.\n\nOrder online at goorganic.co.in for free delivery on orders above ₹500 across Chennai.';
+          } else if (key === 'arrivals') {
+            state.newsletterSubject = 'New Organic Arrivals — Millets, A2 Dairy & Pantry Staples';
+            state.newsletterMessage = 'Hello from GoOrganic,\n\nWe have added fresh small-batch traditional foods, native millets, and A2 products to our online catalogue.\n\nVisit goorganic.co.in/shop to explore what just arrived.';
+          } else if (key === 'offer') {
+            state.newsletterSubject = 'Weekend Farm-Fresh Picks & Free Delivery Above ₹500';
+            state.newsletterMessage = 'Warm greetings from GoOrganic Store!\n\nStock up on chemical-free kitchen staples, cold-pressed oils, and healthy snacks this weekend with doorstep delivery across Chennai.';
+          }
+          render();
+        });
+      });
+
+      root.querySelector('#nlSelectAllSubBtn')?.addEventListener('click', () => {
+        const active = (state.newsletterSubscribers || [])
+          .filter((s) => s.status === 'subscribed')
+          .map((s) => String(s.email || '').toLowerCase());
+        state.newsletterSelectedEmails = new Set(active);
+        state.newsletterMode = 'selected';
+        render();
+      });
+
+      root.querySelector('#nlClearSelBtn')?.addEventListener('click', () => {
+        state.newsletterSelectedEmails.clear();
+        render();
+      });
+
+      root.querySelector('#nlSearchInput')?.addEventListener('input', (e) => {
+        state.newsletterSearch = e.target.value;
+        const tbody = root.querySelector('#nlSubscribersBody');
+        if (tbody) {
+          tbody.innerHTML = renderNewsletterRowsHtml();
+          bindNewsletterSubscriberRowEvents();
         }
       });
-    });
+
+      root.querySelector('#nlStatusFilter')?.addEventListener('change', (e) => {
+        state.newsletterStatusFilter = e.target.value;
+        const tbody = root.querySelector('#nlSubscribersBody');
+        if (tbody) {
+          tbody.innerHTML = renderNewsletterRowsHtml();
+          bindNewsletterSubscriberRowEvents();
+        }
+      });
+
+      root.querySelector('#newsletterComposeForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (state.newsletterSending) return;
+        const subject = String(state.newsletterSubject || '').trim();
+        const message = String(state.newsletterMessage || '').trim();
+        const sendToAll = state.newsletterMode === 'all';
+        const recipientEmails = sendToAll ? [] : Array.from(state.newsletterSelectedEmails);
+
+        if (!subject || !message) {
+          showToast('Please enter both subject and message');
+          return;
+        }
+
+        state.newsletterSending = true;
+        state.newsletterResult = null;
+        render();
+
+        try {
+          const res = await sendAdminNewsletter({
+            subject,
+            message,
+            recipientEmails,
+            sendToAll
+          });
+          state.newsletterSending = false;
+          state.newsletterResult = {
+            ok: true,
+            summary: `Sent to ${res.sentCount} of ${res.totalRecipients} subscriber(s)${res.failedCount ? ` (${res.failedCount} failed)` : ''}.`,
+            meta: `From: ${res.fromUsed} · Reply-To: ${res.replyTo}${res.usedFallback ? ' (Verified domain sender used with Reply-To set to your login email)' : ''}`
+          };
+          state.newsletterSentLogs.unshift({
+            sentAt: formatDateTimeIN(new Date().toISOString()),
+            subject,
+            fromUsed: res.fromUsed || user.email,
+            sentCount: res.sentCount,
+            totalRecipients: res.totalRecipients
+          });
+          showToast(`Newsletter sent to ${res.sentCount} subscriber(s)`);
+        } catch (err) {
+          state.newsletterSending = false;
+          state.newsletterResult = {
+            ok: false,
+            summary: err.message || 'Could not send newsletter',
+            meta: ''
+          };
+          showToast(err.message || 'Could not send newsletter');
+        }
+        render();
+      });
+    }
 
     // Settings export & refresh
     root.querySelector('#exportOrdersBtn')?.addEventListener('click', () => {
@@ -2864,6 +3303,69 @@ export async function mountAdminDashboard(root, user, options = {}) {
     });
     root.querySelector('#refreshDbBtn')?.addEventListener('click', () => {
       refreshAllData(false);
+    });
+
+    root.querySelector('#adminPwStep1Form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.pwBusy) return;
+      const currentPassword = String(root.querySelector('#adminCurrentPwInput')?.value || '');
+      if (!currentPassword) return;
+      state.pwBusy = true;
+      state.pwStatusMsg = '';
+      render();
+      try {
+        const res = await requestAdminPasswordOtp(currentPassword);
+        state.pwBusy = false;
+        state.pwChallengeToken = res.challengeToken || '';
+        state.pwStep = 2;
+        state.pwStatusOk = true;
+        state.pwStatusMsg = `6-digit verification code sent to ${res.email || user.email}. Valid for 10 minutes.`;
+        showToast('Verification code sent to your admin email');
+      } catch (err) {
+        state.pwBusy = false;
+        state.pwStatusOk = false;
+        state.pwStatusMsg = err.message || 'Could not send verification code';
+        showToast(state.pwStatusMsg);
+      }
+      render();
+    });
+
+    root.querySelector('#adminPwResetStepBtn')?.addEventListener('click', () => {
+      state.pwStep = 1;
+      state.pwChallengeToken = '';
+      state.pwStatusMsg = '';
+      render();
+    });
+
+    root.querySelector('#adminPwStep2Form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.pwBusy) return;
+      const otpCode = String(root.querySelector('#adminOtpCodeInput')?.value || '').trim();
+      const newPassword = String(root.querySelector('#adminNewPwInput')?.value || '');
+      const confirmPassword = String(root.querySelector('#adminConfirmPwInput')?.value || '');
+      state.pwBusy = true;
+      state.pwStatusMsg = '';
+      render();
+      try {
+        const res = await confirmAdminPasswordChange({
+          challengeToken: state.pwChallengeToken,
+          otpCode,
+          newPassword,
+          confirmPassword
+        });
+        state.pwBusy = false;
+        state.pwStep = 1;
+        state.pwChallengeToken = '';
+        state.pwStatusOk = true;
+        state.pwStatusMsg = res.message || 'Password updated successfully.';
+        showToast('Admin password updated!');
+      } catch (err) {
+        state.pwBusy = false;
+        state.pwStatusOk = false;
+        state.pwStatusMsg = err.message || 'Could not update password';
+        showToast(state.pwStatusMsg);
+      }
+      render();
     });
 
     if (state.view === 'customizer') {

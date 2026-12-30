@@ -22,7 +22,7 @@ const uiIcon = (name, size, cls) => (window.GoOrganicIcons ? window.GoOrganicIco
 
 const FREE_DELIVERY_MIN = 500;
 const DELIVERY_FEE = 50;
-const VIEWS = ['home', 'shop', 'category', 'product', 'wishlist', 'cart', 'history', 'help', 'track', 'profile'];
+const VIEWS = ['home', 'shop', 'category', 'product', 'wishlist', 'cart', 'history', 'help', 'profile'];
 const STORAGE = {
   shopView: 'goo-shop-view',
   browsed: 'goo-browsed'
@@ -320,7 +320,8 @@ function syncDynamicSeo({ canonicalPath = '/shop', description = '', schema = nu
 
 function navigate(viewName, opts) {
   opts = opts || {};
-  const view = VIEWS.includes(viewName) ? viewName : 'home';
+  const normalized = viewName === 'track' ? 'history' : viewName;
+  const view = VIEWS.includes(normalized) ? normalized : 'home';
   const targetId = 'view-' + view;
 
   $$('.view').forEach(el => el.classList.remove('active'));
@@ -382,9 +383,13 @@ function navigate(viewName, opts) {
       break;
     case 'wishlist': renderWishlist(); break;
     case 'cart': renderCart(); break;
-    case 'history': renderHistory(); break;
+    case 'history':
+      renderHistory();
+      if (typeof window.__syncCustomerOrders === 'function') {
+        window.__syncCustomerOrders();
+      }
+      break;
     case 'help': renderHelp(); break;
-    case 'track': renderTrack(); break;
     case 'profile': renderProfile(); break;
   }
 
@@ -2888,6 +2893,17 @@ function paymentBadgeClass(order) {
   return 'is-cod';
 }
 
+function cancelNoticeHTML(order) {
+  if (String(order?.status || '').toLowerCase() !== 'cancelled') return '';
+  if (String(order?.paymentStatus || '').toLowerCase() === 'refunded') return '';
+  return (
+    '<div class="order-cancel-notice" role="status">' +
+      '<strong>Order Cancelled</strong>' +
+      '<p>This order was cancelled. Any stock has been released and no further action is needed.</p>' +
+    '</div>'
+  );
+}
+
 function refundNoticeHTML(order) {
   if (String(order?.paymentStatus || '').toLowerCase() !== 'refunded') return '';
   const r = order.refund || {};
@@ -2963,6 +2979,7 @@ function renderOrderCard(order) {
       '</div>' +
       '<div class="order-card__products">' + thumbs + '</div>' +
       refundNoticeHTML(order) +
+      cancelNoticeHTML(order) +
       '<div class="order-card__details" hidden>' +
         '<div class="order-receipt-table-wrap">' +
           '<table class="order-receipt-table">' +
@@ -3047,6 +3064,7 @@ function renderOrderFilters(allOrders) {
 }
 
 function renderHistory(filterQ) {
+  populateTrackSelect();
   const container = document.getElementById('ordersContainer');
   const empty = document.getElementById('ordersEmpty');
   const emptyTitle = document.getElementById('ordersEmptyTitle');
@@ -3463,11 +3481,12 @@ function renderTrackResult(order) {
       '</div>' +
       '<div class="track-header-actions">' +
         '<div class="order-card__status ' + statusClass(order.status) + '">' + esc(order.status) + '</div>' +
-        '<button type="button" class="btn-outline btn-sm" id="trackCheckPaymentBtn" data-track-order-id="' + esc(order.id) + '">↻ Check Payment Status</button>' +
-        '<button type="button" class="btn-outline btn-sm" data-nav="history">← All Orders</button>' +
+        '<button type="button" class="btn-outline btn-sm" id="trackCheckPaymentBtn" data-track-order-id="' + esc(order.id) + '">↻ Refresh Status</button>' +
+        '<button type="button" class="btn-outline btn-sm" id="closeTrackResultBtn">✕ Close Tracker</button>' +
       '</div>' +
     '</div>' +
     refundNoticeHTML(order) +
+    cancelNoticeHTML(order) +
     timeline +
     '<div class="porter-placeholder" style="margin-top:20px">' +
       '<span>' + uiIcon('truck', 20) + '</span>' +
@@ -3512,15 +3531,20 @@ function trackOrderById(orderId) {
   }
   const order = getCustomerOrders().find(o => o.id.toLowerCase() === id.toLowerCase());
   if (!order) {
+    UI.trackedOrderId = null;
     renderTrackResult(null);
     showToast('Order not found in your history', 'error');
     return;
   }
+  UI.trackedOrderId = order.id;
   const input = document.getElementById('trackOrderInput');
   if (input) input.value = order.id;
   const select = document.getElementById('trackOrderSelect');
   if (select) select.value = order.id;
   renderTrackResult(order);
+  if (typeof window.__syncCustomerOrders === 'function') {
+    window.__syncCustomerOrders();
+  }
 }
 
 function renderTrack() {
@@ -3529,7 +3553,11 @@ function renderTrack() {
   if (input && input.value.trim()) {
     trackOrderById(input.value.trim());
   } else {
+    UI.trackedOrderId = null;
     renderTrackResult(null);
+  }
+  if (typeof window.__syncCustomerOrders === 'function') {
+    window.__syncCustomerOrders();
   }
 }
 
@@ -4037,8 +4065,8 @@ function bindGlobalEvents() {
           orderAction.setAttribute('aria-expanded', hide ? 'false' : 'true');
         }
       } else if (action === 'track') {
-        navigate('track');
-        setTimeout(() => trackOrderById(order.id), 0);
+        trackOrderById(order.id);
+        document.getElementById('trackResult')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else if (action === 'again') {
         buyAgainOrder(order);
       } else if (action === 'modify') {
@@ -4427,25 +4455,63 @@ function bindGlobalEvents() {
   const trackResult = document.getElementById('trackResult');
   if (trackResult) {
     trackResult.addEventListener('click', async e => {
+      if (e.target.closest('#closeTrackResultBtn')) {
+        UI.trackedOrderId = null;
+        const input = document.getElementById('trackOrderInput');
+        if (input) input.value = '';
+        const select = document.getElementById('trackOrderSelect');
+        if (select) select.value = '';
+        renderTrackResult(null);
+        return;
+      }
       const btn = e.target.closest('#trackCheckPaymentBtn');
       if (!btn) return;
       const orderId = btn.getAttribute('data-track-order-id');
       if (!orderId) return;
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      const origLabel = btn.textContent;
       btn.disabled = true;
-      btn.textContent = 'Checking…';
+      btn.textContent = 'Refreshing…';
       try {
         const backend = await whenBackendReady();
-        const checked = await backend.checkOrderPaymentStatus({ orderId });
-        LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+        const current = LIVE_ORDERS.find(o => o.id === orderId);
+        let checked = null;
+        if (!current || (String(current.paymentMethod || '').toUpperCase() !== 'COD' && String(current.paymentStatus || '').toLowerCase() === 'pending')) {
+          checked = await backend.checkOrderPaymentStatus({ orderId }).catch(() => null);
+        }
+        const fresh = await backend.fetchMyOrders().catch(() => null);
+        if (Array.isArray(fresh)) {
+          LIVE_ORDERS = fresh;
+          populateTrackSelect();
+        }
         const existing = LIVE_ORDERS.find(o => o.id === orderId);
         if (existing) {
-          existing.status = checked.orderStatus || existing.status;
-          existing.paymentStatus = checked.paymentStatus || existing.paymentStatus;
+          if (checked) {
+            existing.status = checked.orderStatus || existing.status;
+            existing.paymentStatus = checked.paymentStatus || existing.paymentStatus;
+          }
+          UI.trackedOrderId = existing.id;
           renderTrackResult(existing);
+          showToast(
+            'Order ' + existing.id + ': ' + existing.status + ' (' + paymentBadgeText(existing) + ')',
+            String(existing.status).toLowerCase().includes('cancel') ? 'error' : 'info'
+          );
+        } else {
+          showToast('Order status refreshed', 'info');
         }
-        showToast('Latest status: ' + String(checked.paymentStatus || 'unknown').toUpperCase(), checked.paymentStatus === 'paid' ? 'success' : 'info');
+        if (typeof window.__checkCustomerOrderAlerts === 'function') {
+          window.__checkCustomerOrderAlerts(LIVE_ORDERS);
+        }
       } catch (err) {
-        showToast(err.message || 'Could not check payment status', 'error');
+        showToast(err.message || 'Could not refresh order status', 'error');
+      } finally {
+        const liveBtn = document.getElementById('trackCheckPaymentBtn');
+        if (liveBtn) {
+          liveBtn.disabled = false;
+          liveBtn.textContent = origLabel;
+        }
       }
     });
   }
@@ -4859,104 +4925,204 @@ async function boot() {
     LIVE_NOTIF_PREFS = dbPrefs || LIVE_NOTIF_PREFS;
 
     const SEEN_REFUNDS_KEY = 'goorganic-seen-refunds';
-    function getSeenRefundIds() {
+    const SEEN_ALERTS_KEY = 'goorganic-seen-order-alerts';
+    function getSeenAlertKeys() {
+      const merged = new Set();
       try {
-        const parsed = JSON.parse(localStorage.getItem(SEEN_REFUNDS_KEY) || '[]');
-        return new Set(Array.isArray(parsed) ? parsed : []);
-      } catch {
-        return new Set();
-      }
+        const oldRefunds = JSON.parse(localStorage.getItem(SEEN_REFUNDS_KEY) || '[]');
+        if (Array.isArray(oldRefunds)) {
+          oldRefunds.forEach(id => merged.add(`${id}:refunded`));
+        }
+        const parsed = JSON.parse(localStorage.getItem(SEEN_ALERTS_KEY) || '[]');
+        if (Array.isArray(parsed)) {
+          parsed.forEach(k => merged.add(k));
+        }
+      } catch { /* ignore */ }
+      return merged;
     }
-    function markRefundSeen(orderId) {
-      if (!orderId) return;
-      const seen = getSeenRefundIds();
-      seen.add(orderId);
+    function markOrderAlertSeen(alertKey, orderId, alertType) {
+      if (!alertKey) return;
+      const seen = getSeenAlertKeys();
+      seen.add(alertKey);
       try {
-        localStorage.setItem(SEEN_REFUNDS_KEY, JSON.stringify(Array.from(seen).slice(-100)));
+        localStorage.setItem(SEEN_ALERTS_KEY, JSON.stringify(Array.from(seen).slice(-200)));
+        if (alertType === 'refunded' && orderId) {
+          const oldRefunds = JSON.parse(localStorage.getItem(SEEN_REFUNDS_KEY) || '[]');
+          const list = Array.isArray(oldRefunds) ? oldRefunds : [];
+          if (!list.includes(orderId)) {
+            list.push(orderId);
+            localStorage.setItem(SEEN_REFUNDS_KEY, JSON.stringify(list.slice(-100)));
+          }
+        }
       } catch { /* ignore */ }
     }
-    function dismissCustomerRefundPopup() {
+    function dismissCustomerOrderPopup() {
       const el = document.getElementById('customerRefundPopup');
       if (el) el.remove();
     }
-    function showCustomerRefundPopup(order) {
+    function showCustomerOrderPopup(order, alertType) {
       if (!order) return;
+      const alertKey = `${order.id}:${alertType}`;
       const existing = document.getElementById('customerRefundPopup');
-      if (existing && existing.getAttribute('data-order-id') === order.id) return;
+      if (existing && existing.getAttribute('data-alert-key') === alertKey) return;
       if (existing) existing.remove();
 
       const r = order.refund || {};
       const amt = money(r.amountInr ?? order.total ?? 0);
-      const reason = r.reason || 'Refund initiated by GoOrganic Store';
-      const refId = r.gatewayRefundId || '';
-      const timeline = r.timeline || '5–7 business days to your original UPI, card, or bank account.';
-
       const card = document.createElement('div');
       card.id = 'customerRefundPopup';
-      card.className = 'customer-refund-toast-card';
+      card.className = 'customer-refund-toast-card' +
+        (alertType === 'cancelled' ? ' is-cancelled' : alertType === 'accepted' ? ' is-accepted' : '');
       card.setAttribute('data-order-id', order.id);
+      card.setAttribute('data-alert-key', alertKey);
       card.setAttribute('role', 'alertdialog');
-      card.setAttribute('aria-label', 'Refund initiated notification');
+
+      let badgeClass = 'is-refunded';
+      let badgeLabel = 'REFUND INITIATED';
+      let title = `Refund of ${amt} initiated`;
+      let bodyHtml =
+        '<p class="customer-refund-meta"><b>Reason:</b> ' + esc(r.reason || 'Refund initiated by GoOrganic Store') + '</p>' +
+        (r.gatewayRefundId ? '<p class="customer-refund-meta"><b>Razorpay Refund ID:</b> <code>' + esc(r.gatewayRefundId) + '</code></p>' : '') +
+        '<p class="customer-refund-meta">' + esc(r.timeline || '5–7 business days to your original UPI, card, or bank account.') + '</p>';
+      let actionLabel = 'View Order &amp; Refund →';
+      let toastMsg = 'Refund of ' + amt + ' initiated for order ' + order.id;
+      let toastType = 'info';
+
+      if (alertType === 'cancelled') {
+        badgeClass = 'is-cancelled';
+        badgeLabel = 'ORDER CANCELLED';
+        title = 'Order cancelled';
+        bodyHtml =
+          '<p class="customer-refund-meta">Your order of <strong>' + amt + '</strong> was cancelled by GoOrganic Store.</p>' +
+          '<p class="customer-refund-meta">If you paid online, any eligible refund will reflect within 5–7 business days.</p>';
+        actionLabel = 'View Order →';
+        toastMsg = 'Order ' + order.id + ' was cancelled';
+        toastType = 'error';
+      } else if (alertType === 'accepted') {
+        badgeClass = 'is-accepted';
+        badgeLabel = 'ORDER ACCEPTED';
+        title = 'Order accepted by store!';
+        bodyHtml =
+          '<p class="customer-refund-meta">Our Anna Nagar store has accepted your order (' + amt + ') and is packing your items.</p>';
+        actionLabel = 'Track Order →';
+        toastMsg = 'Order ' + order.id + ' accepted! Store is preparing your items.';
+        toastType = 'success';
+      }
+
+      card.setAttribute('aria-label', `${badgeLabel} notification`);
       card.innerHTML =
         '<div class="customer-refund-toast-card__head">' +
-          '<span class="order-pay-pill is-refunded">REFUND INITIATED</span>' +
+          '<span class="order-pay-pill ' + badgeClass + '">' + badgeLabel + '</span>' +
           '<button type="button" class="customer-refund-close" aria-label="Dismiss">&times;</button>' +
         '</div>' +
-        '<h3>Refund of ' + amt + ' initiated</h3>' +
+        '<h3>' + title + '</h3>' +
         '<p class="customer-refund-sub">Order <strong>' + esc(order.id) + '</strong></p>' +
-        '<p class="customer-refund-meta"><b>Reason:</b> ' + esc(reason) + '</p>' +
-        (refId ? '<p class="customer-refund-meta"><b>Razorpay Refund ID:</b> <code>' + esc(refId) + '</code></p>' : '') +
-        '<p class="customer-refund-meta">' + esc(timeline) + '</p>' +
+        bodyHtml +
         '<div class="customer-refund-actions">' +
           '<button type="button" class="btn-outline btn-sm" id="custRefundDismissBtn">Got It</button>' +
-          '<button type="button" class="btn-primary btn-sm" id="custRefundViewBtn">View Order &amp; Refund →</button>' +
+          '<button type="button" class="btn-primary btn-sm" id="custRefundViewBtn">' + actionLabel + '</button>' +
         '</div>';
 
       document.body.appendChild(card);
-      showToast('Refund of ' + amt + ' initiated for order ' + order.id, 'info');
+      showToast(toastMsg, toastType);
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const notif = new Notification(`GoOrganic · ${badgeLabel}`, {
+            body: `Order ${order.id} (${amt}) — ${title}`,
+            icon: '/media/go%20favicon%20icon.png',
+            tag: alertKey
+          });
+          notif.onclick = () => {
+            window.focus();
+            trackOrderById(order.id);
+          };
+        } catch { /* ignore */ }
+      }
 
       const closeAndRemember = () => {
-        markRefundSeen(order.id);
-        dismissCustomerRefundPopup();
+        markOrderAlertSeen(alertKey, order.id, alertType);
+        dismissCustomerOrderPopup();
       };
       card.querySelector('.customer-refund-close')?.addEventListener('click', closeAndRemember);
       card.querySelector('#custRefundDismissBtn')?.addEventListener('click', closeAndRemember);
       card.querySelector('#custRefundViewBtn')?.addEventListener('click', () => {
         closeAndRemember();
-        trackOrderById(order.id);
+        navigate('history');
+        setTimeout(() => trackOrderById(order.id), 0);
       });
     }
-    function checkCustomerRefundAlerts(orders) {
-      const seen = getSeenRefundIds();
-      const unviewed = (Array.isArray(orders) ? orders : []).find(
-        o => String(o.paymentStatus || '').toLowerCase() === 'refunded' && !seen.has(o.id)
+    function checkCustomerOrderAlerts(orders) {
+      const seen = getSeenAlertKeys();
+      const list = Array.isArray(orders) ? orders : [];
+
+      const refundedOrder = list.find(
+        o => String(o.paymentStatus || '').toLowerCase() === 'refunded' && !seen.has(`${o.id}:refunded`)
       );
-      if (unviewed) {
-        showCustomerRefundPopup(unviewed);
+      if (refundedOrder) {
+        showCustomerOrderPopup(refundedOrder, 'refunded');
+        return;
+      }
+
+      const cancelledOrder = list.find(
+        o => String(o.status || '').toLowerCase() === 'cancelled' && !seen.has(`${o.id}:cancelled`)
+      );
+      if (cancelledOrder) {
+        showCustomerOrderPopup(cancelledOrder, 'cancelled');
+        return;
+      }
+
+      const acceptedOrder = list.find(o => {
+        const st = String(o.status || '').toLowerCase();
+        const delSt = String(o.porter?.status || '').toLowerCase();
+        return (st === 'processing' || delSt === 'quoted') && !seen.has(`${o.id}:accepted`);
+      });
+      if (acceptedOrder) {
+        showCustomerOrderPopup(acceptedOrder, 'accepted');
       }
     }
 
-    checkCustomerRefundAlerts(LIVE_ORDERS);
+    window.__checkCustomerOrderAlerts = checkCustomerOrderAlerts;
+    checkCustomerOrderAlerts(LIVE_ORDERS);
     if (!devActive) {
+      let lastSyncAt = 0;
+      let syncInFlight = false;
+      const syncCustomerOrders = async (force = false) => {
+        if (syncInFlight) return;
+        const now = Date.now();
+        if (!force && now - lastSyncAt < 2500) return;
+        syncInFlight = true;
+        lastSyncAt = now;
+        try {
+          const fresh = await backend.fetchMyOrders().catch(() => null);
+          if (Array.isArray(fresh)) {
+            LIVE_ORDERS = fresh;
+            checkCustomerOrderAlerts(LIVE_ORDERS);
+            if (ShopApp.activeView === 'history') {
+              renderHistory();
+              populateTrackSelect();
+              if (UI.trackedOrderId) {
+                const match = LIVE_ORDERS.find(o => o.id === UI.trackedOrderId);
+                if (match) renderTrackResult(match);
+              }
+            }
+          }
+        } finally {
+          syncInFlight = false;
+        }
+      };
+      window.__syncCustomerOrders = () => syncCustomerOrders(false);
+
       const pollCustomerOrders = async () => {
         if (document.hidden) return;
         const hasPendingOrActive = LIVE_ORDERS.some(o => {
           const st = String(o.status || '').toLowerCase();
           return st !== 'delivered' && st !== 'cancelled';
         });
-        if (!hasPendingOrActive) return;
-        const fresh = await backend.fetchMyOrders().catch(() => null);
-        if (Array.isArray(fresh)) {
-          LIVE_ORDERS = fresh;
-          checkCustomerRefundAlerts(LIVE_ORDERS);
-          if (ShopApp.activeView === 'history') renderHistory();
-          if (ShopApp.activeView === 'track' && UI.trackedOrderId) {
-            const match = LIVE_ORDERS.find(o => o.id === UI.trackedOrderId);
-            if (match) renderTrackResult(match);
-          }
-        }
+        if (!hasPendingOrActive && ShopApp.activeView !== 'history') return;
+        await syncCustomerOrders(true);
       };
-      setInterval(pollCustomerOrders, 15000);
+      setInterval(pollCustomerOrders, 8000);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) pollCustomerOrders();
       });

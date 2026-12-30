@@ -212,7 +212,10 @@ button {
 
 #loginNavBtn {
   border-radius: 2px 14px 2px 14px;
-  padding: 12px 24px;
+  padding: 10px 20px;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.1;
   background: var(--forest);
   border: 2px solid var(--forest);
   color: #fff;
