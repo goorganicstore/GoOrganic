@@ -21,13 +21,13 @@
     {
       "source": "/",
       "has": [{ "type": "host", "value": "shop.goorganic.co.in" }],
-      "destination": "/shop",
+      "destination": "https://goorganic.co.in/shop",
       "permanent": false
     },
     {
       "source": "/",
       "has": [{ "type": "host", "value": "store.goorganic.co.in" }],
-      "destination": "/shop",
+      "destination": "https://goorganic.co.in/shop",
       "permanent": false
     },
     {

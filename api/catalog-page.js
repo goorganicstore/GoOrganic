@@ -151,7 +151,7 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
 </head>
 <body>
   <header class="site-header" id="seoHeader">
-    <a class="brand" href="/" aria-label="GoOrganic home">
+    <a class="brand" href="${escHtml(origin)}/" aria-label="GoOrganic home">
       <img class="brand-logo-img" src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic Store">
     </a>
     <button type="button" class="seo-menu-btn" id="seoMenuBtn" aria-label="Open menu" aria-controls="seoMainNav" aria-expanded="false">
@@ -163,14 +163,14 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
         <img src="/media/goorganic%20navigation%20icon.png" alt="GoOrganic Store">
         <button type="button" class="seo-side-close" id="seoNavClose" aria-label="Close menu">×</button>
       </div>
-      <a href="/" class="nav-link">Home</a>
+      <a href="${escHtml(origin)}/" class="nav-link">Home</a>
       <a href="/shop" class="nav-link active">Catalogue</a>
       <a href="/category/rice" class="nav-link">Heirloom Rice</a>
       <a href="/category/millets" class="nav-link">Millets</a>
       <a href="/category/oils" class="nav-link">Cold-Pressed Oils</a>
     </nav>
     <div class="header-actions">
-      <a class="shop-cta" href="/home">Open Store App <span>↗</span></a>
+      <a class="shop-cta" href="${escHtml(origin)}/home">Open Store App <span>↗</span></a>
     </div>
   </header>
 
@@ -333,7 +333,7 @@ export default async function handler(req, res) {
       </section>
       <main class="seo-wrap">
         <nav class="seo-crumb" aria-label="Breadcrumb">
-          <a href="/">Home</a><span>/</span><span>Shop All Products (${visibleProducts.length})</span>
+          <a href="${escHtml(origin)}/">Home</a><span>/</span><span>Shop All Products (${visibleProducts.length})</span>
         </nav>
         <div class="seo-chips" aria-label="Browse collections">
           <a class="seo-chip active" href="/shop">All Collections (${products.length})</a>
@@ -439,7 +439,7 @@ export default async function handler(req, res) {
           <h1>${escHtml(category.name)}</h1>
           <p>${escHtml(catDesc)}</p>
           <div class="seo-cta-row">
-            <a class="seo-btn-primary" href="/home#category?cat=${encodeURIComponent(category.id)}">Shop ${escHtml(category.name)} in App ↗</a>
+            <a class="seo-btn-primary" href="${escHtml(origin)}/home#category?cat=${encodeURIComponent(category.id)}">Shop ${escHtml(category.name)} in App ↗</a>
             ${parentCategory ? `<a class="seo-btn-secondary" href="/category/${encodeURIComponent(parentCategory.id)}">← ${escHtml(parentCategory.name)}</a>` : ''}
             <a class="seo-btn-secondary" href="/shop">All Collections</a>
           </div>
@@ -447,7 +447,7 @@ export default async function handler(req, res) {
       </section>
       <main class="seo-wrap">
         <nav class="seo-crumb" aria-label="Breadcrumb">
-          <a href="/">Home</a><span>/</span><a href="/shop">Shop</a><span>/</span>
+          <a href="${escHtml(origin)}/">Home</a><span>/</span><a href="/shop">Shop</a><span>/</span>
           ${parentCategory ? `<a href="/category/${encodeURIComponent(parentCategory.id)}">${escHtml(parentCategory.name)}</a><span>/</span>` : ''}
           <span>${escHtml(category.name)} (${catProducts.length})</span>
         </nav>
@@ -532,7 +532,7 @@ export default async function handler(req, res) {
     const bodyHtml = `
       <main class="seo-wrap">
         <nav class="seo-crumb" aria-label="Breadcrumb">
-          <a href="/">Home</a><span>/</span>
+          <a href="${escHtml(origin)}/">Home</a><span>/</span>
           <a href="/shop">Shop</a><span>/</span>
           <a href="/category/${encodeURIComponent(product.categoryId)}">${escHtml(product.categoryName || product.categoryId)}</a><span>/</span>
           <span>${escHtml(product.name)}</span>
@@ -552,7 +552,7 @@ export default async function handler(req, res) {
             </div>
             <p style="font-size:15px;line-height:1.7;color:#394338;margin-top:14px;">${escHtml(prodDesc)}</p>
             <div class="seo-cta-row">
-              <a class="seo-btn-primary" href="/home#product?id=${encodeURIComponent(product.id)}">Add to Cart &amp; Order ↗</a>
+              <a class="seo-btn-primary" href="${escHtml(origin)}/home#product?id=${encodeURIComponent(product.id)}">Add to Cart &amp; Order ↗</a>
               <a class="seo-btn-secondary" href="/category/${encodeURIComponent(product.categoryId)}">More in ${escHtml(product.categoryName || product.categoryId)}</a>
             </div>
           </div>

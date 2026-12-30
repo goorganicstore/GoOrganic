@@ -223,13 +223,13 @@ function authGuard() {
   if (hasOAuthCallbackParams()) return true;
   const raw = localStorage.getItem('goorganic-user');
   if (!raw) {
-    window.location.href = '/#login';
+    window.location.href = getCanonicalStoreOrigin() + '/#login';
     return false;
   }
   try {
     JSON.parse(raw);
   } catch (e) {
-    window.location.href = '/#login';
+    window.location.href = getCanonicalStoreOrigin() + '/#login';
     return false;
   }
   return true;
