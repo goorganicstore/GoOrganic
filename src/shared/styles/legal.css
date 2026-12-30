@@ -31,7 +31,7 @@
 }
 
 .legal-hero h1 {
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: "Lobster Two", Georgia, serif;
   font-size: clamp(32px, 4.2vw, 46px);
   line-height: 1.15;
   margin: 0 0 12px;
@@ -97,7 +97,7 @@
 }
 
 .legal-card h2 {
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: "Lobster Two", Georgia, serif;
   color: var(--forest, #089048);
   font-size: 22px;
   margin: 28px 0 10px;

@@ -388,10 +388,10 @@
 }
 
 .admin-topbar h1 {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 21px;
+  font-family: "Lobster Two", Georgia, cursive, serif;
+  font-size: 25px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   color: var(--forest);
   margin: 0;
   line-height: 1.25;
@@ -482,10 +482,10 @@
 }
 
 .admin-panel-head h2 {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-family: "Lobster Two", Georgia, cursive, serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--forest);
   margin: 0;
 }

@@ -8,9 +8,9 @@ export const STORE_ENTITY = Object.freeze({
   legalName: 'GoOrganic',
   description:
     'Traditional heirloom Tamil rice, native millets, cold-pressed wood-chekku oils, wild forest honey, and chemical-free organic pantry staples in Anna Nagar, Chennai.',
-  telephone: '+91-91760-28198',
+  telephone: '+91-73587-07173',
   altTelephone: '044-615-0609',
-  email: 'goorganic101@gmail.com',
+  email: 'organicstorego@gmail.com',
   priceRange: '₹₹',
   address: {
     streetAddress: 'No. GA/580, School Road, Anna Nagar West Extension, Opp. SBOA School',

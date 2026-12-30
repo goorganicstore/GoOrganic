@@ -54,7 +54,7 @@
   display: inline-block;
   margin-bottom: 24px;
   color: #ffffff !important;
-  font-family: "Playfair Display", serif;
+  font-family: "Lobster Two", serif;
   font-size: 34px !important;
   font-weight: 800 !important;
   letter-spacing: -0.5px;
@@ -89,7 +89,7 @@
 
 .auth-photo h1 {
   color: #ffffff !important;
-  font-family: "Playfair Display", serif;
+  font-family: "Lobster Two", serif;
   font-size: clamp(48px, 4.8vw, 68px) !important;
   font-weight: 700 !important;
   line-height: 1.1 !important;
@@ -156,7 +156,7 @@
 }
 
 .auth-form-wrap h2 {
-  font: 600 43px/1.1 "Playfair Display";
+  font: 600 43px/1.1 "Lobster Two";
   color: var(--forest);
   margin: 0 0 12px
 }

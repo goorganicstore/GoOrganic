@@ -99,7 +99,7 @@ export async function notifyCustomerOrderEvent({ order, eventType, reason = '' }
       <div style="background:#FFF8ED;border:1px solid #F3D9B1;border-radius:10px;padding:14px;margin:16px 0;">
         ${detailBox}
       </div>
-      <p style="font-size:13px;color:#5A665E;">Need help? Reply to this email or call GoOrganic Anna Nagar at +91 91760 28198.</p>
+      <p style="font-size:13px;color:#5A665E;">Need help? Reply to this email or call GoOrganic Anna Nagar at +91 73587 07173 / +91 91760 28198.</p>
     </div>
   `;
 
@@ -150,7 +150,7 @@ export async function notifyCustomerRefund({
         ${gatewayRefundId ? `<p style="margin:0 0 6px;"><strong>Razorpay Refund ID:</strong> ${escapeHtml(gatewayRefundId)}</p>` : ''}
         <p style="margin:0;"><strong>Timeline:</strong> ${escapeHtml(timeline)}</p>
       </div>
-      <p style="font-size:13px;color:#5A665E;">Need help? Reply to this email or call GoOrganic Anna Nagar at +91 91760 28198.</p>
+      <p style="font-size:13px;color:#5A665E;">Need help? Reply to this email or call GoOrganic Anna Nagar at +91 73587 07173 / +91 91760 28198.</p>
     </div>
   `;
 

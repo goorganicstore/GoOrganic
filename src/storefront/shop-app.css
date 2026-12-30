@@ -63,7 +63,7 @@ body {
 }
 
 .app-header__brand-name {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.25rem;
   font-weight: 700;
   color: #089048;
@@ -733,7 +733,7 @@ body {
 
 .category-subcats-head h2 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.2rem;
   color: #075C35;
 }
@@ -837,7 +837,7 @@ body {
 
 .cat-subcat-group__title-row h3 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.25rem;
   color: #075C35;
 }
@@ -1125,7 +1125,7 @@ body {
 
 .section-heading h1,
 .section-heading h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: clamp(1.6rem, 3vw, 2.2rem);
   font-weight: 700;
   color: #303A33;
@@ -1206,7 +1206,7 @@ body {
 }
 
 .empty-state__title {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.4rem;
   font-weight: 700;
   color: #303A33;
@@ -1353,7 +1353,7 @@ body {
 .page-hero h2,
 .page-hero.page-hero--compact h1,
 .page-hero.page-hero--compact h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.15rem;
   font-weight: 600;
   margin: 0;
@@ -1835,7 +1835,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 
 .collection-card__title {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.4rem;
   font-weight: 700;
   margin: 0 0 6px;
@@ -1915,7 +1915,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 
 .journal-card__title {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.1rem;
   font-weight: 700;
   color: #303A33;
@@ -3164,7 +3164,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 
 .cart-summary__title {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.15rem;
   font-weight: 700;
   color: #303A33;
@@ -3485,7 +3485,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   align-items: center;
   gap: 10px;
   color: #089048;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   margin: 0 0 14px;
 }
 
@@ -3615,7 +3615,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 
 .support-form__title {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.2rem;
   font-weight: 700;
   color: #303A33;
@@ -3958,7 +3958,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 .profile-section.active { display: block; }
 
 .profile-section__title {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.2rem;
   font-weight: 700;
   color: #303A33;
@@ -4818,7 +4818,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .category-page-hero__copy h1 {
   margin: 4px 0 6px;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: 'Lobster Two', Georgia, serif;
   font-size: clamp(1.5rem, 2.6vw, 2.15rem);
   color: #089048;
   line-height: 1.15;
@@ -4979,7 +4979,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .section-heading h1,
 .section-heading h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: clamp(1.7rem, 3vw, 2.4rem);
   color: #075C35;
   margin: 0 0 10px;
@@ -5096,7 +5096,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 
 .collection-card-body h3 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.25rem;
   color: #089048;
   margin: 0;
@@ -5128,7 +5128,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .page-hero h1,
 .page-hero h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.15rem;
   color: #089048;
   margin: 0;
@@ -5265,7 +5265,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .sidebar-header h3 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   color: #089048;
 }
 
@@ -5415,7 +5415,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .cart-summary-box h3 {
   margin: 0 0 16px;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   color: #089048;
 }
 
@@ -5690,7 +5690,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .filter-drawer .drawer-head h3 {
   margin: 0;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   font-size: 1.12rem;
   color: #089048;
 }
@@ -5787,7 +5787,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .empty-state h3 {
   color: #089048;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
 }
 
 .order-search-wrap,
@@ -5876,7 +5876,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 .contact-info-card h3,
 .support-form-card h3 {
   margin: 0 0 14px;
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   color: #089048;
 }
 
@@ -6035,7 +6035,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 
 .profile-content h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   color: #089048;
   font-size: 1.5rem;
   margin: 0 0 6px;
@@ -6148,7 +6148,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 
 .activity-section-head h3 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Lobster Two', serif;
   color: #089048;
   font-size: 1.2rem;
   margin: 0;
@@ -6630,7 +6630,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 }
 .product-similar-header h2 {
   margin: 0;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: 'Lobster Two', Georgia, serif;
   font-size: clamp(1.35rem, 2.2vw, 1.85rem);
   color: #089048;
 }

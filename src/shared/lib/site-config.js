@@ -67,6 +67,7 @@ export const THEME_PRESETS = {
 
 export const FONT_OPTIONS = {
   display: [
+    'Lobster Two',
     'Playfair Display',
     'Cormorant Garamond',
     'Lora',
@@ -86,7 +87,7 @@ export const FONT_OPTIONS = {
 export const DEFAULT_SITE_CONFIG = {
   theme: {
     colors: { ...THEME_PRESETS.classic.colors },
-    displayFont: 'Playfair Display',
+    displayFont: 'Lobster Two',
     bodyFont: 'DM Sans',
     baseFontSizePx: 15,
     borderRadiusPx: 16
@@ -224,14 +225,14 @@ export const DEFAULT_SITE_CONFIG = {
   footer: {
     newsletterTitle: 'Subscribe to our Newsletter:',
     newsletterSubtitle: 'Get the latest updates, seasonal harvest arrivals & traditional food insights.',
-    newsletterPlaceholder: 'Type your mail address...',
+    newsletterPlaceholder: 'Enter your email',
     newsletterButton: 'Subscribe',
     aboutDesc: 'We work with a passion for preserving traditional agricultural wisdom, chemical-free native foods, and building healthy connections between conscious farmers and families.',
     storeTitle: 'Go Organic Store — Anna Nagar',
     addressHtml: 'No. GA/580, School Road,<br>Anna Nagar West Extension,<br>Opp. SBOA School, Chennai – 600101',
-    phonePrimary: '+91 91760 28198',
-    phoneSecondary: '044 615 0609',
-    email: 'goorganic101@gmail.com',
+    phonePrimary: '+91 73587 07173',
+    phoneSecondary: '+91 91760 28198',
+    email: 'organicstorego@gmail.com',
     copyright: '© 2026 GoOrganic Store. All rights reserved.'
   },
   customCss: ''

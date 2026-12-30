@@ -15,7 +15,12 @@ function setVisible(selector, visible) {
 function ensureGoogleFonts(displayFont, bodyFont) {
   const families = [displayFont, bodyFont]
     .filter(Boolean)
-    .map((f) => `family=${encodeURIComponent(f)}:wght@400;500;600;700`);
+    .map((f) => {
+      if (String(f).trim().toLowerCase() === 'lobster two') {
+        return `family=${encodeURIComponent(f)}:ital,wght@0,400;0,700;1,400;1,700`;
+      }
+      return `family=${encodeURIComponent(f)}:wght@400;500;600;700`;
+    });
   if (!families.length) return;
   let link = document.getElementById('goorganicDynamicFonts');
   if (!link) {
@@ -64,12 +69,12 @@ export function applySiteConfig(config) {
       fontStyle.id = 'goorganicDynamicTypography';
       document.head.appendChild(fontStyle);
     }
-    const disp = config.theme.displayFont || 'Playfair Display';
+    const disp = config.theme.displayFont || 'Lobster Two';
     const body = config.theme.bodyFont || 'DM Sans';
     const radius = Number(config.theme.borderRadiusPx ?? 16);
     fontStyle.textContent = `
       body { font-family: "${body}", sans-serif; }
-      h1, h2, h3, .brand-mark, .hero-h1 { font-family: "${disp}", Georgia, serif; }
+      h1, h2, h3, h4, .brand-mark, .hero-h1, .section-head h2, .page-hero h2, .product-page-title, .category-page-hero__title { font-family: "${disp}", Georgia, cursive, serif; }
       .hero-pill-btn, .shop-card, .cat-card, .product-card, .footer-card { border-radius: ${radius}px; }
     `;
   }

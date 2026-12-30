@@ -3261,7 +3261,7 @@ const FAQ_DATA = [
     iconName: 'headphones',
     label: 'Support',
     items: [
-      { q: 'How can I contact GoOrganic?', a: 'Call +91 91760 28198 / 044 615 0609, email goorganic101@gmail.com, or use the support form on this page. Store hours: daily 9:30 AM – 9:00 PM.' },
+      { q: 'How can I contact GoOrganic?', a: 'Call +91 73587 07173 / +91 91760 28198 / 044 615 0609, email organicstorego@gmail.com / goorganic101@gmail.com, or use the support form on this page. Store hours: daily 9:30 AM – 9:00 PM.' },
       { q: 'Where is the store?', a: 'No. GA/580, School Rd, Anna Nagar West Extn, Opp. SBOA School, Chennai 600101.' }
     ]
   }
@@ -3652,7 +3652,7 @@ function renderProfileSection(section) {
         '<a href="/cookies" class="btn-outline">Cookie Policy ↗</a>' +
         '<a href="/refunds" class="btn-outline">Refund &amp; Shipping Policy ↗</a>' +
       '</div>' +
-      '<p style="font-size:13.5px;color:#788076;margin-bottom:14px;">To request permanent account &amp; profile deletion under DPDPA 2023, email <a href="mailto:goorganic101@gmail.com" style="text-decoration:underline;">goorganic101@gmail.com</a> from your registered address.</p>' +
+      '<p style="font-size:13.5px;color:#788076;margin-bottom:14px;">To request permanent account &amp; profile deletion under DPDPA 2023, email <a href="mailto:organicstorego@gmail.com" style="text-decoration:underline;">organicstorego@gmail.com</a> from your registered address.</p>' +
       '<button type="button" class="btn-outline" id="clearLocalDataBtn">Clear cart, wishlist &amp; local data</button>' +
       '<button type="button" class="btn-primary" id="deleteAccountBtn" style="margin-left:8px;background:#c94444">Sign out &amp; clear device session</button>';
     return;
@@ -4636,7 +4636,7 @@ function bindGlobalEvents() {
         'Order ID: ' + oid + '\n\n' +
         message;
       window.location.href =
-        'mailto:goorganic101@gmail.com?subject=' + encodeURIComponent(subject) +
+        'mailto:organicstorego@gmail.com?subject=' + encodeURIComponent(subject) +
         '&body=' + encodeURIComponent(body);
     });
   }

@@ -79,7 +79,7 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
   <link rel="apple-touch-icon" href="/media/go%20favicon%20icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Lobster+Two:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/shared/styles/base.css?v=3">
   <link rel="stylesheet" href="/src/shared/styles/legal.css?v=1">
   <style>
@@ -104,12 +104,12 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
     .seo-product-hero{display:grid;grid-template-columns:minmax(260px,420px) 1fr;gap:32px;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:24px;align-items:start;}
     .seo-product-media{aspect-ratio:1/1;background:#FFF8ED;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;}
     .seo-product-media img{width:100%;height:100%;object-fit:contain;padding:18px;}
-    .seo-product-info h1{font-family:"Playfair Display",Georgia,serif;font-size:clamp(26px,3.2vw,38px);color:var(--forest);margin:8px 0 10px;}
+    .seo-product-info h1{font-family:"Lobster Two",Georgia,serif;font-size:clamp(26px,3.2vw,38px);color:var(--forest);margin:8px 0 10px;}
     .seo-cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;}
     .seo-btn-primary{display:inline-flex;align-items:center;justify-content:center;padding:12px 22px;border-radius:10px;background:var(--forest);color:#fff;font-weight:600;text-decoration:none;}
     .seo-btn-secondary{display:inline-flex;align-items:center;justify-content:center;padding:12px 18px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--forest);font-weight:600;text-decoration:none;}
     .seo-aeo-box{margin-top:34px;background:#FFF8ED;border:1px solid var(--line);border-radius:14px;padding:22px;}
-    .seo-aeo-box h2{font-family:"Playfair Display",Georgia,serif;font-size:22px;color:var(--forest);margin:0 0 14px;}
+    .seo-aeo-box h2{font-family:"Lobster Two",Georgia,serif;font-size:22px;color:var(--forest);margin:0 0 14px;}
     .seo-faq-item{padding:12px 0;border-top:1px solid var(--line);}
     .seo-faq-item:first-of-type{border-top:0;}
     .seo-faq-item h3{font-size:15px;margin:0 0 4px;color:var(--ink);}
@@ -457,7 +457,7 @@ export default async function handler(req, res) {
               const subItems = catProducts.filter((p) => p.categoryId === sub.id);
               if (!subItems.length) return '';
               return `<section style="margin-bottom:28px;">
-                <h2 style="font-family:'Playfair Display',serif;color:#075C35;margin:0 0 12px;">${escHtml(sub.name)} (${subItems.length})</h2>
+                <h2 style="font-family:'Lobster Two',serif;color:#075C35;margin:0 0 12px;">${escHtml(sub.name)} (${subItems.length})</h2>
                 <div class="seo-grid">${subItems.map(productCardHtml).join('')}</div>
               </section>`;
             }).join('')
@@ -565,7 +565,7 @@ export default async function handler(req, res) {
 
         ${related.length ? `
           <section style="margin-top:38px;">
-            <h2 style="font-family:'Playfair Display',Georgia,serif;font-size:24px;color:var(--forest);margin-bottom:16px;">Similar Items in ${escHtml(product.categoryName || product.categoryId)}</h2>
+            <h2 style="font-family:'Lobster Two',Georgia,serif;font-size:24px;color:var(--forest);margin-bottom:16px;">Similar Items in ${escHtml(product.categoryName || product.categoryId)}</h2>
             <div class="seo-grid">${related.map(productCardHtml).join('')}</div>
           </section>
         ` : ''}
