@@ -27,6 +27,24 @@
   <link rel="preload" as="image" href="/assets/images/slide-1-grains.png?v=3" fetchpriority="high">
   <link rel="icon" type="image/png" href="/media/go%20favicon%20icon.png">
   <link rel="apple-touch-icon" href="/media/go%20favicon%20icon.png">
+  <script>
+    (function () {
+      var h = (location.hostname || '').toLowerCase();
+      if (h === 'www.goorganic.co.in') {
+        location.replace('https://goorganic.co.in' + location.pathname + location.search + location.hash);
+        return;
+      }
+      if (location.pathname === '/' || location.pathname === '/index.html') {
+        if (h === 'admin.goorganic.co.in' || h === 'admin.localhost') {
+          location.replace('/admin' + location.search + location.hash);
+        } else if (h === 'shop.goorganic.co.in' || h === 'store.goorganic.co.in' || h === 'shop.localhost' || h === 'store.localhost') {
+          location.replace('/shop' + location.search);
+        } else if (h === 'delivery.goorganic.co.in' || h === 'delivery.localhost') {
+          location.replace('/delivery' + location.search);
+        }
+      }
+    })();
+  </script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",

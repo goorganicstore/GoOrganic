@@ -11,6 +11,30 @@
       "has": [{ "type": "host", "value": "www.goorganic.co.in" }],
       "destination": "https://goorganic.co.in/:path*",
       "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "admin.goorganic.co.in" }],
+      "destination": "/admin",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "shop.goorganic.co.in" }],
+      "destination": "/shop",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "store.goorganic.co.in" }],
+      "destination": "/shop",
+      "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "delivery.goorganic.co.in" }],
+      "destination": "/delivery",
+      "permanent": false
     }
   ],
   "rewrites": [
