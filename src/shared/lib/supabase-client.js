@@ -729,6 +729,18 @@ export async function fetchPublicCatalog() {
   }
 }
 
+export function normalizeIndianPhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return null;
+  if (/^(?:91)?([6-9]\d{9})$/.test(digits)) {
+    return `+91${digits.slice(-10)}`;
+  }
+  if (/^0([6-9]\d{9})$/.test(digits)) {
+    return `+91${digits.slice(-10)}`;
+  }
+  return null;
+}
+
 export async function updateOwnProfile({ name, phone }) {
   if (isDevUserActive()) {
     const raw = localStorage.getItem(USER_KEY);
@@ -744,12 +756,30 @@ export async function updateOwnProfile({ name, phone }) {
   }
   const session = readSession();
   if (!session || !session.user) throw new Error('Not signed in');
-  await supaRest('profiles', {
-    method: 'PATCH',
-    query: { id: `eq.${session.user.id}` },
-    body: { full_name: name, phone },
-    requireAuth: true
-  });
+  const patchBody = {};
+  if (name != null && String(name).trim()) {
+    patchBody.full_name = String(name).trim();
+  }
+  if (phone != null && String(phone).trim() !== '') {
+    const normalized = normalizeIndianPhone(phone);
+    if (!normalized) {
+      throw new Error('Please enter a valid 10-digit Indian mobile number.');
+    }
+    patchBody.phone = normalized;
+  }
+  try {
+    await supaRest('profiles', {
+      method: 'PATCH',
+      query: { id: `eq.${session.user.id}` },
+      body: patchBody,
+      requireAuth: true
+    });
+  } catch (err) {
+    if (/duplicate|unique|23505|idx_profiles_phone_unique/i.test(err.message || '')) {
+      throw new Error('This mobile number is already linked to another account.');
+    }
+    throw err;
+  }
   return fetchOwnProfile();
 }
 
@@ -770,6 +800,11 @@ export async function fetchAddresses() {
 export async function createAddress(addr) {
   const session = readSession();
   if (!session || !session.user) throw new Error('Not signed in');
+  const existing = await fetchAddresses().catch(() => []);
+  if (existing.length >= 2) {
+    throw new Error('You can save up to 2 addresses. Remove one first to add a new address.');
+  }
+  const normalizedPhone = addr.phone ? (normalizeIndianPhone(addr.phone) || String(addr.phone).trim()) : '';
   const rows = await supaRest('addresses', {
     method: 'POST',
     prefer: 'return=representation',
@@ -777,7 +812,28 @@ export async function createAddress(addr) {
       user_id: session.user.id,
       label: addr.label || 'Home',
       recipient_name: addr.recipientName || '',
-      phone: addr.phone || '',
+      phone: normalizedPhone,
+      line1: addr.line1,
+      line2: addr.line2 || '',
+      city: addr.city || 'Chennai',
+      state: addr.state || 'Tamil Nadu',
+      pincode: addr.pincode
+    },
+    requireAuth: true
+  });
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+export async function updateAddress(id, addr) {
+  const normalizedPhone = addr.phone ? (normalizeIndianPhone(addr.phone) || String(addr.phone).trim()) : '';
+  const rows = await supaRest('addresses', {
+    method: 'PATCH',
+    query: { id: `eq.${id}` },
+    prefer: 'return=representation',
+    body: {
+      label: addr.label || 'Home',
+      recipient_name: addr.recipientName || '',
+      phone: normalizedPhone,
       line1: addr.line1,
       line2: addr.line2 || '',
       city: addr.city || 'Chennai',
@@ -1080,27 +1136,79 @@ export async function requestCurrentGpsAddress() {
   }
 
   const pos = await new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(
-      resolve,
-      (err) => {
-        const rawMsg = err && err.message ? String(err.message) : '';
-        if (err && err.code === 1) {
-          if (/permissions?\s*policy/i.test(rawMsg)) {
-            reject(new Error('GPS is blocked by the running server Permissions-Policy header. Restart `npm run dev` and refresh the page.'));
-          } else if (/secure origin/i.test(rawMsg)) {
-            reject(new Error('GPS requires HTTPS or http://localhost.'));
-          } else if (permState === 'granted') {
-            reject(new Error(`Browser permission is allowed, but OS/server blocked GPS${rawMsg ? ` (${rawMsg})` : ''}. Restart npm run dev and ensure Windows Location Services is enabled.`));
-          } else {
-            reject(new Error(`Location permission denied${rawMsg ? ` (${rawMsg})` : ''}. Allow location in browser site settings & Windows Location settings, and restart npm run dev.`));
-          }
-        } else if (err && err.code === 3) {
-          reject(new Error('GPS request timed out. Please try again or enter your address manually.'));
+    let bestPos = null;
+    let settled = false;
+    let watchId = null;
+    let hardTimer = null;
+    let refineTimer = null;
+
+    const cleanup = () => {
+      if (watchId !== null) {
+        try { navigator.geolocation.clearWatch(watchId); } catch { /* ignore */ }
+        watchId = null;
+      }
+      if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+      if (refineTimer) { clearTimeout(refineTimer); refineTimer = null; }
+    };
+
+    const finishWith = (p) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(p);
+    };
+
+    const failWith = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const rawMsg = err && err.message ? String(err.message) : '';
+      if (err && err.code === 1) {
+        if (/permissions?\s*policy/i.test(rawMsg)) {
+          reject(new Error('GPS is blocked by the running server Permissions-Policy header. Restart `npm run dev` and refresh the page.'));
+        } else if (/secure origin/i.test(rawMsg)) {
+          reject(new Error('GPS requires HTTPS or http://localhost.'));
+        } else if (permState === 'granted') {
+          reject(new Error(`Browser permission is allowed, but OS/server blocked GPS${rawMsg ? ` (${rawMsg})` : ''}. Restart npm run dev and ensure Windows Location Services is enabled.`));
         } else {
-          reject(new Error(`Unable to detect GPS location right now${rawMsg ? ` (${rawMsg})` : ''}.`));
+          reject(new Error(`Location permission denied${rawMsg ? ` (${rawMsg})` : ''}. Allow location in browser site settings & Windows Location settings, and restart npm run dev.`));
+        }
+      } else if (err && err.code === 3) {
+        reject(new Error('GPS request timed out. Please try again or enter your address manually.'));
+      } else {
+        reject(new Error(`Unable to detect GPS location right now${rawMsg ? ` (${rawMsg})` : ''}.`));
+      }
+    };
+
+    hardTimer = setTimeout(() => {
+      if (bestPos) finishWith(bestPos);
+      else failWith({ code: 3, message: 'Timed out waiting for high-accuracy GPS fix' });
+    }, 12000);
+
+    watchId = navigator.geolocation.watchPosition(
+      (p) => {
+        const acc = Number(p?.coords?.accuracy ?? Infinity);
+        const bestAcc = Number(bestPos?.coords?.accuracy ?? Infinity);
+        if (!bestPos || acc < bestAcc) {
+          bestPos = p;
+        }
+        // Accept immediately when we get a true GPS lock (<= 25m)
+        if (acc <= 25) {
+          finishWith(bestPos);
+          return;
+        }
+        // Otherwise wait up to 4s after first fix for satellites/Wi-Fi to refine accuracy
+        if (!refineTimer) {
+          refineTimer = setTimeout(() => {
+            if (bestPos) finishWith(bestPos);
+          }, 4000);
         }
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+      (err) => {
+        if (bestPos) finishWith(bestPos);
+        else failWith(err);
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   });
 
@@ -1309,9 +1417,11 @@ const backendApi = {
   signOutSession,
   requestPasswordRecovery,
   fetchPublicCatalog,
+  normalizeIndianPhone,
   updateOwnProfile,
   fetchAddresses,
   createAddress,
+  updateAddress,
   deleteAddress,
   fetchNotificationPrefs,
   saveNotificationPrefs,

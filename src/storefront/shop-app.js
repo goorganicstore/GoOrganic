@@ -2509,24 +2509,29 @@ function openCheckoutModal() {
   const phone = document.getElementById('coPhone');
   const email = document.getElementById('coEmail');
   const address = document.getElementById('coAddress');
-  if (name) name.value = user.name || user.fullName || '';
-  if (phone) phone.value = user.phone || user.mobile || '';
+  const firstAddr = LIVE_ADDRESSES[0] || null;
+  if (name) name.value = (firstAddr && firstAddr.recipient_name) || user.name || user.fullName || '';
+  if (phone) phone.value = (firstAddr && firstAddr.phone) || user.phone || user.mobile || '';
   if (email) email.value = user.email || '';
 
   const savedWrap = document.getElementById('coSavedAddresses');
+  const saveWrap = document.getElementById('coSaveAddressWrap');
+  const saveChk = document.getElementById('coSaveAddress');
   if (savedWrap) {
-    if (LIVE_ADDRESSES.length) {
+    const savedList = LIVE_ADDRESSES.slice(0, 2);
+    if (savedList.length) {
       savedWrap.hidden = false;
       savedWrap.removeAttribute('hidden');
       savedWrap.innerHTML =
-        '<span class="co-saved-label">Saved Addresses:</span>' +
+        '<span class="co-saved-label">Saved Addresses (' + savedList.length + '/2):</span>' +
         '<div class="co-saved-chips">' +
-          LIVE_ADDRESSES.map((a, idx) => {
+          savedList.map((a, idx) => {
             const full = [a.line1, a.line2, a.city, a.pincode].filter(Boolean).join(', ');
-            return '<button type="button" class="co-addr-chip' + (idx === 0 ? ' active' : '') + '" data-fill-address="' + esc(full) + '">' +
-              esc(a.label || 'Address') + (a.pincode ? ' · ' + esc(a.pincode) : '') +
+            return '<button type="button" class="co-addr-chip' + (idx === 0 ? ' active' : '') + '" data-fill-address-id="' + esc(a.id) + '" data-fill-address="' + esc(full) + '">' +
+              esc(a.label || ('Address ' + (idx + 1))) + (a.pincode ? ' · ' + esc(a.pincode) : '') +
             '</button>';
           }).join('') +
+          '<button type="button" class="co-addr-chip" data-fill-address-id="__new__" data-fill-address="">+ Use different address</button>' +
         '</div>';
     } else {
       savedWrap.hidden = true;
@@ -2536,11 +2541,17 @@ function openCheckoutModal() {
   }
 
   if (address) {
-    const firstAddr = LIVE_ADDRESSES[0];
     const formattedFirst = firstAddr
       ? [firstAddr.line1, firstAddr.line2, firstAddr.city, firstAddr.pincode].filter(Boolean).join(', ')
       : '';
     address.value = user.address || formattedFirst || '';
+  }
+  if (saveWrap) {
+    const showSave = LIVE_ADDRESSES.length < 2 && !firstAddr;
+    saveWrap.hidden = !showSave;
+    if (showSave) saveWrap.removeAttribute('hidden');
+    else saveWrap.setAttribute('hidden', '');
+    if (saveChk) saveChk.checked = true;
   }
   UI.checkoutCoords = null;
   if (address && !document.getElementById('coUseGpsBtn') && address.parentElement) {
@@ -2741,6 +2752,26 @@ async function placeOrder(formData) {
       idempotencyKey: (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'idemp_' + Date.now(),
       deliveryAddress: deliveryPayload
     });
+
+    const saveChk = document.getElementById('coSaveAddress');
+    const saveWrap = document.getElementById('coSaveAddressWrap');
+    if (saveChk && saveChk.checked && saveWrap && !saveWrap.hidden && LIVE_ADDRESSES.length < 2 && safeAddress) {
+      const alreadySaved = LIVE_ADDRESSES.some(a =>
+        [a.line1, a.line2, a.city, a.pincode].filter(Boolean).join(', ').toLowerCase() === safeAddress.toLowerCase()
+      );
+      if (!alreadySaved) {
+        backend.createAddress({
+          label: LIVE_ADDRESSES.length === 0 ? 'Home' : 'Work',
+          recipientName: safeName,
+          phone: safePhone,
+          line1: safeAddress,
+          city: 'Chennai',
+          pincode: pinMatch ? pinMatch[1] : '600101'
+        }).then(createdAddr => {
+          if (createdAddr) LIVE_ADDRESSES.unshift(createdAddr);
+        }).catch(() => null);
+      }
+    }
 
     created = res.order || {};
     gatewayOrderId = res.gatewayOrderId || '';
@@ -3588,33 +3619,40 @@ function renderProfileSection(section) {
   }
 
   if (UI.profileSection === 'addresses') {
+    const savedList = LIVE_ADDRESSES.slice(0, 2);
+    const defaultPhone = (ShopApp.currentUser && (ShopApp.currentUser.phone || ShopApp.currentUser.mobile)) || '';
     content.innerHTML =
-      '<h2>Saved Addresses</h2>' +
+      '<h2>Saved Addresses (' + savedList.length + ' / 2)</h2>' +
       '<div id="addressList">' +
-        (LIVE_ADDRESSES.length
-          ? LIVE_ADDRESSES.map(a => (
+        (savedList.length
+          ? savedList.map((a, idx) => (
               '<div class="security-info-row">' +
-                '<div><p class="security-info-row__value"><b>' + esc(a.label || 'Address') + '</b><br>' +
-                  esc([a.line1, a.city, a.pincode].filter(Boolean).join(', ')) + '</p></div>' +
+                '<div><p class="security-info-row__value"><b>' + esc(a.label || ('Address ' + (idx + 1))) + '</b><br>' +
+                  esc([a.line1, a.city, a.pincode].filter(Boolean).join(', ')) +
+                  (a.phone ? '<br><span style="color:#5A665E;font-size:12px;">Phone: ' + esc(a.phone) + '</span>' : '') +
+                '</p></div>' +
                 '<button type="button" class="btn-outline security-info-row__btn" data-del-address="' + esc(a.id) + '">Remove</button>' +
               '</div>'
             )).join('')
-          : '<p>No saved addresses yet.</p>') +
+          : '<p>No saved addresses yet. Save up to 2 addresses (e.g. Home &amp; Work) for quick checkout.</p>') +
       '</div>' +
-      '<form id="addressForm" class="profile-form">' +
-        '<label>Label <input id="addrLabel" placeholder="Enter address label" required></label>' +
-        '<div class="gps-locate-row">' +
-          '<span>Street Address</span>' +
-          '<button type="button" class="gps-locate-btn" id="addrUseGpsBtn">' +
-            uiIcon('map-pin', 14) + ' Use Current GPS Location' +
-          '</button>' +
-        '</div>' +
-        '<textarea id="addrLine" rows="2" required placeholder="Enter house, street, and area" aria-label="Address"></textarea>' +
-        '<p class="gps-status-note" id="addrGpsStatus" hidden></p>' +
-        '<label>City <input id="addrCity" value="Chennai" required></label>' +
-        '<label>Pincode <input id="addrPincode" pattern="[1-9][0-9]{5}" inputmode="numeric" placeholder="Enter 6-digit PIN code" required></label>' +
-        '<button type="submit" class="btn-primary">Add address</button>' +
-      '</form>';
+      (savedList.length < 2
+        ? '<form id="addressForm" class="profile-form">' +
+            '<label>Label <input id="addrLabel" placeholder="Home or Work" required></label>' +
+            '<label>Mobile Number <input id="addrPhone" type="tel" value="' + esc(defaultPhone) + '" placeholder="Enter your phone number" required></label>' +
+            '<div class="gps-locate-row">' +
+              '<span>Street Address</span>' +
+              '<button type="button" class="gps-locate-btn" id="addrUseGpsBtn">' +
+                uiIcon('map-pin', 14) + ' Use Current GPS Location' +
+              '</button>' +
+            '</div>' +
+            '<textarea id="addrLine" rows="2" required placeholder="Enter house, street, and area" aria-label="Address"></textarea>' +
+            '<p class="gps-status-note" id="addrGpsStatus" hidden></p>' +
+            '<label>City <input id="addrCity" value="Chennai" required></label>' +
+            '<label>Pincode <input id="addrPincode" pattern="[1-9][0-9]{5}" inputmode="numeric" placeholder="Enter 6-digit PIN code" required></label>' +
+            '<button type="submit" class="btn-primary">Add address</button>' +
+          '</form>'
+        : '<p style="margin-top:14px;color:#5A665E;font-size:13px;">You have reached the maximum of 2 saved addresses. Remove one above to add a different address.</p>');
     return;
   }
 
@@ -3975,10 +4013,31 @@ function bindGlobalEvents() {
     }
 
     // Checkout saved address chip
-    const addrChip = t.closest('[data-fill-address]');
+    const addrChip = t.closest('[data-fill-address-id], [data-fill-address]');
     if (addrChip) {
+      const addrId = addrChip.getAttribute('data-fill-address-id') || '';
       const addrInput = document.getElementById('coAddress');
-      if (addrInput) addrInput.value = addrChip.getAttribute('data-fill-address') || '';
+      const phoneInput = document.getElementById('coPhone');
+      const nameInput = document.getElementById('coName');
+      const saveWrap = document.getElementById('coSaveAddressWrap');
+      const user = ShopApp.currentUser || {};
+      if (addrId === '__new__') {
+        if (addrInput) { addrInput.value = ''; addrInput.focus(); }
+        if (phoneInput) phoneInput.value = user.phone || user.mobile || '';
+        if (nameInput) nameInput.value = user.name || user.fullName || '';
+        if (saveWrap) {
+          const showSave = LIVE_ADDRESSES.length < 2;
+          saveWrap.hidden = !showSave;
+          if (showSave) saveWrap.removeAttribute('hidden');
+          else saveWrap.setAttribute('hidden', '');
+        }
+      } else {
+        const found = LIVE_ADDRESSES.find(a => a.id === addrId);
+        if (addrInput) addrInput.value = addrChip.getAttribute('data-fill-address') || '';
+        if (phoneInput) phoneInput.value = (found && found.phone) || user.phone || user.mobile || '';
+        if (nameInput) nameInput.value = (found && found.recipient_name) || user.name || user.fullName || '';
+        if (saveWrap) { saveWrap.hidden = true; saveWrap.setAttribute('hidden', ''); }
+      }
       UI.checkoutCoords = null;
       const coStatus = document.getElementById('coLocationStatus');
       if (coStatus) { coStatus.hidden = true; coStatus.setAttribute('hidden', ''); coStatus.textContent = ''; }
@@ -4005,10 +4064,13 @@ function bindGlobalEvents() {
         try {
           const backend = await whenBackendReady();
           const loc = await backend.requestCurrentGpsAddress();
-          UI.checkoutCoords = { lat: loc.lat, lng: loc.lng };
+          UI.checkoutCoords = { lat: loc.lat, lng: loc.lng, accuracyMeters: loc.accuracyMeters || null };
           if (addrInput) addrInput.value = loc.fullAddress || loc.line1 || `${loc.lat}, ${loc.lng}`;
           if (statusEl) {
-            statusEl.textContent = `GPS pinned (${loc.lat}, ${loc.lng})` + (loc.accuracyMeters ? ` · ±${loc.accuracyMeters}m accuracy` : '') + ' — review street details above if needed.';
+            const coarseNote = loc.accuracyMeters && loc.accuracyMeters > 150
+              ? ` (±${loc.accuracyMeters}m approximate network location — verify street/door no. above)`
+              : (loc.accuracyMeters ? ` · ±${loc.accuracyMeters}m accuracy — review street details above if needed.` : ' — review street details above if needed.');
+            statusEl.textContent = `GPS pinned (${loc.lat}, ${loc.lng})${coarseNote}`;
           }
           $$('.co-addr-chip').forEach(el => el.classList.remove('active'));
           showToast('Delivery location detected via GPS', 'success');
@@ -4698,6 +4760,8 @@ function bindGlobalEvents() {
           const backend = await whenBackendReady();
           const created = await backend.createAddress({
             label: (document.getElementById('addrLabel') || {}).value || 'Home',
+            recipientName: (ShopApp.currentUser && (ShopApp.currentUser.name || ShopApp.currentUser.fullName)) || '',
+            phone: (document.getElementById('addrPhone') || {}).value || (ShopApp.currentUser && ShopApp.currentUser.phone) || '',
             line1: (document.getElementById('addrLine') || {}).value || '',
             city: (document.getElementById('addrCity') || {}).value || 'Chennai',
             pincode: (document.getElementById('addrPincode') || {}).value || ''
@@ -4751,7 +4815,10 @@ function bindGlobalEvents() {
           if (cityEl && loc.city) cityEl.value = loc.city;
           if (pinEl && loc.pincode) pinEl.value = loc.pincode;
           if (statusEl) {
-            statusEl.textContent = `GPS pinned (${loc.lat}, ${loc.lng}) — confirm house/flat number above.`;
+            const accText = loc.accuracyMeters
+              ? (loc.accuracyMeters > 150 ? ` · ±${loc.accuracyMeters}m approximate location` : ` · ±${loc.accuracyMeters}m accuracy`)
+              : '';
+            statusEl.textContent = `GPS pinned (${loc.lat}, ${loc.lng})${accText} — confirm house/flat number above.`;
           }
           showToast('Address filled from GPS', 'success');
         } catch (err) {
@@ -4896,6 +4963,47 @@ async function boot() {
     if (profile) {
       ShopApp.currentUser = profile;
       setAvatarInitials();
+    }
+
+    // Require mobile number completion for Google OAuth / social accounts missing a phone
+    if (!devActive && ShopApp.currentUser && !String(ShopApp.currentUser.phone || '').trim()) {
+      const phoneOverlay = document.getElementById('phoneRequiredOverlay');
+      const phoneForm = document.getElementById('phoneRequiredForm');
+      const phoneInput = document.getElementById('phoneRequiredInput');
+      const phoneErr = document.getElementById('phoneRequiredError');
+      const phoneBtn = document.getElementById('phoneRequiredSubmit');
+      if (phoneOverlay && phoneForm && phoneInput) {
+        openOverlay(phoneOverlay);
+        phoneInput.focus();
+        phoneForm.addEventListener('submit', async ev => {
+          ev.preventDefault();
+          if (phoneErr) phoneErr.textContent = '';
+          const rawPhone = (phoneInput.value || '').trim();
+          const normalized = backend.normalizeIndianPhone ? backend.normalizeIndianPhone(rawPhone) : rawPhone;
+          if (!normalized) {
+            if (phoneErr) phoneErr.textContent = 'Please enter a valid 10-digit Indian mobile number.';
+            phoneInput.focus();
+            return;
+          }
+          if (phoneBtn) phoneBtn.disabled = true;
+          try {
+            const updated = await backend.updateOwnProfile({
+              name: ShopApp.currentUser.name || ShopApp.currentUser.fullName || 'Member',
+              phone: normalized
+            });
+            if (updated) {
+              ShopApp.currentUser = updated;
+              setAvatarInitials();
+            }
+            closeOverlay(phoneOverlay);
+            showToast('Mobile number saved!', 'success');
+          } catch (err) {
+            if (phoneErr) phoneErr.textContent = err.message || 'Could not save mobile number.';
+          } finally {
+            if (phoneBtn) phoneBtn.disabled = false;
+          }
+        });
+      }
     }
 
     ShopApp.setCatalog(catalog.categories, catalog.products);

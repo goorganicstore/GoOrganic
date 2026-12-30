@@ -62,12 +62,15 @@ export default async function handler(req, res) {
     }
 
     const addr = data.address || {};
-    const street = [addr.house_number, addr.road].filter(Boolean).join(' ').trim();
+    const street = [addr.house_number, addr.house_name, addr.road].filter(Boolean).join(' ').trim();
+    const districtClean = addr.city_district && !/^Zone\s+\d+/i.test(addr.city_district)
+      ? addr.city_district
+      : '';
     const areaParts = uniqueParts([
-      addr.amenity || addr.building,
+      addr.amenity || addr.building || addr.shop,
       street,
-      addr.neighbourhood || addr.residential || addr.hamlet,
-      addr.suburb || addr.city_district
+      addr.quarter || addr.neighbourhood || addr.residential || addr.hamlet,
+      addr.suburb || addr.locality || districtClean
     ]);
 
     const city = String(

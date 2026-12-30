@@ -4,7 +4,9 @@ import {
   requestCurrentGpsAddress,
   fetchPublicCatalog,
   fetchOwnProfile,
+  updateOwnProfile,
   fetchAddresses,
+  createAddress,
   fetchCartFromDb,
   clearCartDb,
   syncGuestStateToDb,
@@ -36,7 +38,8 @@ export async function mountCheckoutPage(root) {
       <form id="checkoutPlaceholder">
         <label>Name<br><input name="name" required maxlength="80" autocomplete="name"></label><br><br>
         <label>Email<br><input name="email" type="email" required maxlength="120" autocomplete="email"></label><br><br>
-        <label>Phone<br><input name="phone" required inputmode="tel" autocomplete="tel"></label><br><br>
+        <label>Phone<br><input name="phone" required inputmode="tel" autocomplete="tel" placeholder="Enter your phone number"></label><br><br>
+        <div id="coPageSavedAddresses" class="co-saved-addresses" hidden style="margin-bottom:10px;"></div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
           <label for="coPageLine1" style="margin:0;">Address</label>
           <button type="button" class="gps-locate-btn" id="checkoutPageGpsBtn">Use Current GPS Location</button>
@@ -102,6 +105,9 @@ export async function mountCheckoutPage(root) {
   };
   renderLines();
 
+  let loadedProfile = null;
+  let savedAddresses = [];
+
   // Hydrate catalog, DB cart, and user profile/addresses from Supabase
   try {
     const token = await getValidAccessToken().catch(() => null);
@@ -111,28 +117,71 @@ export async function mountCheckoutPage(root) {
       token ? fetchOwnProfile().catch(() => null) : Promise.resolve(null),
       token ? fetchAddresses().catch(() => []) : Promise.resolve([])
     ]);
+    loadedProfile = profile;
+    savedAddresses = Array.isArray(addresses) ? addresses.slice(0, 2) : [];
     productMap = new Map((catalog.products || []).map((p) => [p.id, p]));
     if (token && dbCart !== null) {
       const synced = await syncGuestStateToDb({ localCart: readCartMap(), dbCart });
       writeCartMap(synced.cart);
       items = readCartItems();
     }
+    const nameInput = form.querySelector('[name="name"]');
+    const emailInput = form.querySelector('[name="email"]');
+    const phoneInput = form.querySelector('[name="phone"]');
+    const line1El = root.querySelector('#coPageLine1');
+    const cityEl = root.querySelector('#coPageCity');
+    const pinEl = root.querySelector('#coPagePincode');
+    const savedWrap = root.querySelector('#coPageSavedAddresses');
+
+    const fillAddressFields = (addr) => {
+      if (!addr) {
+        if (line1El) line1El.value = '';
+        if (pinEl) pinEl.value = '';
+        if (phoneInput && loadedProfile && loadedProfile.phone) phoneInput.value = loadedProfile.phone;
+        if (nameInput && loadedProfile && loadedProfile.name) nameInput.value = loadedProfile.name;
+        return;
+      }
+      if (line1El && addr.line1) line1El.value = [addr.line1, addr.line2].filter(Boolean).join(', ');
+      if (cityEl && addr.city) cityEl.value = addr.city;
+      if (pinEl && addr.pincode) pinEl.value = addr.pincode;
+      if (phoneInput) phoneInput.value = addr.phone || (loadedProfile && loadedProfile.phone) || phoneInput.value || '';
+      if (nameInput) nameInput.value = addr.recipient_name || (loadedProfile && loadedProfile.name) || nameInput.value || '';
+    };
+
     if (profile) {
-      const nameInput = form.querySelector('[name="name"]');
-      const emailInput = form.querySelector('[name="email"]');
-      const phoneInput = form.querySelector('[name="phone"]');
       if (nameInput && !nameInput.value && profile.name) nameInput.value = profile.name;
       if (emailInput && !emailInput.value && profile.email) emailInput.value = profile.email;
       if (phoneInput && !phoneInput.value && profile.phone) phoneInput.value = profile.phone;
     }
-    const defaultAddr = Array.isArray(addresses) && (addresses.find((a) => a.is_default) || addresses[0]);
+
+    const defaultAddr = savedAddresses.find((a) => a.is_default) || savedAddresses[0] || null;
     if (defaultAddr) {
-      const line1El = root.querySelector('#coPageLine1');
-      const cityEl = root.querySelector('#coPageCity');
-      const pinEl = root.querySelector('#coPagePincode');
-      if (line1El && !line1El.value && defaultAddr.line1) line1El.value = [defaultAddr.line1, defaultAddr.line2].filter(Boolean).join(', ');
-      if (cityEl && defaultAddr.city) cityEl.value = defaultAddr.city;
-      if (pinEl && !pinEl.value && defaultAddr.pincode) pinEl.value = defaultAddr.pincode;
+      fillAddressFields(defaultAddr);
+    }
+
+    if (savedWrap && savedAddresses.length) {
+      savedWrap.hidden = false;
+      savedWrap.removeAttribute('hidden');
+      savedWrap.innerHTML =
+        `<span class="co-saved-label">Saved Addresses (${savedAddresses.length}/2):</span>` +
+        `<div class="co-saved-chips">` +
+          savedAddresses.map((a, idx) => (
+            `<button type="button" class="co-addr-chip${(defaultAddr ? a.id === defaultAddr.id : idx === 0) ? ' active' : ''}" data-co-page-addr="${escapeHtml(a.id)}">${escapeHtml(a.label || `Address ${idx + 1}`)}${a.pincode ? ` · ${escapeHtml(a.pincode)}` : ''}</button>`
+          )).join('') +
+          `<button type="button" class="co-addr-chip" data-co-page-addr="__new__">+ Use different address</button>` +
+        `</div>`;
+      savedWrap.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-co-page-addr]');
+        if (!btn) return;
+        const id = btn.getAttribute('data-co-page-addr');
+        savedWrap.querySelectorAll('.co-addr-chip').forEach((el) => el.classList.toggle('active', el === btn));
+        if (id === '__new__') {
+          fillAddressFields(null);
+          if (line1El) line1El.focus();
+        } else {
+          fillAddressFields(savedAddresses.find((a) => a.id === id) || null);
+        }
+      });
     }
     renderLines();
   } catch {
@@ -182,7 +231,10 @@ export async function mountCheckoutPage(root) {
         if (cityEl && loc.city) cityEl.value = loc.city;
         if (pinEl && loc.pincode) pinEl.value = loc.pincode;
         if (gpsStatus) {
-          gpsStatus.textContent = `GPS pinned (${loc.lat}, ${loc.lng}) — review street details & PIN above.`;
+          const accText = loc.accuracyMeters
+            ? (loc.accuracyMeters > 150 ? ` (±${loc.accuracyMeters}m approximate network location — verify street & PIN above)` : ` (±${loc.accuracyMeters}m accuracy — review street details & PIN above)`)
+            : ' — review street details & PIN above.';
+          gpsStatus.textContent = `GPS pinned (${loc.lat}, ${loc.lng})${accText}`;
         }
       } catch (err) {
         if (err && err.coords) detectedCoords = { lat: err.coords.lat, lng: err.coords.lng };
@@ -226,6 +278,23 @@ export async function mountCheckoutPage(root) {
         paymentMethod,
         deliveryAddress
       });
+
+      if (loadedProfile && !loadedProfile.phone && phone) {
+        updateOwnProfile({ name: name || loadedProfile.name, phone }).catch(() => null);
+      }
+      if (savedAddresses.length < 2 && deliveryAddress.line1) {
+        const alreadySaved = savedAddresses.some((a) => (a.line1 || '').toLowerCase() === deliveryAddress.line1.toLowerCase());
+        if (!alreadySaved) {
+          createAddress({
+            label: savedAddresses.length === 0 ? 'Home' : 'Work',
+            recipientName: name,
+            phone,
+            line1: deliveryAddress.line1,
+            city: deliveryAddress.city,
+            pincode: deliveryAddress.pincode
+          }).catch(() => null);
+        }
+      }
 
       const order = response.order || {};
       if (paymentMethod !== 'cod' && response.gatewayConfigured && response.gatewayOrderId && response.razorpayKeyId) {

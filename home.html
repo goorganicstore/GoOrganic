@@ -747,6 +747,10 @@
           </div>
           <textarea id="coAddress" required rows="3" maxlength="160" placeholder="Enter your delivery address" aria-label="Delivery Address"></textarea>
           <p class="gps-status-note" id="coLocationStatus" hidden></p>
+          <label id="coSaveAddressWrap" style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:#47544B;margin:6px 0 4px;" hidden>
+            <input type="checkbox" id="coSaveAddress" checked style="width:auto;margin:0;">
+            <span>Save this address for future orders (up to 2)</span>
+          </label>
           <div class="payment-choice">
             <b>Payment Method</b>
             <label><input type="radio" name="payment" value="cod" checked> Cash on Delivery</label>
@@ -757,6 +761,26 @@
           <p style="font-size:12px;color:#5A665E;margin-top:10px;text-align:center;">
             By placing an order, you agree to our <a href="/terms" style="text-decoration:underline;color:#089048;">Terms</a>, <a href="/privacy" style="text-decoration:underline;color:#089048;">Privacy Policy</a> &amp; <a href="/refunds" style="text-decoration:underline;color:#089048;">Refund Policy</a>.
           </p>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       MANDATORY PHONE COMPLETION MODAL (FOR GOOGLE LOGIN USERS)
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="phoneRequiredOverlay" hidden>
+    <div class="product-modal-wrap checkout-modal" role="dialog" aria-modal="true" aria-label="Complete Mobile Number" style="max-width:440px;">
+      <div class="checkout-modal-body">
+        <p class="eyebrow">ONE LAST STEP</p>
+        <h2>Add Your <em>Mobile Number</em></h2>
+        <p style="font-size:14px;color:#5A665E;margin:0 0 14px;">A mobile number is required for order updates, delivery coordination, and phone login.</p>
+        <form id="phoneRequiredForm">
+          <label>Mobile Number (Required)
+            <input id="phoneRequiredInput" type="tel" required inputmode="tel" autocomplete="tel" placeholder="Enter your 10-digit mobile number">
+          </label>
+          <p id="phoneRequiredError" style="color:#b42318;font-size:13px;min-height:18px;margin:4px 0 10px;"></p>
+          <button type="submit" class="btn-primary full-width" id="phoneRequiredSubmit">Save &amp; Continue →</button>
         </form>
       </div>
     </div>
