@@ -14,8 +14,7 @@ const pages = [
   'privacy.html',
   'terms.html',
   'cookies.html',
-  'refunds.html',
-  'robots.txt'
+  'refunds.html'
 ];
 
 fs.rmSync(output, { recursive: true, force: true });
@@ -29,7 +28,10 @@ for (const page of pages) {
 
 for (const directory of ['assets', 'media', 'src']) {
   if (fs.existsSync(path.join(root, directory))) {
-    fs.cpSync(path.join(root, directory), path.join(output, directory), { recursive: true });
+    fs.cpSync(path.join(root, directory), path.join(output, directory), {
+      recursive: true,
+      filter: (srcPath) => !/\.(?:xlsx|xls|psd|tmp|bak)$/i.test(srcPath)
+    });
   }
 }
 

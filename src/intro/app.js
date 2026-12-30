@@ -223,18 +223,6 @@ function renderProducts() {
   }
   if (prev) prev.hidden = !products.length;
   if (next) next.hidden = !products.length;
-  if (currentUser) {
-    const shopGrid = $('#shopGrid');
-    const catFilter = $('#categoryFilter');
-    if (shopGrid) {
-      shopGrid.innerHTML = products.length
-        ? products.map(p => productMarkup(p, true)).join('')
-        : '<p class="no-products">No products available yet.</p>';
-    }
-    if (catFilter) {
-      catFilter.innerHTML = '<option value="all">All collections</option>' + categories.map(c => `<option>${c[0]}</option>`).join('');
-    }
-  }
 }
 
 function renderCategories() {
@@ -400,7 +388,6 @@ function route() {
   if (hash === '#about' || hash === '#categories' || hash === '#journal' || hash === '#contact' || hash === '#featured' || hash === '#home') {
     $('#homeView').hidden = false;
     $('#authView').hidden = true;
-    $('#shopView').hidden = true;
     document.body.classList.remove('auth-mode');
     updateNavHighlight(hash);
     closeCart();
@@ -434,7 +421,6 @@ function route() {
 
   $('#homeView').hidden = auth;
   $('#authView').hidden = !auth;
-  $('#shopView').hidden = true;
   document.body.classList.toggle('auth-mode', auth);
 
   if (auth) {
@@ -448,18 +434,6 @@ function route() {
   closeCart();
   closeWishlist();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function renderShop() {
-  let rawTerm = ($('#productSearch')?.value || '').trim();
-  let cat = $('#categoryFilter')?.value || 'all';
-  let base = cat === 'all' ? products : products.filter(p => p.category === cat);
-  let list = rawTerm
-    ? (window.GoOrganicSearch
-        ? window.GoOrganicSearch.searchProducts(base, rawTerm)
-        : base.filter(p => (`${p.name} ${p.category} ${p.unit || ''} ${p.desc || ''}`).toLowerCase().includes(rawTerm.toLowerCase())))
-    : base;
-  $('#shopGrid').innerHTML = list.length ? list.map(p => productMarkup(p, true)).join('') : '<p class="no-products">No organic products match your search.</p>';
 }
 
 function isLocalHostEnv() {
@@ -1111,24 +1085,6 @@ if (forgotBtn) {
   };
 }
 
-// Logout handler
-async function logoutUser() {
-  try {
-    const backend = await whenBackendReady();
-    await backend.signOutSession();
-  } catch {
-    localStorage.removeItem('goorganic-user');
-  }
-  currentUser = null;
-  closeWishlist();
-  closeCart();
-  updateUserHeader();
-  renderCategories();
-  renderProducts();
-  toast('Signed out successfully');
-  location.hash = '#home';
-}
-
 function updateUserHeader() {
   let loginBtn = $('#loginNavBtn');
   if (loginBtn) {
@@ -1165,15 +1121,6 @@ function updateUserHeader() {
     }
   }
 }
-
-let logoutBtn = $('#logoutBtn');
-if (logoutBtn) logoutBtn.onclick = logoutUser;
-
-// Search & filter
-let prodSearch = $('#productSearch');
-if (prodSearch) prodSearch.oninput = renderShop;
-let catFilter = $('#categoryFilter');
-if (catFilter) catFilter.onchange = renderShop;
 
 // Newsletter
 $('#newsletterForm').onsubmit = async e => {
