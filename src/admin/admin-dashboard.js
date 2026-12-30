@@ -2068,8 +2068,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
           </div>
           <p class="admin-subtext" style="font-size:14px; line-height:1.6;">
             Current host: <strong>${escapeHtml(window.location.host)}</strong><br>
-            Storefront origin: <strong>${escapeHtml(storefrontUrl)}</strong><br>
-            Routing configured in <code>vercel.json</code>, <code>nginx-security.conf</code>, and <code>scripts/dev-server.mjs</code> for <code>admin.*</code> hosts.
+            Primary domain: <strong>https://goorganic.co.in</strong> (<code>www.goorganic.co.in</code> redirects here)<br>
+            Shop subdomains: <strong>https://shop.goorganic.co.in</strong> · <strong>https://store.goorganic.co.in</strong><br>
+            Admin subdomain: <strong>https://admin.goorganic.co.in</strong><br>
+            Delivery subdomain: <strong>https://delivery.goorganic.co.in</strong><br>
+            Routing configured in <code>vercel.json</code>, <code>nginx-security.conf</code>, and <code>scripts/dev-server.mjs</code>.
           </p>
           <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
             <a class="admin-btn admin-btn-secondary" href="${escapeHtml(storefrontUrl)}" rel="noopener">Open Storefront</a>

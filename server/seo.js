@@ -55,7 +55,7 @@ export function normalizeStorefrontHost(host) {
   const [rawName, ...portParts] = clean.split(':');
   const stripped = String(rawName || '')
     .toLowerCase()
-    .replace(/^(?:admin|www|shop|store)\./i, '');
+    .replace(/^(?:admin|www|shop|store|delivery)\./i, '');
   if (!stripped) return clean;
   return portParts.length ? `${stripped}:${portParts.join(':')}` : stripped;
 }

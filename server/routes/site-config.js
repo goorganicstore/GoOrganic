@@ -6,7 +6,8 @@ const ALLOWED_ORIGINS = new Set([
   'https://www.goorganic.co.in',
   'https://admin.goorganic.co.in',
   'https://shop.goorganic.co.in',
-  'https://store.goorganic.co.in'
+  'https://store.goorganic.co.in',
+  'https://delivery.goorganic.co.in'
 ]);
 
 function isAllowedCorsOrigin(origin) {

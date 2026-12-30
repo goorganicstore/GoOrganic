@@ -33,6 +33,11 @@
       "has": [{ "type": "host", "value": "^(?:shop|store)\\..+" }],
       "destination": "/home.html"
     },
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "^delivery\\..+" }],
+      "destination": "/delivery.html"
+    },
     { "source": "/login", "destination": "/index.html" },
     { "source": "/signup", "destination": "/index.html" },
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
@@ -81,7 +86,7 @@
     },
     {
       "source": "/(.*)",
-      "has": [{ "type": "host", "value": "^admin\\..+" }],
+      "has": [{ "type": "host", "value": "^(?:admin|delivery)\\..+" }],
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]

@@ -61,6 +61,11 @@ function isShopSubdomainHost(hostHeader) {
   return hostname === 'shop.localhost' || hostname === 'store.localhost' || hostname.startsWith('shop.') || hostname.startsWith('store.');
 }
 
+function isDeliverySubdomainHost(hostHeader) {
+  const hostname = String(hostHeader || '').split(':')[0].toLowerCase();
+  return hostname === 'delivery.localhost' || hostname.startsWith('delivery.');
+}
+
 const apiRoutes = new Map([
   ['/api/auth/login', '../api/router.js'],
   ['/api/auth/register', '../api/router.js'],
@@ -123,7 +128,7 @@ function applyHeaders(res, filePath) {
 const BLOCKED_STATIC_PREFIXES = ['server/', 'api/', 'scripts/', 'supabase/', 'security-audit/'];
 const BLOCKED_STATIC_FILES = new Set(['package.json', 'package-lock.json', 'vercel.json', 'nginx-security.conf']);
 
-function safeFile(urlPath, { isAdminSubdomain = false, isShopSubdomain = false } = {}) {
+function safeFile(urlPath, { isAdminSubdomain = false, isShopSubdomain = false, isDeliverySubdomain = false } = {}) {
   let decoded;
   try {
     decoded = decodeURIComponent(urlPath.split('?')[0]);
@@ -132,9 +137,11 @@ function safeFile(urlPath, { isAdminSubdomain = false, isShopSubdomain = false }
   }
   const rewriteTarget = isAdminSubdomain
     ? (adminSubdomainRewrites.get(decoded) || rewrites.get(decoded) || decoded)
-    : (isShopSubdomain && decoded === '/'
-        ? '/home.html'
-        : (rewrites.get(decoded) || decoded));
+    : (isDeliverySubdomain && decoded === '/'
+        ? '/delivery.html'
+        : (isShopSubdomain && decoded === '/'
+            ? '/home.html'
+            : (rewrites.get(decoded) || decoded)));
   const relative = rewriteTarget.replace(/^\/+/, '');
   if (/(^|[\\/])\./.test(relative)) return null;
   const relSlash = relative.replace(/\\/g, '/').toLowerCase();
@@ -151,9 +158,10 @@ const server = http.createServer(async (req, res) => {
   const effectiveHost = req.headers['x-forwarded-host'] || hostHeader;
   const adminSubdomain = isAdminSubdomainHost(effectiveHost);
   const shopSubdomain = isShopSubdomainHost(effectiveHost);
+  const deliverySubdomain = isDeliverySubdomainHost(effectiveHost);
   const url = new URL(req.url || '/', `http://${hostHeader}`);
   applyHeaders(res, url.pathname.includes('/assets/') ? path.join(staticRoot, 'assets', 'x') : '');
-  if (adminSubdomain || /^\/(admin|checkout|delivery|login|signup)(?:\/|$)/.test(url.pathname)) {
+  if (adminSubdomain || deliverySubdomain || /^\/(admin|checkout|delivery|login|signup)(?:\/|$)/.test(url.pathname)) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   }
 
@@ -164,6 +172,7 @@ const server = http.createServer(async (req, res) => {
 
   if (
     !adminSubdomain &&
+    !deliverySubdomain &&
     (url.pathname === '/shop' || /^\/category\/[a-z0-9-]+$/i.test(url.pathname) || /^\/product\/[a-z0-9-]+$/i.test(url.pathname))
   ) {
     const mod = await import('../api/catalog-page.js');
@@ -178,7 +187,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const filePath = safeFile(url.pathname, { isAdminSubdomain: adminSubdomain, isShopSubdomain: shopSubdomain });
+  const filePath = safeFile(url.pathname, { isAdminSubdomain: adminSubdomain, isShopSubdomain: shopSubdomain, isDeliverySubdomain: deliverySubdomain });
   if (!filePath) {
     res.statusCode = 400;
     res.end('Bad path');

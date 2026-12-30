@@ -11,6 +11,22 @@ export function isLocalDevHost() {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.localhost');
 }
 
+export function resolveCanonicalAuthOrigin() {
+  if (typeof window === 'undefined') return 'https://goorganic.co.in';
+  const host = (window.location.hostname || '').toLowerCase();
+  if (host === 'admin.goorganic.co.in') return 'https://admin.goorganic.co.in';
+  if (
+    host === 'goorganic.co.in' ||
+    host === 'www.goorganic.co.in' ||
+    host === 'shop.goorganic.co.in' ||
+    host === 'store.goorganic.co.in' ||
+    host === 'delivery.goorganic.co.in'
+  ) {
+    return 'https://goorganic.co.in';
+  }
+  return window.location.origin;
+}
+
 export function isDevUserActive() {
   if (!isLocalDevHost()) return false;
   try {
@@ -522,7 +538,7 @@ export async function signUpWithEmail({ name, email, password, phone }) {
     throw new Error('Supabase is not configured. Check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in .env.');
   }
 
-  const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/#login` : undefined;
+  const redirectTo = typeof window !== 'undefined' ? `${resolveCanonicalAuthOrigin()}/#login` : undefined;
   const endpoint = new URL(`${cfg.supabaseUrl}/auth/v1/signup`);
   if (redirectTo) endpoint.searchParams.set('redirect_to', redirectTo);
 
@@ -567,7 +583,7 @@ export async function resendSignupConfirmation(email) {
   if (!cfg.configured) {
     throw new Error('Supabase is not configured.');
   }
-  const emailRedirectTo = typeof window !== 'undefined' ? `${window.location.origin}/#login` : undefined;
+  const emailRedirectTo = typeof window !== 'undefined' ? `${resolveCanonicalAuthOrigin()}/#login` : undefined;
   const res = await fetch(`${cfg.supabaseUrl}/auth/v1/resend`, {
     method: 'POST',
     headers: {
@@ -641,7 +657,7 @@ export async function requestPasswordRecovery(email) {
   }
   const endpoint = new URL(`${cfg.supabaseUrl}/auth/v1/recover`);
   if (typeof window !== 'undefined') {
-    endpoint.searchParams.set('redirect_to', `${window.location.origin}/#login`);
+    endpoint.searchParams.set('redirect_to', `${resolveCanonicalAuthOrigin()}/#login`);
   }
   const res = await fetch(endpoint.toString(), {
     method: 'POST',

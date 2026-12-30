@@ -12,7 +12,8 @@
       hostname === 'goorganic.co.in' ||
       hostname === 'www.goorganic.co.in' ||
       hostname === 'shop.goorganic.co.in' ||
-      hostname === 'store.goorganic.co.in';
+      hostname === 'store.goorganic.co.in' ||
+      hostname === 'delivery.goorganic.co.in';
     const isProdAdminDomain = hostname === 'admin.goorganic.co.in';
 
     let targetOrigin = window.location.origin;
@@ -20,8 +21,8 @@
       targetOrigin = 'https://goorganic.co.in';
     } else if (isProdAdminDomain) {
       targetOrigin = 'https://admin.goorganic.co.in';
-    } else if (/^(?:admin|shop|store|www)\./i.test(hostname) && !isProdAdminDomain) {
-      const stripped = hostname.replace(/^(?:shop|store|www)\./i, '');
+    } else if (/^(?:admin|shop|store|delivery|www)\./i.test(hostname) && !isProdAdminDomain) {
+      const stripped = hostname.replace(/^(?:shop|store|delivery|www)\./i, '');
       const port = window.location.port ? `:${window.location.port}` : '';
       targetOrigin = `${window.location.protocol}//${stripped}${port}`;
     }
