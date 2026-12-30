@@ -1175,10 +1175,13 @@ route();
         }
       }
     } catch (oauthErr) {
-      const msgEl = $('#authMessage');
-      if (msgEl) msgEl.textContent = oauthErr.message || 'Google sign-in failed';
-      toast(oauthErr.message || 'Google sign-in failed');
+      const errText = oauthErr.message || 'Google sign-in failed';
       location.hash = '#login';
+      requestAnimationFrame(() => {
+        const msgEl = $('#authMessage');
+        if (msgEl) msgEl.textContent = errText;
+      });
+      toast(errText);
     }
 
     const [catalog, token] = await Promise.all([

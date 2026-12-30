@@ -4865,7 +4865,16 @@ async function boot() {
 
   try {
     const backend = await whenBackendReady();
-    await backend.handleOAuthCallback().catch(() => null);
+    let oauthRes = null;
+    try {
+      oauthRes = await backend.handleOAuthCallback();
+    } catch (oauthErr) {
+      showToast(oauthErr.message || 'Google sign-in failed', 'error');
+    }
+    if (oauthRes && oauthRes.user) {
+      ShopApp.currentUser = oauthRes.user;
+      setAvatarInitials();
+    }
     const token = await backend.getValidAccessToken();
     const devActive = Boolean(!token && backend.isDevUserActive && backend.isDevUserActive());
     if (!token && !devActive) {

@@ -361,6 +361,12 @@ export async function handleOAuthCallback() {
     sessionStorage.removeItem(PKCE_VERIFIER_KEY);
     localStorage.removeItem(PKCE_VERIFIER_KEY);
 
+    if (!verifier) {
+      url.searchParams.delete('code');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      throw new Error('Google sign-in session expired or switched domains. Please click Continue with Google again.');
+    }
+
     const res = await fetch(`${cfg.supabaseUrl}/auth/v1/token?grant_type=pkce`, {
       method: 'POST',
       headers: {
@@ -376,6 +382,18 @@ export async function handleOAuthCallback() {
 
     if (!res.ok || !data.access_token) {
       throw new Error(data.error_description || data.msg || data.error || 'Google sign-in could not be completed');
+    }
+
+    if (!data.user) {
+      const userRes = await fetch(`${cfg.supabaseUrl}/auth/v1/user`, {
+        headers: {
+          apikey: cfg.supabasePublishableKey,
+          Authorization: `Bearer ${data.access_token}`
+        }
+      }).catch(() => null);
+      if (userRes && userRes.ok) {
+        data.user = await userRes.json().catch(() => null);
+      }
     }
 
     writeSession(buildSessionPayload(data));
