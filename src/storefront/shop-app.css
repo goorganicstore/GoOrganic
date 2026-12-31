@@ -8157,9 +8157,15 @@ body.shop-app-page {
 
   /* Bottom-sheet full-width for phone & payment loading overlays */
   #phoneRequiredOverlay .product-modal-wrap,
-  #paymentProcessingOverlay .product-modal-wrap {
+  #paymentProcessingOverlay .product-modal-wrap,
+  #appConfirmOverlay .product-modal-wrap {
     max-width: 100% !important;
     width: 100%;
+  }
+
+  #appConfirmCancel,
+  #appConfirmOk {
+    min-height: 44px;
   }
 
   /* Orders action buttons & saved address chips on phone */

@@ -781,6 +781,22 @@
   </div>
 
   <!-- ═══════════════════════════════════════════════════════════════
+       IN-PAGE CONFIRMATION MODAL
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="appConfirmOverlay" hidden>
+    <div class="product-modal-wrap checkout-modal" role="dialog" aria-modal="true" aria-labelledby="appConfirmTitle" style="max-width:420px;">
+      <div class="checkout-modal-body" style="padding:26px 22px;">
+        <h2 id="appConfirmTitle" style="margin:0 0 8px;">Please Confirm</h2>
+        <p id="appConfirmMessage" style="font-size:14px;color:#47544B;line-height:1.55;margin:0 0 18px;"></p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" class="btn-outline" id="appConfirmCancel" style="flex:1 1 120px;">Cancel</button>
+          <button type="button" class="btn-primary" id="appConfirmOk" style="flex:1 1 120px;">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════
        MANDATORY PHONE COMPLETION MODAL (FOR GOOGLE LOGIN USERS)
   ═══════════════════════════════════════════════════════════════ -->
   <div class="modal-overlay" id="phoneRequiredOverlay" hidden>

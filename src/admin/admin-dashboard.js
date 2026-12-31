@@ -128,6 +128,42 @@ function statusPillClass(status) {
   }
 }
 
+function askAdminConfirm({
+  title = 'Please Confirm',
+  message = 'Are you sure?',
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  danger = false
+} = {}) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'admin-backdrop is-center';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.innerHTML = `
+      <div class="admin-incoming-modal" style="max-width:420px;width:92vw;padding:24px;">
+        <h2 style="margin:0 0 8px;">${escapeHtml(title)}</h2>
+        <p class="admin-subtext" style="font-size:14px;line-height:1.55;margin:0 0 18px;">${escapeHtml(message)}</p>
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+          <button type="button" class="admin-btn admin-btn-secondary" style="flex:1 1 120px;min-height:42px;" data-confirm-cancel>${escapeHtml(cancelLabel)}</button>
+          <button type="button" class="admin-btn ${danger ? 'admin-btn-danger' : 'admin-btn-primary'}" style="flex:1 1 120px;min-height:42px;" data-confirm-ok>${escapeHtml(confirmLabel)}</button>
+        </div>
+      </div>
+    `;
+    const cleanup = (res) => {
+      document.removeEventListener('keydown', onKey);
+      wrap.remove();
+      resolve(res);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') cleanup(false); };
+    wrap.querySelector('[data-confirm-ok]').addEventListener('click', () => cleanup(true));
+    wrap.querySelector('[data-confirm-cancel]').addEventListener('click', () => cleanup(false));
+    wrap.addEventListener('click', (e) => { if (e.target === wrap) cleanup(false); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(wrap);
+  });
+}
+
 /**
  * Mounts the GoOrganic Admin Dashboard.
  * @param {HTMLElement} root
@@ -3009,7 +3045,22 @@ export async function mountAdminDashboard(root, user, options = {}) {
       });
     }
 
-    const signOutHandler = () => {
+    const signOutHandler = async () => {
+      const first = await askAdminConfirm({
+        title: 'Sign Out of Admin?',
+        message: 'Are you sure you want to sign out of GoOrganic Admin?',
+        confirmLabel: 'Continue',
+        cancelLabel: 'Stay Signed In'
+      });
+      if (!first) return;
+      const second = await askAdminConfirm({
+        title: 'Confirm Sign Out (Step 2 of 2)',
+        message: 'Please confirm again: Are you really sure you want to log out?',
+        confirmLabel: 'Yes, Sign Out',
+        cancelLabel: 'Cancel',
+        danger: true
+      });
+      if (!second) return;
       if (orderPollTimer) {
         clearInterval(orderPollTimer);
         orderPollTimer = null;
@@ -3054,7 +3105,14 @@ export async function mountAdminDashboard(root, user, options = {}) {
           if (!order) return;
           const nextStatus = e.target.value;
           if (nextStatus === 'Cancelled' && order.status !== 'Cancelled') {
-            if (!confirm(`Cancel order ${order.id} and restore item stock?`)) {
+            const ok = await askAdminConfirm({
+              title: `Cancel Order ${order.id}?`,
+              message: 'This will cancel the order and restore item stock.',
+              confirmLabel: 'Cancel Order',
+              cancelLabel: 'Keep Order',
+              danger: true
+            });
+            if (!ok) {
               select.value = order.status;
               return;
             }
@@ -3175,7 +3233,14 @@ export async function mountAdminDashboard(root, user, options = {}) {
       const nextStatus = fd.get('status') ? String(fd.get('status')) : order.status;
       const nextPay = String(fd.get('paymentStatus') || order.paymentStatus);
       if (nextStatus === 'Cancelled' && order.status !== 'Cancelled') {
-        if (!confirm(`Cancel order ${order.id} and restore stock?`)) return;
+        const ok = await askAdminConfirm({
+          title: `Cancel Order ${order.id}?`,
+          message: 'This will cancel the order and restore item stock.',
+          confirmLabel: 'Cancel Order',
+          cancelLabel: 'Keep Order',
+          danger: true
+        });
+        if (!ok) return;
       }
       try {
         const patch = { paymentStatus: nextPay };
@@ -3232,7 +3297,14 @@ export async function mountAdminDashboard(root, user, options = {}) {
       container.querySelectorAll('[data-delete-product]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.dataset.deleteProduct;
-          if (!confirm(`Delete or archive product "${id}"?`)) return;
+          const ok = await askAdminConfirm({
+            title: 'Remove Product?',
+            message: `Delete or archive product "${id}"?`,
+            confirmLabel: 'Remove Product',
+            cancelLabel: 'Cancel',
+            danger: true
+          });
+          if (!ok) return;
           try {
             await deleteAdminProduct(id);
             showToast(`Removed ${id}`);
@@ -3309,7 +3381,14 @@ export async function mountAdminDashboard(root, user, options = {}) {
       container.querySelectorAll('[data-delete-category]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.dataset.deleteCategory;
-          if (!confirm(`Delete category "${id}"?`)) return;
+          const ok = await askAdminConfirm({
+            title: 'Delete Category?',
+            message: `Delete category "${id}"?`,
+            confirmLabel: 'Delete Category',
+            cancelLabel: 'Cancel',
+            danger: true
+          });
+          if (!ok) return;
           try {
             await deleteAdminCategory(id);
             showToast(`Deleted category ${id}`);
