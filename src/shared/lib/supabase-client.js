@@ -253,18 +253,32 @@ export async function fetchOwnProfile() {
   const token = await getValidAccessToken();
   if (!session || !session.user || !token) return null;
 
-  const rows = await supaRest('profiles', {
-    query: { select: 'id,full_name,email,phone,role', id: `eq.${session.user.id}` },
-    requireAuth: true
-  }).catch(() => []);
+  let rows = null;
+  let fetchFailed = false;
+  try {
+    rows = await supaRest('profiles', {
+      query: { select: 'id,full_name,email,phone,role', id: `eq.${session.user.id}` },
+      requireAuth: true
+    });
+  } catch {
+    fetchFailed = true;
+    rows = [];
+  }
+
+  let cachedUser = null;
+  try {
+    const rawCached = localStorage.getItem(USER_KEY);
+    const parsedCached = rawCached ? JSON.parse(rawCached) : null;
+    if (parsedCached && parsedCached.id === session.user.id) cachedUser = parsedCached;
+  } catch { /* ignore */ }
 
   const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
   const userObj = {
     id: session.user.id,
-    name: (row && row.full_name) || session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'Member',
-    email: (row && row.email) || session.user.email || '',
-    phone: (row && row.phone) || session.user.user_metadata?.phone || '',
-    role: (row && row.role) || 'customer'
+    name: (row && row.full_name) || session.user.user_metadata?.full_name || (cachedUser && cachedUser.name) || session.user.email?.split('@')[0] || 'Member',
+    email: (row && row.email) || session.user.email || (cachedUser && cachedUser.email) || '',
+    phone: (row && row.phone) || session.user.user_metadata?.phone || (fetchFailed && cachedUser && cachedUser.phone) || '',
+    role: (row && row.role) || (cachedUser && cachedUser.role) || 'customer'
   };
   writeLocalUser(userObj);
   return userObj;
@@ -798,12 +812,31 @@ export async function updateOwnProfile({ name, phone }) {
     patchBody.phone = normalized;
   }
   try {
-    await supaRest('profiles', {
+    const patched = await supaRest('profiles', {
       method: 'PATCH',
       query: { id: `eq.${session.user.id}` },
+      prefer: 'return=representation',
       body: patchBody,
       requireAuth: true
     });
+    if (!Array.isArray(patched) || patched.length === 0) {
+      await supaRest('profiles', {
+        method: 'POST',
+        prefer: 'resolution=merge-duplicates,return=representation',
+        body: {
+          id: session.user.id,
+          email: session.user.email || '',
+          ...patchBody
+        },
+        requireAuth: true
+      });
+    }
+    session.user.user_metadata = {
+      ...(session.user.user_metadata || {}),
+      ...(patchBody.full_name ? { full_name: patchBody.full_name } : {}),
+      ...(patchBody.phone ? { phone: patchBody.phone } : {})
+    };
+    writeSession(session);
   } catch (err) {
     if (/duplicate|unique|23505|idx_profiles_phone_unique/i.test(err.message || '')) {
       throw new Error('This mobile number is already linked to another account.');

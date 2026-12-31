@@ -5514,6 +5514,23 @@ async function boot() {
       setAvatarInitials();
     }
 
+    // If profile phone is missing but a saved address already has one, backfill silently
+    if (!devActive && ShopApp.currentUser && !String(ShopApp.currentUser.phone || '').trim()) {
+      const addrPhone = Array.isArray(dbAddresses)
+        ? (dbAddresses.find(a => a && String(a.phone || '').trim()) || {}).phone
+        : '';
+      const validAddrPhone = addrPhone && backend.normalizeIndianPhone
+        ? backend.normalizeIndianPhone(addrPhone)
+        : '';
+      if (validAddrPhone) {
+        const backfilled = await backend.updateOwnProfile({
+          name: ShopApp.currentUser.name || ShopApp.currentUser.fullName || 'Member',
+          phone: validAddrPhone
+        }).catch(() => null);
+        ShopApp.currentUser.phone = (backfilled && backfilled.phone) || validAddrPhone;
+      }
+    }
+
     // Require mobile number completion for Google OAuth / social accounts missing a phone
     if (!devActive && ShopApp.currentUser && !String(ShopApp.currentUser.phone || '').trim()) {
       const phoneOverlay = document.getElementById('phoneRequiredOverlay');
