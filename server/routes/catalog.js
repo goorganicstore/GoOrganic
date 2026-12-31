@@ -20,7 +20,7 @@ export default async function handler(req, res) {
 
   try {
     const useSecret = cfg.hasAdmin;
-    const [catRows, prodRows] = await Promise.all([
+    const [catRows, prodRows, cfgRows] = await Promise.all([
       supabaseRest('categories', {
         query: {
           select: '*',
@@ -36,12 +36,40 @@ export default async function handler(req, res) {
           order: 'created_at.desc'
         },
         useSecret
-      })
+      }),
+      supabaseRest('site_config', {
+        query: { select: 'config', key: 'eq.default' },
+        useSecret
+      }).catch(() => [])
     ]);
+
+    const siteCfg = Array.isArray(cfgRows) && cfgRows[0] && cfgRows[0].config ? cfgRows[0].config : {};
+    const catProdOrder = siteCfg && typeof siteCfg.categoryProductOrder === 'object' && siteCfg.categoryProductOrder
+      ? siteCfg.categoryProductOrder
+      : {};
 
     const categories = (Array.isArray(catRows) ? catRows : []).map(mapDbCategory);
     const catNameMap = new Map(categories.map((c) => [c.id, c.name]));
-    const products = (Array.isArray(prodRows) ? prodRows : []).map((row) => mapDbProduct(row, catNameMap));
+    const catParentMap = new Map(categories.map((c) => [c.id, c.parentId || null]));
+    const products = (Array.isArray(prodRows) ? prodRows : []).map((row) => {
+      const mapped = mapDbProduct(row, catNameMap);
+      const directOrder = Array.isArray(catProdOrder[mapped.categoryId]) ? catProdOrder[mapped.categoryId] : null;
+      const parentId = catParentMap.get(mapped.categoryId);
+      const parentOrder = (!directOrder && parentId && Array.isArray(catProdOrder[parentId])) ? catProdOrder[parentId] : null;
+      const orderList = directOrder || parentOrder;
+      const idx = orderList ? orderList.indexOf(mapped.id) : -1;
+      mapped.sortOrder = idx >= 0 ? idx : null;
+      return mapped;
+    });
+
+    products.sort((a, b) => {
+      if (a.categoryId === b.categoryId) {
+        const ao = a.sortOrder != null ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+        const bo = b.sortOrder != null ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+        if (ao !== bo) return ao - bo;
+      }
+      return 0;
+    });
 
     return sendJson(
       res,

@@ -50,6 +50,7 @@ const UI = {
   checkoutCoords: null,
   lastPaymentOutcome: null,
   filtersBuilt: false,
+  expandedShopCategoryParents: new Set(),
   priceTouched: false,
   helpBuilt: false,
   activeFaqCat: '',
@@ -1240,7 +1241,12 @@ function getCategoryFilteredProducts(catId) {
       break;
     default:
       if (!q) {
-        list.sort((a, b) => ((b.isFeatured ? 2 : 0) + (b.isBestseller ? 1 : 0)) - ((a.isFeatured ? 2 : 0) + (a.isBestseller ? 1 : 0)));
+        list.sort((a, b) => {
+          const ao = a.sortOrder != null ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+          const bo = b.sortOrder != null ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+          if (ao !== bo) return ao - bo;
+          return ((b.isFeatured ? 2 : 0) + (b.isBestseller ? 1 : 0)) - ((a.isFeatured ? 2 : 0) + (a.isBestseller ? 1 : 0));
+        });
       }
   }
   return list;
@@ -1794,9 +1800,21 @@ function buildCategoryFilters(filterTerm = '') {
   const counts = getCategoryCountMap();
   const active = ShopApp.filters.categories || [];
   const ordered = getOrderedCategories();
-  const filtered = ordered.filter(c =>
-    !clean || c.name.toLowerCase().includes(clean)
-  );
+  const childMap = new Map();
+  ordered.forEach(c => {
+    if (c.parentId) {
+      const arr = childMap.get(c.parentId) || [];
+      arr.push(c);
+      childMap.set(c.parentId, arr);
+    }
+  });
+
+  const filtered = ordered.filter(c => {
+    if (clean) return c.name.toLowerCase().includes(clean);
+    if (!c.parentId) return true;
+    const parentOpen = UI.expandedShopCategoryParents.has(c.parentId) || active.includes(c.id);
+    return parentOpen;
+  });
   if (!filtered.length) {
     list.innerHTML = '<p class="empty-note" style="padding:8px 0;">No matching categories.</p>';
     return;
@@ -1804,10 +1822,13 @@ function buildCategoryFilters(filterTerm = '') {
   list.innerHTML = filtered.map(c => {
     const count = counts[c.id] || 0;
     const checked = active.includes(c.id);
+    const children = !c.parentId ? (childMap.get(c.id) || []) : [];
+    const isOpen = children.length > 0 && (UI.expandedShopCategoryParents.has(c.id) || children.some(sub => active.includes(sub.id)));
     return (
       '<label class="filter-checkbox' + (c.parentId ? ' is-subcat' : '') + '">' +
         '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' + (checked ? ' checked' : '') + '> ' +
         '<span>' + (c.parentId ? '↳ ' : '') + esc(c.name) + '</span>' +
+        (!clean && children.length ? '<button type="button" class="filter-subcat-toggle" data-toggle-shop-cat="' + esc(c.id) + '" aria-expanded="' + isOpen + '" title="Show or hide subcategories">' + (isOpen ? '▾' : '▸') + ' ' + children.length + '</button>' : '') +
         '<span class="filter-checkbox__count">' + count + '</span>' +
       '</label>'
     );
@@ -4813,6 +4834,19 @@ function bindGlobalEvents() {
   // Shop filters
   const filterList = document.getElementById('filterCategoryList');
   if (filterList) {
+    filterList.addEventListener('click', e => {
+      const toggleBtn = e.target && e.target.closest('[data-toggle-shop-cat]');
+      if (toggleBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const pid = toggleBtn.getAttribute('data-toggle-shop-cat');
+        if (pid) {
+          if (UI.expandedShopCategoryParents.has(pid)) UI.expandedShopCategoryParents.delete(pid);
+          else UI.expandedShopCategoryParents.add(pid);
+          buildCategoryFilters((document.getElementById('sidebarCatSearch') || {}).value || '');
+        }
+      }
+    });
     filterList.addEventListener('change', e => {
       const cb = e.target && e.target.closest('input[type="checkbox"][data-cat-id]');
       if (cb) {

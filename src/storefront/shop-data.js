@@ -444,6 +444,9 @@ const ShopApp = {
       default:
         if (!hasSearch) {
           results.sort((a, b) => {
+            const ao = a.sortOrder != null ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+            const bo = b.sortOrder != null ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+            if (ao !== bo) return ao - bo;
             const scoreA = (a.isFeatured ? 2 : 0) + (a.isBestseller ? 1 : 0);
             const scoreB = (b.isFeatured ? 2 : 0) + (b.isBestseller ? 1 : 0);
             return scoreB - scoreA;

@@ -1952,6 +1952,17 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   position: relative;
   transition: transform 0.25s ease, box-shadow 0.25s ease;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.product-card-app *,
+.product-card-app button,
+.product-card-app a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .product-card-app:hover {
@@ -5595,6 +5606,25 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 .floating-top-btn:hover {
   background: #075C35;
+}
+
+.filter-subcat-toggle {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid #DCE8DF;
+  background: #F4F9F5;
+  color: #089048;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.filter-subcat-toggle:hover {
+  background: #E8F5EC;
+  border-color: #089048;
 }
 
 @media (max-width: 640px) {

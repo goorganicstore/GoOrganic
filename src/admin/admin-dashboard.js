@@ -32,6 +32,7 @@ import {
   downloadJson
 } from './admin-data.js';
 import { createCustomizerController } from './admin-customizer.js';
+import { fetchSiteConfig, saveSiteConfig } from '../shared/lib/site-config.js';
 
 const VIEWS = ['overview', 'orders', 'products', 'categories', 'inventory', 'customers', 'newsletter', 'support', 'customizer', 'settings'];
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
@@ -225,6 +226,11 @@ export async function mountAdminDashboard(root, user, options = {}) {
     modalMode: null,
     categoryModalMode: null,
     editingCategoryId: null,
+    expandedAdminCategoryParents: new Set(),
+    categoryProductOrder: {},
+    orderingCategoryId: null,
+    orderingProductIds: [],
+    orderingSaving: false,
     sidebarOpen: false,
     incomingOrderQueue: [],
     incomingRefundConfirmId: null,
@@ -653,14 +659,15 @@ export async function mountAdminDashboard(root, user, options = {}) {
       render();
     }
     try {
-      const [catRes, ordRes, movRes, ticketRes, subRes, teamRes, pubCfg] = await Promise.all([
+      const [catRes, ordRes, movRes, ticketRes, subRes, teamRes, pubCfg, siteCfg] = await Promise.all([
         fetchAdminCatalog(),
         fetchAdminOrders(),
         fetchAdminInventoryMovements().catch(() => ({ movements: [] })),
         fetchAdminSupportTickets().catch(() => ({ tickets: [] })),
         fetchNewsletterSubscribers().catch(() => ({ subscribers: [] })),
         fetchAdminTeam().catch(() => ({ admins: [], isPrimaryAdmin: false, primaryAdminEmail: 'organicstorego@gmail.com' })),
-        fetchPublicSystemStatus().catch(() => null)
+        fetchPublicSystemStatus().catch(() => null),
+        fetchSiteConfig().catch(() => null)
       ]);
       state.categories = Array.isArray(catRes.categories) ? catRes.categories : [];
       state.products = Array.isArray(catRes.products) ? catRes.products : [];
@@ -674,6 +681,9 @@ export async function mountAdminDashboard(root, user, options = {}) {
       state.isPrimaryAdmin = Boolean(teamRes.isPrimaryAdmin) || String(user.email || '').trim().toLowerCase() === 'organicstorego@gmail.com';
       state.primaryAdminEmail = teamRes.primaryAdminEmail || 'organicstorego@gmail.com';
       state.systemStatus = pubCfg;
+      state.categoryProductOrder = (siteCfg && typeof siteCfg.categoryProductOrder === 'object' && siteCfg.categoryProductOrder)
+        ? siteCfg.categoryProductOrder
+        : {};
       state.loadError = '';
       reconcileIncomingOrders(state.orders, { isInitial: !baselineLoaded });
       baselineLoaded = true;
@@ -1664,6 +1674,14 @@ export async function mountAdminDashboard(root, user, options = {}) {
   function renderCategoriesTableHtml() {
     const filtered = filterCategories();
     const byId = new Map(state.categories.map((x) => [x.id, x]));
+    const childCountMap = state.categories.reduce((acc, c) => {
+      if (c.parentId) acc[c.parentId] = (acc[c.parentId] || 0) + 1;
+      return acc;
+    }, {});
+    const isSearching = Boolean(state.categorySearch.trim());
+    const visibleRows = isSearching
+      ? filtered
+      : filtered.filter((c) => !c.parentId || state.expandedAdminCategoryParents.has(c.parentId));
     const productCounts = state.products.reduce((acc, p) => {
       const cid = p.categoryId || '';
       acc[cid] = (acc[cid] || 0) + 1;
@@ -1672,8 +1690,8 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
     return `
       <div class="admin-inv-summary" style="margin-top:0;margin-bottom:14px;padding-top:0;border-top:0;">
-        <span><strong>${filtered.length}</strong> of <strong>${state.categories.length}</strong> categories shown</span>
-        ${state.categorySearch.trim() ? `<span>&middot; matching "${escapeHtml(state.categorySearch.trim())}"</span>` : ''}
+        <span><strong>${visibleRows.length}</strong> of <strong>${state.categories.length}</strong> categories shown</span>
+        ${isSearching ? `<span>&middot; matching "${escapeHtml(state.categorySearch.trim())}"</span>` : ''}
       </div>
       <div class="admin-table-wrap">
         <table class="admin-table">
@@ -1688,13 +1706,15 @@ export async function mountAdminDashboard(root, user, options = {}) {
             </tr>
           </thead>
           <tbody>
-            ${filtered.length ? filtered.map((c) => {
+            ${visibleRows.length ? visibleRows.map((c) => {
               const directCount = productCounts[c.id] || 0;
               const childCount = state.categories
                 .filter((sub) => sub.parentId === c.id)
                 .reduce((sum, sub) => sum + (productCounts[sub.id] || 0), 0);
               const count = directCount + childCount;
               const parentCat = c.parentId ? byId.get(c.parentId) : null;
+              const subTotal = childCountMap[c.id] || 0;
+              const isExpanded = state.expandedAdminCategoryParents.has(c.id);
               return `
                 <tr>
                   <td>
@@ -1707,6 +1727,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
                           <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${escapeHtml(c.color || '#36A968')};vertical-align:middle;margin-right:4px;"></span>
                           ${escapeHtml(c.id)}
                         </span>
+                        ${subTotal > 0 && !isSearching ? `<div style="margin-top:4px;"><button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-toggle-cat-children="${escapeHtml(c.id)}" style="padding:3px 9px;font-size:11.5px;">${isExpanded ? '▾' : '▸'} ${subTotal} subcategor${subTotal === 1 ? 'y' : 'ies'}</button></div>` : ''}
                       </div>
                     </div>
                   </td>
@@ -1723,7 +1744,8 @@ export async function mountAdminDashboard(root, user, options = {}) {
                     </button>
                   </td>
                   <td>
-                    <div style="display:flex;gap:6px;">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-order-cat-products="${escapeHtml(c.id)}">Order Products</button>
                       <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-edit-category="${escapeHtml(c.id)}">Edit</button>
                       <button type="button" class="admin-btn admin-btn-danger admin-btn-sm" data-delete-category="${escapeHtml(c.id)}">Delete</button>
                     </div>
@@ -2687,6 +2709,75 @@ export async function mountAdminDashboard(root, user, options = {}) {
     `;
   }
 
+  function getOrderedProductsForCategory(catId) {
+    const scopeIds = getAdminCatScopeIds(catId);
+    const items = state.products.filter((p) => scopeIds.has(p.categoryId));
+    const savedIds = Array.isArray(state.categoryProductOrder && state.categoryProductOrder[catId])
+      ? state.categoryProductOrder[catId]
+      : [];
+    const rank = new Map(savedIds.map((id, idx) => [id, idx]));
+    return items.slice().sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id) : Number.MAX_SAFE_INTEGER;
+      const rb = rank.has(b.id) ? rank.get(b.id) : Number.MAX_SAFE_INTEGER;
+      if (ra !== rb) return ra - rb;
+      const sa = (a.isFeatured ? 2 : 0) + (a.isBestseller ? 1 : 0);
+      const sb = (b.isFeatured ? 2 : 0) + (b.isBestseller ? 1 : 0);
+      if (sa !== sb) return sb - sa;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  }
+
+  function renderCategoryProductOrderModal() {
+    if (!state.orderingCategoryId) return '';
+    const cat = state.categories.find((c) => c.id === state.orderingCategoryId);
+    if (!cat) return '';
+    const byId = new Map(state.products.map((p) => [p.id, p]));
+    const ordered = state.orderingProductIds
+      .map((id) => byId.get(id))
+      .filter(Boolean);
+
+    return `
+      <div class="admin-backdrop is-center" id="catProdOrderBackdrop">
+        <div class="admin-modal" style="max-width:680px;width:96%;" role="dialog" aria-modal="true" aria-label="Order products in ${escapeHtml(cat.name)}">
+          <div class="admin-modal-head">
+            <div>
+              <h3>Order Products — ${escapeHtml(cat.name)}</h3>
+              <p class="admin-subtext" style="margin:2px 0 0;">Customize how products appear in this category on the storefront.</p>
+            </div>
+            <button class="admin-close-btn" id="closeCatProdOrderModal" aria-label="Close">&times;</button>
+          </div>
+          ${ordered.length ? `
+            <div class="admin-order-list">
+              ${ordered.map((p, idx) => `
+                <div class="admin-order-row" data-order-row-id="${escapeHtml(p.id)}">
+                  <span class="admin-order-pos">#${idx + 1}</span>
+                  ${p.img ? `<img class="admin-product-thumb" src="${escapeHtml(p.img)}" alt="" style="width:38px;height:38px;">` : ''}
+                  <div class="admin-order-info">
+                    <strong>${escapeHtml(p.name)}</strong>
+                    <span class="admin-subtext">${escapeHtml(p.unit || 'Standard')} &middot; ${formatINR(p.price)}</span>
+                  </div>
+                  <div class="admin-order-controls">
+                    <input type="number" class="admin-input admin-order-pos-input" min="1" max="${ordered.length}" value="${idx + 1}" data-prod-pos-input="${idx}" aria-label="Position for ${escapeHtml(p.name)}">
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-move-prod-top="${idx}" ${idx === 0 ? 'disabled' : ''} title="Move to top">Top</button>
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-move-prod-up="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+                    <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-move-prod-down="${idx}" ${idx === ordered.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : '<p class="admin-subtext" style="padding:18px 0;text-align:center;">No products in this category yet.</p>'}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;">
+            <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="resetCatProdOrderBtn" ${state.orderingSaving ? 'disabled' : ''}>Reset to Default</button>
+            <div style="display:flex;gap:10px;">
+              <button type="button" class="admin-btn admin-btn-secondary" id="cancelCatProdOrderModal" ${state.orderingSaving ? 'disabled' : ''}>Cancel</button>
+              <button type="button" class="admin-btn admin-btn-primary" id="saveCatProdOrderBtn" ${state.orderingSaving || !ordered.length ? 'disabled' : ''}>${state.orderingSaving ? 'Saving…' : 'Save Order'}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function render() {
     const metrics = computeMetrics();
     const viewTitles = {
@@ -2795,6 +2886,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
       ${renderOrderDrawer()}
       ${renderProductModal()}
       ${renderCategoryModal()}
+      ${renderCategoryProductOrderModal()}
       <div id="incomingOrderLayer"></div>
       <div class="admin-toast" id="adminToast" role="status" aria-live="polite"></div>
     `;
@@ -3398,6 +3490,27 @@ export async function mountAdminDashboard(root, user, options = {}) {
 
     function bindCategoriesResultsEvents() {
       const container = root.querySelector('#categoriesResults') || root;
+      container.querySelectorAll('[data-toggle-cat-children]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.toggleCatChildren;
+          if (!cid) return;
+          if (state.expandedAdminCategoryParents.has(cid)) {
+            state.expandedAdminCategoryParents.delete(cid);
+          } else {
+            state.expandedAdminCategoryParents.add(cid);
+          }
+          updateCategoriesResults();
+        });
+      });
+      container.querySelectorAll('[data-order-cat-products]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.orderCatProducts;
+          if (!cid) return;
+          state.orderingCategoryId = cid;
+          state.orderingProductIds = getOrderedProductsForCategory(cid).map((p) => p.id);
+          render();
+        });
+      });
       container.querySelectorAll('[data-edit-category]').forEach((btn) => {
         btn.addEventListener('click', () => {
           state.categoryModalMode = 'edit';
@@ -3600,6 +3713,93 @@ export async function mountAdminDashboard(root, user, options = {}) {
         await refreshAllData(true);
       } catch (err) {
         showToast(err.message || 'Could not save category');
+      }
+    });
+
+    const closeCatOrderModal = () => {
+      state.orderingCategoryId = null;
+      state.orderingProductIds = [];
+      state.orderingSaving = false;
+      render();
+    };
+    root.querySelector('#closeCatProdOrderModal')?.addEventListener('click', closeCatOrderModal);
+    root.querySelector('#cancelCatProdOrderModal')?.addEventListener('click', closeCatOrderModal);
+    root.querySelector('#catProdOrderBackdrop')?.addEventListener('click', (e) => {
+      if (e.target.id === 'catProdOrderBackdrop') closeCatOrderModal();
+    });
+    const moveOrderedProduct = (fromIdx, toIdx) => {
+      const list = state.orderingProductIds.slice();
+      if (fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length || fromIdx === toIdx) return;
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      state.orderingProductIds = list;
+      render();
+    };
+    root.querySelectorAll('[data-move-prod-up]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.moveProdUp);
+        moveOrderedProduct(idx, idx - 1);
+      });
+    });
+    root.querySelectorAll('[data-move-prod-down]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.moveProdDown);
+        moveOrderedProduct(idx, idx + 1);
+      });
+    });
+    root.querySelectorAll('[data-move-prod-top]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.moveProdTop);
+        moveOrderedProduct(idx, 0);
+      });
+    });
+    root.querySelectorAll('[data-prod-pos-input]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const fromIdx = Number(input.dataset.prodPosInput);
+        const targetPos = Math.max(1, Math.min(state.orderingProductIds.length, Math.round(Number(input.value) || 1)));
+        moveOrderedProduct(fromIdx, targetPos - 1);
+      });
+    });
+    root.querySelector('#resetCatProdOrderBtn')?.addEventListener('click', async () => {
+      const cid = state.orderingCategoryId;
+      if (!cid) return;
+      state.orderingSaving = true;
+      render();
+      try {
+        const cfg = await fetchSiteConfig();
+        const nextMap = { ...(cfg.categoryProductOrder || {}) };
+        delete nextMap[cid];
+        const saved = await saveSiteConfig({ ...cfg, categoryProductOrder: nextMap });
+        if (!saved.ok) throw new Error(saved.error || 'Could not reset order');
+        state.categoryProductOrder = nextMap;
+        showToast('Reset category product order to default');
+        closeCatOrderModal();
+      } catch (err) {
+        state.orderingSaving = false;
+        showToast(err.message || 'Could not reset order');
+        render();
+      }
+    });
+    root.querySelector('#saveCatProdOrderBtn')?.addEventListener('click', async () => {
+      const cid = state.orderingCategoryId;
+      if (!cid) return;
+      state.orderingSaving = true;
+      render();
+      try {
+        const cfg = await fetchSiteConfig();
+        const nextMap = {
+          ...(cfg.categoryProductOrder || {}),
+          [cid]: state.orderingProductIds.slice()
+        };
+        const saved = await saveSiteConfig({ ...cfg, categoryProductOrder: nextMap });
+        if (!saved.ok) throw new Error(saved.error || 'Could not save order');
+        state.categoryProductOrder = nextMap;
+        showToast('Category product order saved & live!');
+        closeCatOrderModal();
+      } catch (err) {
+        state.orderingSaving = false;
+        showToast(err.message || 'Could not save product order');
+        render();
       }
     });
 
