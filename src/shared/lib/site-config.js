@@ -198,17 +198,17 @@ export const DEFAULT_SITE_CONFIG = {
     searchPlaceholder: 'Search grains, honey, spices, oils...',
     heroSlides: [
       {
-        bgImage: 'assets/images/hero-slide-1.jpg',
+        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-1.jpg',
         title: 'Fresh Harvest, Traditional Goodness',
         subtitle: 'Chemical-free grains, cold-pressed oils & raw honey delivered across Chennai.'
       },
       {
-        bgImage: 'assets/images/hero-slide-2.jpg',
+        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-2.jpg',
         title: 'Pure Wood-Pressed Oils & Spices',
         subtitle: 'Authentic chekku oils and aromatic single-origin masalas.'
       },
       {
-        bgImage: 'assets/images/hero-slide-3.jpg',
+        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-3.jpg',
         title: 'Handcrafted Clay & Herbal Care',
         subtitle: 'Artisan terracotta vessels and botanical cold-process soaps.'
       }
