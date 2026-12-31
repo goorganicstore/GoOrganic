@@ -31,6 +31,11 @@ const STORAGE = {
 /** Local UI flags (ShopApp remains source of truth for cart/wishlist/filters/user). */
 const UI = {
   shopViewMode: sessionStorage.getItem(STORAGE.shopView) || 'grid',
+  shopPage: 1,
+  shopPageSize: (() => {
+    const raw = Number(sessionStorage.getItem('goorganic-shop-page-size'));
+    return [24, 50, 100, 0].includes(raw) ? raw : 50;
+  })(),
   profileSection: 'personal',
   currentCategoryId: null,
   categorySearch: '',
@@ -456,6 +461,7 @@ function applyNavDataset(el) {
 
 function resetShopFiltersSoft() {
   UI.priceTouched = false;
+  UI.shopPage = 1;
   ShopApp.filters.categories = [];
   ShopApp.filters.brands = [];
   ShopApp.filters.unitTypes = [];
@@ -1872,6 +1878,7 @@ function readFiltersFromDOM() {
   const shopSearch = document.getElementById('shopSearchInput');
   if (shopSearch) ShopApp.filters.search = shopSearch.value.trim();
 
+  UI.shopPage = 1;
   const sort = document.getElementById('sortSelect');
   if (sort) ShopApp.filters.sort = sort.value || 'default';
 }
@@ -1960,6 +1967,7 @@ function clearChip(key) {
   else if (key === 'featured') f.featured = false;
   else if (key === 'bestseller') f.bestseller = false;
 
+  UI.shopPage = 1;
   syncFilterControlsFromState();
   renderShopProducts();
 }
@@ -1983,22 +1991,40 @@ function setShopViewMode(mode) {
   }
 }
 
+function buildPaginationPages(current, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  if (current > 3) pages.push('…');
+  const start = Math.max(2, current - 1);
+  const end = Math.min(totalPages - 1, current + 1);
+  for (let i = start; i <= end; i++) pages.push(i);
+  if (current < totalPages - 2) pages.push('…');
+  pages.push(totalPages);
+  return pages;
+}
+
 function renderShopProducts() {
   const container = document.getElementById('productsContainer');
   const countEl = document.getElementById('resultCount');
+  const pagEl = document.getElementById('shopPagination');
   if (!container) return;
 
   const results = ShopApp.getFilteredProducts();
   const total = GOORGANIC_PRODUCTS.length;
 
-  if (countEl) {
-    countEl.textContent = 'Showing ' + results.length + ' of ' + total + ' products';
-  }
-
   renderActiveFilterChips();
   setShopViewMode(UI.shopViewMode);
 
   if (!results.length) {
+    if (countEl) {
+      countEl.textContent = 'Showing 0 of ' + total + ' products';
+    }
+    if (pagEl) {
+      pagEl.hidden = true;
+      pagEl.innerHTML = '';
+    }
     container.innerHTML = total === 0
       ? '<div class="empty-state">' +
           '<div class="empty-icon">' + uiIcon('leaf', 26) + '</div>' +
@@ -2015,9 +2041,71 @@ function renderShopProducts() {
     return;
   }
 
+  const pageSize = UI.shopPageSize > 0 ? UI.shopPageSize : results.length;
+  const totalPages = Math.max(1, Math.ceil(results.length / pageSize));
+  UI.shopPage = Math.max(1, Math.min(totalPages, UI.shopPage || 1));
+  const startIdx = (UI.shopPage - 1) * pageSize;
+  const endIdx = Math.min(results.length, startIdx + pageSize);
+  const pageItems = results.slice(startIdx, endIdx);
+
+  if (countEl) {
+    countEl.textContent = 'Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + results.length + (results.length !== total ? ' matching (' + total + ' total)' : ' products');
+  }
+
   container.innerHTML = UI.shopViewMode === 'list'
-    ? results.map(productListItemHTML).join('')
-    : '<div class="products-grid">' + results.map(productCardHTML).join('') + '</div>';
+    ? pageItems.map(productListItemHTML).join('')
+    : '<div class="products-grid">' + pageItems.map(productCardHTML).join('') + '</div>';
+
+  if (pagEl) {
+    const pages = buildPaginationPages(UI.shopPage, totalPages);
+    pagEl.hidden = false;
+    pagEl.removeAttribute('hidden');
+    pagEl.innerHTML =
+      '<div class="shop-page-btns" role="navigation" aria-label="Product pages">' +
+        (totalPages > 1
+          ? '<button type="button" class="shop-page-btn" data-shop-page="' + (UI.shopPage - 1) + '"' + (UI.shopPage <= 1 ? ' disabled' : '') + '>← Prev</button>' +
+            pages.map(p => p === '…'
+              ? '<span class="shop-page-ellipsis" aria-hidden="true">…</span>'
+              : '<button type="button" class="shop-page-btn' + (p === UI.shopPage ? ' is-active' : '') + '" data-shop-page="' + p + '"' + (p === UI.shopPage ? ' aria-current="page"' : '') + '>' + p + '</button>'
+            ).join('') +
+            '<button type="button" class="shop-page-btn" data-shop-page="' + (UI.shopPage + 1) + '"' + (UI.shopPage >= totalPages ? ' disabled' : '') + '>Next →</button>'
+          : '<span class="shop-page-summary">Page 1 of 1</span>') +
+      '</div>' +
+      '<label class="shop-page-size">' +
+        '<span>Show</span>' +
+        '<select id="shopPageSizeSelect" aria-label="Products per page">' +
+          '<option value="24"' + (UI.shopPageSize === 24 ? ' selected' : '') + '>24</option>' +
+          '<option value="50"' + (UI.shopPageSize === 50 ? ' selected' : '') + '>50</option>' +
+          '<option value="100"' + (UI.shopPageSize === 100 ? ' selected' : '') + '>100</option>' +
+          '<option value="0"' + (UI.shopPageSize === 0 ? ' selected' : '') + '>All</option>' +
+        '</select>' +
+        '<span>per page</span>' +
+      '</label>';
+
+    pagEl.querySelectorAll('[data-shop-page]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextPage = Number(btn.getAttribute('data-shop-page'));
+        if (!Number.isFinite(nextPage) || nextPage < 1 || nextPage > totalPages) return;
+        UI.shopPage = nextPage;
+        renderShopProducts();
+        const shopEl = document.getElementById('view-shop');
+        if (shopEl) shopEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+
+    const sizeSel = document.getElementById('shopPageSizeSelect');
+    if (sizeSel) {
+      sizeSel.addEventListener('change', () => {
+        const val = Number(sizeSel.value);
+        UI.shopPageSize = [24, 50, 100, 0].includes(val) ? val : 50;
+        sessionStorage.setItem('goorganic-shop-page-size', String(UI.shopPageSize));
+        UI.shopPage = 1;
+        renderShopProducts();
+        const shopEl = document.getElementById('view-shop');
+        if (shopEl) shopEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }
 
   ShopApp._updateWishlistUI();
 }
@@ -4805,6 +4893,7 @@ function bindGlobalEvents() {
     shopSearch.addEventListener('input', () => {
       const val = shopSearch.value;
       ShopApp.filters.search = val.trim();
+      UI.shopPage = 1;
       syncSearchInputs(val);
       syncFilterControlsFromState();
       renderShopProducts();
@@ -4813,6 +4902,7 @@ function bindGlobalEvents() {
   if (shopSearchClear) {
     shopSearchClear.addEventListener('click', () => {
       ShopApp.filters.search = '';
+      UI.shopPage = 1;
       syncSearchInputs('');
       syncFilterControlsFromState();
       renderShopProducts();
@@ -4823,6 +4913,7 @@ function bindGlobalEvents() {
   if (sortSelect) {
     sortSelect.addEventListener('change', () => {
       ShopApp.filters.sort = sortSelect.value;
+      UI.shopPage = 1;
       renderShopProducts();
     });
   }
@@ -4830,6 +4921,20 @@ function bindGlobalEvents() {
   const viewList = document.getElementById('viewList');
   if (viewGrid) viewGrid.addEventListener('click', () => { setShopViewMode('grid'); renderShopProducts(); });
   if (viewList) viewList.addEventListener('click', () => { setShopViewMode('list'); renderShopProducts(); });
+
+  const floatingTopBtn = document.getElementById('floatingTopBtn');
+  if (floatingTopBtn) {
+    const syncTopBtn = () => {
+      const show = window.scrollY >= 320;
+      floatingTopBtn.hidden = !show;
+      floatingTopBtn.classList.toggle('is-visible', show);
+    };
+    window.addEventListener('scroll', syncTopBtn, { passive: true });
+    syncTopBtn();
+    floatingTopBtn.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
 
   // Mobile filter drawer
   const filterMobileBtn = document.getElementById('filterMobileBtn');
