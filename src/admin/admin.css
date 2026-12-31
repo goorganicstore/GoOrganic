@@ -1630,3 +1630,36 @@
   text-align: center;
   font-size: 13px;
 }
+
+.admin-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.admin-pw-wrap input {
+  width: 100%;
+  padding-right: 42px;
+}
+
+.admin-pw-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.admin-pw-toggle:hover {
+  background: #eef5ef;
+  color: var(--forest);
+}

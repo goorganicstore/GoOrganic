@@ -2699,9 +2699,14 @@ export async function mountAdminDashboard(root, user, options = {}) {
             <div class="admin-checkbox-row is-full">
               <label><input type="checkbox" name="isActive" ${!existing || existing.isActive !== false ? 'checked' : ''}> Visible on Storefront</label>
             </div>
-            <div class="is-full" style="display:flex; justify-content:flex-end; gap:10px; margin-top:8px;">
-              <button type="button" class="admin-btn admin-btn-secondary" id="cancelCategoryModal">Cancel</button>
-              <button type="submit" class="admin-btn admin-btn-primary">${existing ? 'Save Changes' : 'Save Category'}</button>
+            <div class="is-full" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px;">
+              <div>
+                ${existing ? `<button type="button" class="admin-btn admin-btn-secondary" id="openCatProdOrderFromEditBtn">Order Products in Category &rarr;</button>` : ''}
+              </div>
+              <div style="display:flex; gap:10px;">
+                <button type="button" class="admin-btn admin-btn-secondary" id="cancelCategoryModal">Cancel</button>
+                <button type="submit" class="admin-btn admin-btn-primary">${existing ? 'Save Changes' : 'Save Category'}</button>
+              </div>
             </div>
           </form>
         </div>
@@ -3653,6 +3658,15 @@ export async function mountAdminDashboard(root, user, options = {}) {
     };
     root.querySelector('#closeCategoryModal')?.addEventListener('click', closeCategoryModal);
     root.querySelector('#cancelCategoryModal')?.addEventListener('click', closeCategoryModal);
+    root.querySelector('#openCatProdOrderFromEditBtn')?.addEventListener('click', () => {
+      const cid = state.editingCategoryId;
+      if (!cid) return;
+      state.categoryModalMode = null;
+      state.editingCategoryId = null;
+      state.orderingCategoryId = cid;
+      state.orderingProductIds = getOrderedProductsForCategory(cid).map((p) => p.id);
+      render();
+    });
     root.querySelector('#categoryModalBackdrop')?.addEventListener('click', (e) => {
       if (e.target.id === 'categoryModalBackdrop') closeCategoryModal();
     });
