@@ -4546,11 +4546,20 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   .help-contact-col,
   .support-tickets-card,
   .contact-info-card,
+  .support-form-card,
   .faq-topic-bar,
   .faq-item {
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
+  }
+
+  .contact-item > div,
+  .contact-item > p,
+  .contact-item a {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .faq-topic-bar {
