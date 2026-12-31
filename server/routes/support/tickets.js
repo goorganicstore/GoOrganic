@@ -69,17 +69,23 @@ export default async function handler(req, res) {
 
     const auth = await authenticateRequest(req);
     let resolvedOrderId = null;
-    let finalMessage = message;
     if (orderId) {
+      if (!auth) {
+        return sendJson(res, 401, { error: 'Please sign in to raise a ticket against an Order ID.' });
+      }
+      const normalizedId = orderId.toUpperCase();
       const matchedOrders = await supabaseRest('orders', {
-        query: { select: 'id', id: `eq.${orderId}` },
+        query: { select: 'id,user_id', id: `eq.${normalizedId}` },
         useSecret: true
       }).catch(() => []);
-      if (Array.isArray(matchedOrders) && matchedOrders[0]?.id) {
-        resolvedOrderId = matchedOrders[0].id;
-      } else {
-        finalMessage = `[Order Ref: ${orderId}]\n\n${message}`.slice(0, 3000);
+      const matched = Array.isArray(matchedOrders) && matchedOrders[0] ? matchedOrders[0] : null;
+      const isAdmin = Boolean(auth.profile && auth.profile.role === 'admin');
+      if (!matched || (!isAdmin && matched.user_id !== auth.user.id)) {
+        return sendJson(res, 400, {
+          error: 'Invalid Order ID. Please enter a valid Order ID from your Orders list.'
+        });
       }
+      resolvedOrderId = matched.id;
     }
 
     const rows = await supabaseRest('support_tickets', {
@@ -90,7 +96,7 @@ export default async function handler(req, res) {
         order_id: resolvedOrderId,
         category,
         subject,
-        message: finalMessage,
+        message,
         contact_email: (auth && auth.user.email) || String(body.email || '').trim().slice(0, 120)
       },
       useSecret: true

@@ -1,5 +1,5 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
-import { validateCreateOrder } from '../../validate.js';
+import { validateCreateOrder, normalizePhone } from '../../validate.js';
 import {
   getSupabaseConfig,
   authenticateRequest,
@@ -39,6 +39,15 @@ export default async function handler(req, res) {
       });
     }
 
+    const normalizedDeliveryAddress = body.deliveryAddress && typeof body.deliveryAddress === 'object'
+      ? {
+          ...body.deliveryAddress,
+          phone: body.deliveryAddress.phone
+            ? (normalizePhone(body.deliveryAddress.phone) || String(body.deliveryAddress.phone).trim())
+            : ''
+        }
+      : {};
+
     const auth = await authenticateRequest(req);
     const orderResult = await supabaseRpc(
       'create_order_atomic',
@@ -49,7 +58,7 @@ export default async function handler(req, res) {
           quantity: item.quantity,
           note: item.note ? String(item.note).slice(0, 300) : ''
         })),
-        p_delivery_address: body.deliveryAddress || {},
+        p_delivery_address: normalizedDeliveryAddress,
         p_payment_method: paymentMethod,
         p_idempotency_key: body.idempotencyKey || null
       },

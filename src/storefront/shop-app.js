@@ -43,6 +43,7 @@ const UI = {
   checkoutCoords: null,
   lastPaymentOutcome: null,
   filtersBuilt: false,
+  priceTouched: false,
   helpBuilt: false,
   activeFaqCat: '',
   helpTicketsLoaded: false,
@@ -105,12 +106,33 @@ function findProduct(id) {
   return ShopApp._findProduct(id) || GOORGANIC_PRODUCTS.find(p => p.id === id);
 }
 
+function getScopedPriceBoundsProducts() {
+  if (typeof ShopApp !== 'undefined' && typeof ShopApp.getFilteredProducts === 'function' && ShopApp.filters) {
+    const f = ShopApp.filters;
+    const prevMin = f.priceMin;
+    const prevMax = f.priceMax;
+    f.priceMin = 0;
+    f.priceMax = Number.MAX_SAFE_INTEGER;
+    try {
+      const scoped = ShopApp.getFilteredProducts();
+      if (scoped && scoped.length) return scoped;
+    } finally {
+      f.priceMin = prevMin;
+      f.priceMax = prevMax;
+    }
+  }
+  return GOORGANIC_PRODUCTS;
+}
+
 function productPriceBounds() {
-  if (!GOORGANIC_PRODUCTS.length) return { min: 0, max: 0 };
-  const prices = GOORGANIC_PRODUCTS.map(p => p.price);
+  const list = getScopedPriceBoundsProducts();
+  if (!list.length) return { min: 0, max: 0 };
+  const prices = list.map(p => Number(p.price) || 0);
+  const rawMin = Math.min(...prices);
+  const rawMax = Math.max(...prices);
   return {
-    min: Math.min(...prices),
-    max: Math.max(...prices)
+    min: Math.floor(rawMin / 10) * 10,
+    max: Math.ceil(rawMax / 10) * 10
   };
 }
 
@@ -433,16 +455,21 @@ function applyNavDataset(el) {
 }
 
 function resetShopFiltersSoft() {
-  const bounds = productPriceBounds();
+  UI.priceTouched = false;
   ShopApp.filters.categories = [];
-  ShopApp.filters.priceMin = bounds.min;
-  ShopApp.filters.priceMax = bounds.max;
+  ShopApp.filters.brands = [];
+  ShopApp.filters.unitTypes = [];
   ShopApp.filters.search = '';
   ShopApp.filters.inStock = false;
   ShopApp.filters.discounted = false;
   ShopApp.filters.isNew = false;
   ShopApp.filters.traditional = false;
+  ShopApp.filters.featured = false;
+  ShopApp.filters.bestseller = false;
   ShopApp.filters.sort = 'default';
+  const bounds = productPriceBounds();
+  ShopApp.filters.priceMin = bounds.min;
+  ShopApp.filters.priceMax = bounds.max;
   syncFilterControlsFromState();
 }
 
@@ -1689,6 +1716,13 @@ function syncFilterControlsFromState() {
 
   const minS = document.getElementById('priceMinSlider');
   const maxS = document.getElementById('priceMaxSlider');
+  if (!UI.priceTouched) {
+    f.priceMin = bounds.min;
+    f.priceMax = bounds.max;
+  } else {
+    f.priceMin = Math.max(bounds.min, Math.min(bounds.max, Number(f.priceMin) || bounds.min));
+    f.priceMax = Math.max(f.priceMin, Math.min(bounds.max, Number(f.priceMax) || bounds.max));
+  }
   if (minS) {
     minS.min = bounds.min;
     minS.max = bounds.max;
@@ -1704,11 +1738,29 @@ function syncFilterControlsFromState() {
   if (minD) minD.textContent = money(f.priceMin);
   if (maxD) maxD.textContent = money(f.priceMax);
 
+  $$('.price-preset-btn[data-price-preset]').forEach(btn => {
+    const raw = btn.getAttribute('data-price-preset') || '';
+    const [a, b] = raw.split('-');
+    const pMin = Math.max(bounds.min, Number(a) || 0);
+    const pMax = b === 'max' ? bounds.max : Math.min(bounds.max, Number(b) || bounds.max);
+    const isActive = UI.priceTouched && f.priceMin === pMin && f.priceMax === pMax;
+    btn.classList.toggle('is-active', isActive);
+  });
+
+  $$('#shopSidebar input[data-brand-filter]').forEach(cb => {
+    cb.checked = (f.brands || []).includes(cb.getAttribute('data-brand-filter'));
+  });
+  $$('#shopSidebar input[data-unit-filter]').forEach(cb => {
+    cb.checked = (f.unitTypes || []).includes(cb.getAttribute('data-unit-filter'));
+  });
+
   const map = {
     filterInStock: 'inStock',
     filterDiscounted: 'discounted',
     filterNew: 'isNew',
-    filterTraditional: 'traditional'
+    filterTraditional: 'traditional',
+    filterFeatured: 'featured',
+    filterBestseller: 'bestseller'
   };
   Object.keys(map).forEach(id => {
     const el = document.getElementById(id);
@@ -1808,10 +1860,14 @@ function readFiltersFromDOM() {
   if (minD) minD.textContent = money(pMin);
   if (maxD) maxD.textContent = money(pMax);
 
+  ShopApp.filters.brands = $$('#shopSidebar input[data-brand-filter]:checked').map(cb => cb.getAttribute('data-brand-filter'));
+  ShopApp.filters.unitTypes = $$('#shopSidebar input[data-unit-filter]:checked').map(cb => cb.getAttribute('data-unit-filter'));
   ShopApp.filters.inStock = !!(document.getElementById('filterInStock') || {}).checked;
   ShopApp.filters.discounted = !!(document.getElementById('filterDiscounted') || {}).checked;
   ShopApp.filters.isNew = !!(document.getElementById('filterNew') || {}).checked;
   ShopApp.filters.traditional = !!(document.getElementById('filterTraditional') || {}).checked;
+  ShopApp.filters.featured = !!(document.getElementById('filterFeatured') || {}).checked;
+  ShopApp.filters.bestseller = !!(document.getElementById('filterBestseller') || {}).checked;
 
   const shopSearch = document.getElementById('shopSearchInput');
   if (shopSearch) ShopApp.filters.search = shopSearch.value.trim();
@@ -1833,7 +1889,24 @@ function renderActiveFilterChips() {
     const cat = GOORGANIC_CATEGORIES.find(c => c.id === id);
     chips.push({ key: 'cat:' + id, label: cat ? cat.name : id });
   });
-  if (f.priceMin > minBound || f.priceMax < maxBound) {
+  const brandLabels = {
+    prakruthivanam: 'Prakruthivanam',
+    'annai-aravindh': 'Annai Aravindh',
+    goorganic: 'GoOrganic Store Packed'
+  };
+  (f.brands || []).forEach(b => {
+    chips.push({ key: 'brand:' + b, label: brandLabels[b] || b });
+  });
+  const unitLabels = {
+    g: 'Grams (g)',
+    kg: 'Kilograms (kg)',
+    liquid: 'Litres / ml',
+    pack: 'Packs & Units'
+  };
+  (f.unitTypes || []).forEach(u => {
+    chips.push({ key: 'unit:' + u, label: unitLabels[u] || u });
+  });
+  if (UI.priceTouched && (f.priceMin > minBound || f.priceMax < maxBound)) {
     chips.push({ key: 'price', label: money(f.priceMin) + ' – ' + money(f.priceMax) });
   }
   if (f.search) chips.push({ key: 'search', label: '“' + f.search + '”' });
@@ -1841,6 +1914,8 @@ function renderActiveFilterChips() {
   if (f.discounted) chips.push({ key: 'discounted', label: 'On offer' });
   if (f.isNew) chips.push({ key: 'isNew', label: 'New' });
   if (f.traditional) chips.push({ key: 'traditional', label: 'Traditional' });
+  if (f.featured) chips.push({ key: 'featured', label: 'Featured' });
+  if (f.bestseller) chips.push({ key: 'bestseller', label: 'Bestseller' });
 
   if (!chips.length) {
     wrap.hidden = true;
@@ -1866,7 +1941,14 @@ function clearChip(key) {
   if (key.startsWith('cat:')) {
     const id = key.slice(4);
     f.categories = f.categories.filter(c => c !== id);
+  } else if (key.startsWith('brand:')) {
+    const b = key.slice(6);
+    f.brands = (f.brands || []).filter(x => x !== b);
+  } else if (key.startsWith('unit:')) {
+    const u = key.slice(5);
+    f.unitTypes = (f.unitTypes || []).filter(x => x !== u);
   } else if (key === 'price') {
+    UI.priceTouched = false;
     f.priceMin = minBound;
     f.priceMax = maxBound;
   } else if (key === 'search') {
@@ -1875,6 +1957,8 @@ function clearChip(key) {
   else if (key === 'discounted') f.discounted = false;
   else if (key === 'isNew') f.isNew = false;
   else if (key === 'traditional') f.traditional = false;
+  else if (key === 'featured') f.featured = false;
+  else if (key === 'bestseller') f.bestseller = false;
 
   syncFilterControlsFromState();
   renderShopProducts();
@@ -1948,6 +2032,15 @@ function syncDrawerFilterMirrors() {
     : null;
   if (!cloneSource) return;
 
+  const f = ShopApp.filters;
+  const bounds = productPriceBounds();
+  const presets = [
+    { val: '0-100', label: 'Under ₹100', min: Math.max(bounds.min, 0), max: Math.min(bounds.max, 100) },
+    { val: '100-250', label: '₹100 – ₹250', min: Math.max(bounds.min, 100), max: Math.min(bounds.max, 250) },
+    { val: '250-500', label: '₹250 – ₹500', min: Math.max(bounds.min, 250), max: Math.min(bounds.max, 500) },
+    { val: '500-max', label: '₹500+', min: Math.max(bounds.min, 500), max: bounds.max }
+  ];
+
   body.innerHTML =
     '<div class="drawer-filters-mirror">' +
       '<div class="filter-group">' +
@@ -1958,7 +2051,7 @@ function syncDrawerFilterMirrors() {
             ? getOrderedCategories().map(c => (
                 '<label class="filter-checkbox' + (c.parentId ? ' is-subcat' : '') + '">' +
                   '<input type="checkbox" data-cat-id="' + esc(c.id) + '"' +
-                    (ShopApp.filters.categories.includes(c.id) ? ' checked' : '') + '> ' +
+                    (f.categories.includes(c.id) ? ' checked' : '') + '> ' +
                   '<span>' + (c.parentId ? '↳ ' : '') + esc(c.name) + '</span>' +
                 '</label>'
               )).join('')
@@ -1966,11 +2059,34 @@ function syncDrawerFilterMirrors() {
         '</div>' +
       '</div>' +
       '<div class="filter-group">' +
+        '<h4>Quick Price Range</h4>' +
+        '<div class="price-presets-row">' +
+          presets.map(p => (
+            '<button type="button" class="price-preset-btn' + (UI.priceTouched && f.priceMin === p.min && f.priceMax === p.max ? ' is-active' : '') + '" data-drawer-preset="' + p.val + '">' + p.label + '</button>'
+          )).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="filter-group">' +
+        '<h4>Brand &amp; Collection</h4>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-brand="prakruthivanam"' + ((f.brands || []).includes('prakruthivanam') ? ' checked' : '') + '> <span>Prakruthivanam</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-brand="annai-aravindh"' + ((f.brands || []).includes('annai-aravindh') ? ' checked' : '') + '> <span>Annai Aravindh</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-brand="goorganic"' + ((f.brands || []).includes('goorganic') ? ' checked' : '') + '> <span>GoOrganic Store Packed</span></label>' +
+      '</div>' +
+      '<div class="filter-group">' +
+        '<h4>Pack Size</h4>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-unit="g"' + ((f.unitTypes || []).includes('g') ? ' checked' : '') + '> <span>Grams (g)</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-unit="kg"' + ((f.unitTypes || []).includes('kg') ? ' checked' : '') + '> <span>Kilograms (kg)</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-unit="liquid"' + ((f.unitTypes || []).includes('liquid') ? ' checked' : '') + '> <span>Litres / ml</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-unit="pack"' + ((f.unitTypes || []).includes('pack') ? ' checked' : '') + '> <span>Packs &amp; Units</span></label>' +
+      '</div>' +
+      '<div class="filter-group">' +
         '<h4>Availability &amp; tags</h4>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="inStock"' + (ShopApp.filters.inStock ? ' checked' : '') + '> <span>In Stock Only</span></label>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="discounted"' + (ShopApp.filters.discounted ? ' checked' : '') + '> <span>On Offer</span></label>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="isNew"' + (ShopApp.filters.isNew ? ' checked' : '') + '> <span>New Arrivals</span></label>' +
-        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="traditional"' + (ShopApp.filters.traditional ? ' checked' : '') + '> <span>Traditional Picks</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="inStock"' + (f.inStock ? ' checked' : '') + '> <span>In Stock Only</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="discounted"' + (f.discounted ? ' checked' : '') + '> <span>On Offer</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="featured"' + (f.featured ? ' checked' : '') + '> <span>Featured Picks</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="bestseller"' + (f.bestseller ? ' checked' : '') + '> <span>Bestsellers</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="isNew"' + (f.isNew ? ' checked' : '') + '> <span>New Arrivals</span></label>' +
+        '<label class="filter-checkbox"><input type="checkbox" data-drawer-flag="traditional"' + (f.traditional ? ' checked' : '') + '> <span>Traditional Picks</span></label>' +
       '</div>' +
       '<div class="drawer-actions">' +
         '<button type="button" class="btn-primary full-width" id="drawerApplyFilters">Apply Filters</button>' +
@@ -2782,6 +2898,21 @@ function askInPageConfirm({
   });
 }
 
+function normalizeIndianMobileLocal(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return null;
+  let ten = '';
+  if (/^(?:91)?([6-9]\d{9})$/.test(digits)) {
+    ten = digits.slice(-10);
+  } else if (/^0([6-9]\d{9})$/.test(digits)) {
+    ten = digits.slice(-10);
+  } else {
+    return null;
+  }
+  if (/^([6-9])\1{9}$/.test(ten)) return null;
+  return '+91' + ten;
+}
+
 async function placeOrder(formData) {
   const items = Object.entries(ShopApp.cart).map(([productId, qty]) => {
     const p = findProduct(productId);
@@ -2800,7 +2931,14 @@ async function placeOrder(formData) {
 
   const safeName = String(formData.name || '').trim().slice(0, 80);
   const safeAddress = String(formData.address || '').trim().slice(0, 160);
-  const safePhone = String(formData.phone || '').replace(/[^\d+ -]/g, '').slice(0, 15);
+  const normalizedPhone = normalizeIndianMobileLocal(formData.phone);
+  if (!normalizedPhone) {
+    showToast('Please enter a valid 10-digit Indian mobile number (starting with 6–9).', 'error');
+    const phoneEl = document.getElementById('coPhone');
+    if (phoneEl) phoneEl.focus();
+    return;
+  }
+  const safePhone = normalizedPhone;
   const safeEmail = String(formData.email || '').trim().slice(0, 100);
   const pinMatch = safeAddress.match(/\b([1-9][0-9]{5})\b/);
   const paymentMethod = formData.payment === 'cod' ? 'cod' : 'upi';
@@ -2900,6 +3038,8 @@ async function placeOrder(formData) {
 
     ShopApp.cart = {};
     ShopApp.saveCart();
+    renderCart();
+    if (ShopApp.activeView === 'shop') renderShopProducts();
     await backend.clearCartDb().catch(() => {});
 
     closeCheckoutModal();
@@ -2930,6 +3070,8 @@ async function placeOrder(formData) {
         if (checked.paymentStatus === 'paid') {
           ShopApp.cart = {};
           ShopApp.saveCart();
+          renderCart();
+          if (ShopApp.activeView === 'shop') renderShopProducts();
           await backend.clearCartDb().catch(() => {});
           closeCheckoutModal();
           renderPaymentOutcome({
@@ -3521,6 +3663,12 @@ function renderHelp(filterQ) {
         '</section>'
       : '');
 
+  const dl = document.getElementById('supportOrderSuggestions');
+  if (dl) {
+    const orders = getCustomerOrders();
+    dl.innerHTML = orders.map(o => '<option value="' + esc(o.id) + '">' + esc(o.status) + ' · ' + esc(formatOrderDateIN(o.date)) + '</option>').join('');
+  }
+
   UI.helpBuilt = true;
   if (!UI.helpTicketsLoaded) {
     UI.helpTicketsLoaded = true;
@@ -3718,7 +3866,7 @@ function renderProfileSection(section) {
       '<form id="profilePersonalForm" class="profile-form">' +
         '<label>Full name <input id="pfName" value="' + esc(user.name || user.fullName || '') + '" required></label>' +
         '<label>Email <input id="pfEmail" type="email" value="' + esc(user.email || '') + '" required></label>' +
-        '<label>Phone <input id="pfPhone" value="' + esc(user.phone || user.mobile || '') + '"></label>' +
+        '<label>Phone <input id="pfPhone" type="tel" inputmode="numeric" maxlength="16" required placeholder="Enter your phone number" value="' + esc(user.phone || user.mobile || '') + '"></label>' +
         '<button type="submit" class="btn-primary">Save changes</button>' +
       '</form>';
     return;
@@ -3745,7 +3893,7 @@ function renderProfileSection(section) {
       (savedList.length < 2
         ? '<form id="addressForm" class="profile-form">' +
             '<label>Label <input id="addrLabel" placeholder="Home or Work" required></label>' +
-            '<label>Mobile Number <input id="addrPhone" type="tel" value="' + esc(defaultPhone) + '" placeholder="Enter your phone number" required></label>' +
+            '<label>Mobile Number <input id="addrPhone" type="tel" inputmode="numeric" maxlength="16" value="' + esc(defaultPhone) + '" placeholder="Enter your phone number" required></label>' +
             '<div class="gps-locate-row">' +
               '<span>Street Address</span>' +
               '<button type="button" class="gps-locate-btn" id="addrUseGpsBtn">' +
@@ -4488,14 +4636,44 @@ function bindGlobalEvents() {
   ['priceMinSlider', 'priceMaxSlider'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('input', () => {
+      UI.priceTouched = true;
       readFiltersFromDOM();
+      syncFilterControlsFromState();
       renderShopProducts();
     });
   });
-  ['filterInStock', 'filterDiscounted', 'filterNew', 'filterTraditional'].forEach(id => {
+  $$('#shopSidebar .price-preset-btn[data-price-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const raw = btn.getAttribute('data-price-preset') || '';
+      const [a, b] = raw.split('-');
+      const bounds = productPriceBounds();
+      const pMin = Math.max(bounds.min, Number(a) || 0);
+      const pMax = b === 'max' ? bounds.max : Math.min(bounds.max, Number(b) || bounds.max);
+      if (UI.priceTouched && ShopApp.filters.priceMin === pMin && ShopApp.filters.priceMax === pMax) {
+        UI.priceTouched = false;
+        ShopApp.filters.priceMin = bounds.min;
+        ShopApp.filters.priceMax = bounds.max;
+      } else {
+        UI.priceTouched = true;
+        ShopApp.filters.priceMin = pMin;
+        ShopApp.filters.priceMax = Math.max(pMin, pMax);
+      }
+      syncFilterControlsFromState();
+      renderShopProducts();
+    });
+  });
+  $$('#shopSidebar input[data-brand-filter], #shopSidebar input[data-unit-filter]').forEach(el => {
+    el.addEventListener('change', () => {
+      readFiltersFromDOM();
+      syncFilterControlsFromState();
+      renderShopProducts();
+    });
+  });
+  ['filterInStock', 'filterDiscounted', 'filterNew', 'filterTraditional', 'filterFeatured', 'filterBestseller'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', () => {
       readFiltersFromDOM();
+      syncFilterControlsFromState();
       renderShopProducts();
     });
   });
@@ -4509,6 +4687,7 @@ function bindGlobalEvents() {
       const val = shopSearch.value;
       ShopApp.filters.search = val.trim();
       syncSearchInputs(val);
+      syncFilterControlsFromState();
       renderShopProducts();
     });
   }
@@ -4516,6 +4695,7 @@ function bindGlobalEvents() {
     shopSearchClear.addEventListener('click', () => {
       ShopApp.filters.search = '';
       syncSearchInputs('');
+      syncFilterControlsFromState();
       renderShopProducts();
       if (shopSearch) shopSearch.focus();
     });
@@ -4543,9 +4723,32 @@ function bindGlobalEvents() {
   const filterDrawerBody = document.getElementById('filterDrawerBody');
   if (filterDrawerBody) {
     filterDrawerBody.addEventListener('click', e => {
+      const presetBtn = e.target.closest && e.target.closest('[data-drawer-preset]');
+      if (presetBtn) {
+        const raw = presetBtn.getAttribute('data-drawer-preset') || '';
+        const [a, b] = raw.split('-');
+        const bounds = productPriceBounds();
+        const pMin = Math.max(bounds.min, Number(a) || 0);
+        const pMax = b === 'max' ? bounds.max : Math.min(bounds.max, Number(b) || bounds.max);
+        if (UI.priceTouched && ShopApp.filters.priceMin === pMin && ShopApp.filters.priceMax === pMax) {
+          UI.priceTouched = false;
+          ShopApp.filters.priceMin = bounds.min;
+          ShopApp.filters.priceMax = bounds.max;
+          presetBtn.classList.remove('is-active');
+        } else {
+          UI.priceTouched = true;
+          ShopApp.filters.priceMin = pMin;
+          ShopApp.filters.priceMax = Math.max(pMin, pMax);
+          $$('#filterDrawerBody [data-drawer-preset]').forEach(bEl => bEl.classList.remove('is-active'));
+          presetBtn.classList.add('is-active');
+        }
+        return;
+      }
       if (e.target.id === 'drawerApplyFilters') {
         const cats = $$('#drawerCategoryList input[data-cat-id]:checked').map(cb => cb.getAttribute('data-cat-id'));
         ShopApp.filters.categories = cats;
+        ShopApp.filters.brands = $$('#filterDrawerBody input[data-drawer-brand]:checked').map(cb => cb.getAttribute('data-drawer-brand'));
+        ShopApp.filters.unitTypes = $$('#filterDrawerBody input[data-drawer-unit]:checked').map(cb => cb.getAttribute('data-drawer-unit'));
         $$('#filterDrawerBody [data-drawer-flag]').forEach(cb => {
           ShopApp.filters[cb.getAttribute('data-drawer-flag')] = cb.checked;
         });
@@ -4846,10 +5049,20 @@ function bindGlobalEvents() {
         submitBtn.textContent = 'Sending…';
       }
       try {
+        const rawOrderId = ((document.getElementById('supportOrderId') || {}).value || '').trim();
+        let validatedOrderId = null;
+        if (rawOrderId) {
+          const orders = getCustomerOrders();
+          const match = orders.find(o => String(o.id || '').toUpperCase() === rawOrderId.toUpperCase());
+          if (!match) {
+            throw new Error('Invalid Order ID. Please enter a valid Order ID from your Orders list.');
+          }
+          validatedOrderId = match.id;
+        }
         const backend = await whenBackendReady();
         const res = await backend.submitSupportTicket({
           category: (document.getElementById('issueCategory') || {}).value || 'Other',
-          orderId: ((document.getElementById('supportOrderId') || {}).value || '').trim() || null,
+          orderId: validatedOrderId,
           subject: ((document.getElementById('supportSubject') || {}).value || '').trim(),
           message: ((document.getElementById('supportMessage') || {}).value || '').trim(),
           email: (ShopApp.currentUser && ShopApp.currentUser.email) || ''

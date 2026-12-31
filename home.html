@@ -371,7 +371,42 @@
                 </div>
                 <input type="range" id="priceMinSlider" min="0" max="2000" value="0" step="10" class="price-slider" aria-label="Minimum price">
                 <input type="range" id="priceMaxSlider" min="0" max="2000" value="2000" step="10" class="price-slider" aria-label="Maximum price">
+                <div class="price-presets-row" id="pricePresetsRow">
+                  <button type="button" class="price-preset-btn" data-price-preset="0-100">Under ₹100</button>
+                  <button type="button" class="price-preset-btn" data-price-preset="100-250">₹100–₹250</button>
+                  <button type="button" class="price-preset-btn" data-price-preset="250-500">₹250–₹500</button>
+                  <button type="button" class="price-preset-btn" data-price-preset="500-max">₹500+</button>
+                </div>
               </div>
+            </div>
+            <!-- Brand / Collection -->
+            <div class="filter-section">
+              <h4 class="filter-title">Brand &amp; Collection</h4>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" data-brand-filter="prakruthivanam"> Prakruthivanam
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" data-brand-filter="annai-aravindh"> Annai Aravindh
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" data-brand-filter="goorganic"> GoOrganic Store Packed
+              </label>
+            </div>
+            <!-- Pack Size / Unit -->
+            <div class="filter-section">
+              <h4 class="filter-title">Pack Size</h4>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" data-unit-filter="g"> Grams (g)
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" data-unit-filter="kg"> Kilograms (kg)
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" data-unit-filter="liquid"> Litres / ml
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" data-unit-filter="pack"> Pieces / Packs
+              </label>
             </div>
             <!-- Availability & Other Filters -->
             <div class="filter-section">
@@ -387,6 +422,12 @@
               </label>
               <label class="filter-checkbox-label">
                 <input type="checkbox" id="filterTraditional"> Traditional Picks
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" id="filterFeatured"> Featured
+              </label>
+              <label class="filter-checkbox-label">
+                <input type="checkbox" id="filterBestseller"> Bestsellers
               </label>
             </div>
           </aside>
@@ -406,6 +447,8 @@
                   <option value="default">Sort: Default</option>
                   <option value="price-asc">Price: Low to High</option>
                   <option value="price-desc">Price: High to Low</option>
+                  <option value="discount-desc">Discount: High to Low</option>
+                  <option value="name-asc">Name: A to Z</option>
                   <option value="new">New Arrivals</option>
                 </select>
                 <div class="view-toggle" role="group" aria-label="View mode">
@@ -630,7 +673,8 @@
                   </select>
                 </label>
                 <label>Order ID (if applicable)
-                  <input type="text" id="supportOrderId" placeholder="Order ID">
+                  <input type="text" id="supportOrderId" list="supportOrderSuggestions" placeholder="Enter valid Order ID (e.g. GO-...)">
+                  <datalist id="supportOrderSuggestions"></datalist>
                 </label>
                 <label>Subject
                   <input type="text" id="supportSubject" required placeholder="Brief description of your issue">
@@ -736,7 +780,7 @@
         <form id="checkoutForm">
           <div class="co-order-summary" id="coOrderSummary"></div>
           <label>Full Name <input id="coName" required maxlength="80" placeholder="Enter your full name"></label>
-          <label>Mobile Number <input id="coPhone" type="tel" required placeholder="Enter your phone number"></label>
+          <label>Mobile Number <input id="coPhone" type="tel" inputmode="numeric" maxlength="16" autocomplete="tel" required placeholder="Enter your phone number" title="Enter a valid 10-digit Indian mobile number starting with 6–9"></label>
           <label>Email <input id="coEmail" type="email" required maxlength="100" placeholder="Enter your email"></label>
           <div class="co-saved-addresses" id="coSavedAddresses" hidden></div>
           <div class="gps-locate-row">
@@ -976,11 +1020,7 @@
           <h4 class="col-title">Store Hours</h4>
           <div class="hours-card">
             <div class="hours-row">
-              <span class="day">Monday – Saturday</span>
-              <span class="time">9:30 AM – 9:00 PM</span>
-            </div>
-            <div class="hours-row">
-              <span class="day">Sunday</span>
+              <span class="day">Monday – Sunday (Daily)</span>
               <span class="time">9:30 AM – 9:00 PM</span>
             </div>
             <div class="hours-badge">

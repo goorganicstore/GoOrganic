@@ -748,16 +748,30 @@ export async function fetchPublicCatalog() {
 export function normalizeIndianPhone(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
   if (!digits) return null;
+  let ten = '';
   if (/^(?:91)?([6-9]\d{9})$/.test(digits)) {
-    return `+91${digits.slice(-10)}`;
+    ten = digits.slice(-10);
+  } else if (/^0([6-9]\d{9})$/.test(digits)) {
+    ten = digits.slice(-10);
+  } else {
+    return null;
   }
-  if (/^0([6-9]\d{9})$/.test(digits)) {
-    return `+91${digits.slice(-10)}`;
-  }
-  return null;
+  if (/^([6-9])\1{9}$/.test(ten)) return null;
+  return `+91${ten}`;
 }
 
 export async function updateOwnProfile({ name, phone }) {
+  if (phone != null) {
+    const trimmedPhone = String(phone).trim();
+    if (!trimmedPhone) {
+      throw new Error('Mobile number is required. Please enter a valid 10-digit Indian mobile number.');
+    }
+    const normalized = normalizeIndianPhone(trimmedPhone);
+    if (!normalized) {
+      throw new Error('Please enter a valid 10-digit Indian mobile number (starting with 6–9).');
+    }
+    phone = normalized;
+  }
   if (isDevUserActive()) {
     const raw = localStorage.getItem(USER_KEY);
     const current = raw ? JSON.parse(raw) : { id: 'dev-local-user', email: 'dev@localhost', role: 'customer', isDev: true };
@@ -820,7 +834,13 @@ export async function createAddress(addr) {
   if (existing.length >= 2) {
     throw new Error('You can save up to 2 addresses. Remove one first to add a new address.');
   }
-  const normalizedPhone = addr.phone ? (normalizeIndianPhone(addr.phone) || String(addr.phone).trim()) : '';
+  if (!addr.phone || !String(addr.phone).trim()) {
+    throw new Error('Mobile number is required for delivery address.');
+  }
+  const normalizedPhone = normalizeIndianPhone(addr.phone);
+  if (!normalizedPhone) {
+    throw new Error('Please enter a valid 10-digit Indian mobile number (starting with 6–9).');
+  }
   const rows = await supaRest('addresses', {
     method: 'POST',
     prefer: 'return=representation',
@@ -841,7 +861,13 @@ export async function createAddress(addr) {
 }
 
 export async function updateAddress(id, addr) {
-  const normalizedPhone = addr.phone ? (normalizeIndianPhone(addr.phone) || String(addr.phone).trim()) : '';
+  if (!addr.phone || !String(addr.phone).trim()) {
+    throw new Error('Mobile number is required for delivery address.');
+  }
+  const normalizedPhone = normalizeIndianPhone(addr.phone);
+  if (!normalizedPhone) {
+    throw new Error('Please enter a valid 10-digit Indian mobile number (starting with 6–9).');
+  }
   const rows = await supaRest('addresses', {
     method: 'PATCH',
     query: { id: `eq.${id}` },

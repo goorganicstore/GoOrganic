@@ -5395,6 +5395,51 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   accent-color: #089048;
 }
 
+.price-presets-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.price-preset-btn {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #DCE8DF;
+  background: #FBF9F4;
+  color: #21372A;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.price-preset-btn:hover {
+  border-color: #089048;
+  background: #EEF7F1;
+  color: #089048;
+}
+
+.price-preset-btn.is-active {
+  background: #089048;
+  border-color: #089048;
+  color: #fff;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .price-presets-row {
+    gap: 8px;
+  }
+
+  .price-preset-btn {
+    min-height: 38px;
+    font-size: 0.82rem;
+  }
+}
+
 .filter-chip,
 .active-filters .filter-chip {
   display: inline-flex;

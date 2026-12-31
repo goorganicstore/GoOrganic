@@ -92,15 +92,19 @@ const ShopApp = {
   /** Active filter / sort state used by getFilteredProducts(). */
   filters: {
     categories: [],     // array of categoryId strings; empty = all
+    brands: [],         // 'prakruthivanam' | 'annai-aravindh' | 'goorganic'
+    unitTypes: [],      // 'g' | 'kg' | 'liquid' | 'pack'
     priceMin: 0,
     priceMax: 0,
-    sort: 'default',    // 'default' | 'price-asc' | 'price-desc' | 'name-asc' | 'newest' | 'new'
+    sort: 'default',    // 'default' | 'price-asc' | 'price-desc' | 'discount-desc' | 'name-asc' | 'newest' | 'new'
     view: 'grid',       // 'grid' | 'list'
     search: '',         // free-text search query
     inStock: false,
     discounted: false,
     isNew: false,
-    traditional: false
+    traditional: false,
+    featured: false,
+    bestseller: false
   },
 
   /** Currently visible SPA view id. */
@@ -384,6 +388,36 @@ const ShopApp = {
     if (f.discounted) results = results.filter(p => p.originalPrice && p.originalPrice > p.price);
     if (f.isNew) results = results.filter(p => p.isNew);
     if (f.traditional) results = results.filter(p => p.isTraditional);
+    if (f.featured) results = results.filter(p => p.isFeatured);
+    if (f.bestseller) results = results.filter(p => p.isBestseller);
+
+    if (f.brands && f.brands.length > 0) {
+      results = results.filter(p => {
+        const tag = String(p.tag || '').toLowerCase();
+        const cat = String(p.categoryId || '').toLowerCase();
+        const name = String(p.name || '').toLowerCase();
+        const isPrakruthivanam = tag.includes('prakruthivanam') || cat.includes('prakruthivanam') || name.includes('prakruthivanam');
+        const isAnnai = tag.includes('annaiaravindh') || cat.includes('annai-aravindh') || name.includes('annai aravindh');
+        const brandKey = isPrakruthivanam ? 'prakruthivanam' : (isAnnai ? 'annai-aravindh' : 'goorganic');
+        return f.brands.includes(brandKey);
+      });
+    }
+
+    if (f.unitTypes && f.unitTypes.length > 0) {
+      results = results.filter(p => {
+        const u = String(p.unit || '').toLowerCase();
+        const isKg = /\bkg\b/.test(u);
+        const isG = !isKg && /\d+\s*(?:g|gm|gms)\b/.test(u);
+        const isLiquid = /\b(?:ml|l|ltr|litre|liter)\b/.test(u);
+        const isPack = !isKg && !isG && !isLiquid;
+        return (
+          (f.unitTypes.includes('g') && isG) ||
+          (f.unitTypes.includes('kg') && isKg) ||
+          (f.unitTypes.includes('liquid') && isLiquid) ||
+          (f.unitTypes.includes('pack') && isPack)
+        );
+      });
+    }
 
     // Sorting (keep search relevance ranking when sort is default)
     switch (f.sort) {
@@ -392,6 +426,13 @@ const ShopApp = {
         break;
       case 'price-desc':
         results.sort((a, b) => b.price - a.price);
+        break;
+      case 'discount-desc':
+        results.sort((a, b) => {
+          const pctA = a.originalPrice && a.originalPrice > a.price ? (a.originalPrice - a.price) / a.originalPrice : 0;
+          const pctB = b.originalPrice && b.originalPrice > b.price ? (b.originalPrice - b.price) / b.originalPrice : 0;
+          return pctB - pctA;
+        });
         break;
       case 'name-asc':
         results.sort((a, b) => a.name.localeCompare(b.name));

@@ -45,6 +45,9 @@ export function validateCreateOrder(body) {
 
   if (body.deliveryAddress != null) {
     errors.push(...validateAddress(body.deliveryAddress, 'deliveryAddress'));
+    if (body.deliveryAddress && typeof body.deliveryAddress === 'object' && !body.deliveryAddress.phone) {
+      errors.push('deliveryAddress.phone is required');
+    }
   }
 
   return errors;
@@ -70,8 +73,10 @@ export function validateAddress(address, label) {
   if (address.pincode != null && (typeof address.pincode !== 'string' || !PINCODE.test(address.pincode))) {
     errors.push(`${label}.pincode must be a 6-digit Indian pincode`);
   }
-  if (address.phone != null && (typeof address.phone !== 'string' || address.phone.length > 16)) {
-    errors.push(`${label}.phone is invalid`);
+  if (address.phone != null) {
+    if (typeof address.phone !== 'string' || address.phone.length > 20 || !isValidIndianMobile(address.phone)) {
+      errors.push(`${label}.phone must be a valid 10-digit Indian mobile number (starting with 6–9)`);
+    }
   }
   return errors;
 }
@@ -93,18 +98,34 @@ export function validatePorterQuote(body) {
   return errors;
 }
 
+export function isValidIndianMobile(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return false;
+  let ten = '';
+  if (/^(?:91)?([6-9]\d{9})$/.test(digits)) {
+    ten = digits.slice(-10);
+  } else if (/^0([6-9]\d{9})$/.test(digits)) {
+    ten = digits.slice(-10);
+  } else {
+    return false;
+  }
+  return !/^([6-9])\1{9}$/.test(ten);
+}
+
 /**
- * @param {unknown} body
- * @returns {string[]}
+ * @param {unknown} raw
+ * @returns {string|null}
  */
 export function normalizePhone(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
   if (!digits) return null;
   if (/^(?:91)?([6-9]\d{9})$/.test(digits)) {
-    return `+91${digits.slice(-10)}`;
+    const ten = digits.slice(-10);
+    return /^([6-9])\1{9}$/.test(ten) ? null : `+91${ten}`;
   }
   if (/^0([6-9]\d{9})$/.test(digits)) {
-    return `+91${digits.slice(-10)}`;
+    const ten = digits.slice(-10);
+    return /^([6-9])\1{9}$/.test(ten) ? null : `+91${ten}`;
   }
   const trimmed = String(raw || '').trim();
   if (trimmed.startsWith('+') && digits.length >= 8 && digits.length <= 15) {

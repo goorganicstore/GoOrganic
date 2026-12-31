@@ -3,6 +3,7 @@ import { createPaymentOrder, openRazorpayCheckout } from './payment-service.js';
 import {
   requestCurrentGpsAddress,
   fetchPublicCatalog,
+  normalizeIndianPhone,
   fetchOwnProfile,
   updateOwnProfile,
   fetchAddresses,
@@ -256,7 +257,12 @@ export async function mountCheckoutPage(root) {
     const data = new FormData(form);
     const name = sanitizeLine(data.get('name'), 80);
     const email = sanitizeLine(data.get('email'), 120);
-    const phone = sanitizePhone(data.get('phone'));
+    const rawPhone = sanitizePhone(data.get('phone'));
+    const phone = normalizeIndianPhone(rawPhone);
+    if (!phone) {
+      result.textContent = 'Please enter a valid 10-digit Indian mobile number (starting with 6–9).';
+      return;
+    }
     const paymentMethod = String(data.get('paymentMethod') || 'razorpay');
 
     submitBtn.disabled = true;
