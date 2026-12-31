@@ -7695,9 +7695,41 @@ body.shop-app-page {
     font-size: 0.68rem;
   }
 
+  .category-carousel-wrap,
+  .product-carousel-wrap {
+    position: relative;
+  }
+
   .cat-nav-btn,
   .prod-nav-btn {
-    display: none;
+    position: absolute;
+    top: 42%;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    margin: 0;
+    z-index: 4;
+    box-shadow: 0 3px 12px rgba(8, 144, 72, 0.22);
+  }
+
+  .cat-nav-btn:hover,
+  .prod-nav-btn:hover {
+    transform: translateY(-50%) scale(1.06);
+  }
+
+  .cat-nav-btn:active,
+  .prod-nav-btn:active {
+    transform: translateY(-50%) scale(0.94);
+  }
+
+  .cat-nav-prev,
+  .prod-nav-prev {
+    left: 4px;
+  }
+
+  .cat-nav-next,
+  .prod-nav-next {
+    right: 4px;
   }
 
   .product-track {
