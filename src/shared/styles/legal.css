@@ -218,6 +218,60 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  .site-header {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px 14px;
+    gap: 8px 10px;
+  }
+
+  .site-header .brand {
+    flex: 0 0 auto;
+  }
+
+  .site-header .header-actions {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .site-header .shop-cta {
+    padding: 8px 14px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .site-header nav {
+    order: 3;
+    width: 100%;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 14px;
+    padding-top: 6px;
+    border-top: 1px solid #edf0e6;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .site-header nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .site-header nav .nav-link {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 13px;
+    padding: 4px 0;
+  }
+}
+
 @media (max-width: 640px) {
   .legal-hero {
     padding: 32px 16px 28px;
