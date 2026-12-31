@@ -33,8 +33,10 @@ const UI = {
   shopViewMode: sessionStorage.getItem(STORAGE.shopView) || 'grid',
   shopPage: 1,
   shopPageSize: (() => {
-    const raw = Number(sessionStorage.getItem('goorganic-shop-page-size'));
-    return [24, 50, 100, 0].includes(raw) ? raw : 50;
+    const stored = sessionStorage.getItem('goorganic-shop-page-size');
+    if (stored === null || stored === '') return 24;
+    const raw = Number(stored);
+    return [24, 50, 100, 0].includes(raw) ? raw : 24;
   })(),
   profileSection: 'personal',
   currentCategoryId: null,
@@ -2097,7 +2099,7 @@ function renderShopProducts() {
     if (sizeSel) {
       sizeSel.addEventListener('change', () => {
         const val = Number(sizeSel.value);
-        UI.shopPageSize = [24, 50, 100, 0].includes(val) ? val : 50;
+        UI.shopPageSize = [24, 50, 100, 0].includes(val) ? val : 24;
         sessionStorage.setItem('goorganic-shop-page-size', String(UI.shopPageSize));
         UI.shopPage = 1;
         renderShopProducts();
