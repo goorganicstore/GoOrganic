@@ -95,7 +95,7 @@ export const DEFAULT_SITE_CONFIG = {
   brand: {
     name: 'goorganic',
     tagline: 'Goodness, grown naturally',
-    indexTitle: 'GoOrganic — Goodness, grown naturally',
+    indexTitle: 'GoOrganic',
     homeTitle: 'GoOrganic',
     footerSubtitle: 'STORE'
   },

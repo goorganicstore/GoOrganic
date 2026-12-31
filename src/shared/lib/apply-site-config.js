@@ -82,9 +82,10 @@ export function applySiteConfig(config) {
   // 3. Brand & page titles
   const isHomePage = Boolean(document.getElementById('appHeader'));
   if (config.brand) {
-    document.title = isHomePage
+    const rawTitle = isHomePage
       ? (config.brand.homeTitle || document.title)
       : (config.brand.indexTitle || document.title);
+    document.title = String(rawTitle || 'GoOrganic').replace(/\s*[—–-]\s*Goodness,?\s*grown.*$/i, '').trim() || 'GoOrganic';
 
     document.querySelectorAll('.brand-name').forEach((el) => {
       const small = el.querySelector('small');
