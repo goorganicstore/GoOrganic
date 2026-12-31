@@ -2162,6 +2162,99 @@ function renderShop() {
    10. PRODUCT DETAIL PAGE (#view-product)
    ============================================================ */
 
+function openImageZoomModal(src, alt) {
+  if (!src) return;
+  const existing = document.getElementById('imgZoomOverlay');
+  if (existing) existing.remove();
+
+  let scale = 1;
+  const MIN_SCALE = 1;
+  const MAX_SCALE = 3;
+
+  const ov = document.createElement('div');
+  ov.id = 'imgZoomOverlay';
+  ov.className = 'img-zoom-overlay';
+  ov.setAttribute('role', 'dialog');
+  ov.setAttribute('aria-modal', 'true');
+  ov.setAttribute('aria-label', alt ? ('Zoomed image: ' + alt) : 'Zoomed product image');
+
+  ov.innerHTML =
+    '<div class="img-zoom-toolbar">' +
+      '<span class="img-zoom-title">' + esc(alt || 'Product Image') + '</span>' +
+      '<div class="img-zoom-controls">' +
+        '<button type="button" class="img-zoom-btn" data-zoom-act="out" aria-label="Zoom out">−</button>' +
+        '<span class="img-zoom-pct" id="imgZoomPct">100%</span>' +
+        '<button type="button" class="img-zoom-btn" data-zoom-act="in" aria-label="Zoom in">+</button>' +
+        '<button type="button" class="img-zoom-btn img-zoom-reset" data-zoom-act="reset">Reset</button>' +
+        '<button type="button" class="img-zoom-close" data-zoom-act="close" aria-label="Close zoom">&times;</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="img-zoom-stage" id="imgZoomStage">' +
+      '<img class="img-zoom-img" id="imgZoomImg" src="' + esc(src) + '" alt="' + esc(alt || 'Product image') + '">' +
+    '</div>' +
+    '<p class="img-zoom-hint">Click or tap image to zoom · Drag or scroll when zoomed</p>';
+
+  document.body.appendChild(ov);
+  document.body.style.overflow = 'hidden';
+
+  const imgEl = ov.querySelector('#imgZoomImg');
+  const pctEl = ov.querySelector('#imgZoomPct');
+  const stageEl = ov.querySelector('#imgZoomStage');
+
+  function applyScale(next) {
+    scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.round(next * 100) / 100));
+    if (imgEl) {
+      imgEl.style.width = scale === 1 ? '' : (scale * 100) + '%';
+      imgEl.style.maxWidth = scale === 1 ? '100%' : 'none';
+      imgEl.style.maxHeight = scale === 1 ? '100%' : 'none';
+      imgEl.classList.toggle('is-zoomed', scale > 1);
+    }
+    if (pctEl) pctEl.textContent = Math.round(scale * 100) + '%';
+  }
+
+  function closeModal() {
+    document.removeEventListener('keydown', onKey);
+    document.body.style.overflow = '';
+    ov.remove();
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') closeModal();
+    else if (e.key === '+' || e.key === '=') applyScale(scale + 0.5);
+    else if (e.key === '-') applyScale(scale - 0.5);
+    else if (e.key === '0') applyScale(1);
+  }
+  document.addEventListener('keydown', onKey);
+
+  ov.addEventListener('click', e => {
+    const actBtn = e.target.closest && e.target.closest('[data-zoom-act]');
+    if (actBtn) {
+      const act = actBtn.getAttribute('data-zoom-act');
+      if (act === 'in') applyScale(scale + 0.5);
+      else if (act === 'out') applyScale(scale - 0.5);
+      else if (act === 'reset') applyScale(1);
+      else if (act === 'close') closeModal();
+      return;
+    }
+    if (e.target === imgEl) {
+      if (scale < 1.5) applyScale(1.75);
+      else if (scale < 2.25) applyScale(2.5);
+      else applyScale(1);
+      return;
+    }
+    if (e.target === ov || e.target === stageEl) {
+      closeModal();
+    }
+  });
+
+  if (stageEl) {
+    stageEl.addEventListener('wheel', e => {
+      e.preventDefault();
+      applyScale(scale + (e.deltaY < 0 ? 0.25 : -0.25));
+    }, { passive: false });
+  }
+}
+
 function renderProductPage(productId) {
   const container = document.getElementById('productPageBody');
   if (!container) return;
@@ -2225,8 +2318,9 @@ function renderProductPage(productId) {
 
     '<div class="product-page-hero">' +
       '<div class="product-page-media">' +
-        '<div class="product-page-img-frame">' +
+        '<div class="product-page-img-frame" data-zoom-img role="button" tabindex="0" aria-label="Click to zoom product image">' +
           '<img class="product-page-img" src="' + esc(safeImgUrl(p.img)) + '" alt="' + esc(p.name) + '">' +
+          '<span class="product-page-zoom-badge" aria-hidden="true">' + uiIcon('search', 13) + ' Zoom</span>' +
         '</div>' +
       '</div>' +
 
@@ -2322,6 +2416,18 @@ function renderProductPage(productId) {
   container.querySelectorAll('[data-crumb-cat]').forEach(btn => {
     btn.addEventListener('click', () => selectCategory(btn.getAttribute('data-crumb-cat')));
   });
+
+  const zoomFrame = container.querySelector('[data-zoom-img]');
+  if (zoomFrame) {
+    const triggerZoom = () => openImageZoomModal(safeImgUrl(p.img), p.name);
+    zoomFrame.addEventListener('click', triggerZoom);
+    zoomFrame.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        triggerZoom();
+      }
+    });
+  }
 
   let pendingQty = 1;
   const qtyEl = document.getElementById('productQtyValue');
