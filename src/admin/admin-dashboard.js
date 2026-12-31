@@ -66,7 +66,7 @@ function formatDateTimeIN(value) {
 function formatPaymentLabel(status) {
   switch (String(status || '').toLowerCase()) {
     case 'paid': return 'Paid';
-    case 'cod': return 'COD Due';
+    case 'cod': return 'Cash on Delivery Due';
     case 'pending': return 'Payment Pending';
     case 'failed': return 'Payment Failed';
     case 'refunded': return 'Refunded';
@@ -146,6 +146,8 @@ export async function mountAdminDashboard(root, user, options = {}) {
     orders: [],
     profiles: [],
     supportTickets: [],
+    supportFilter: 'all',
+    supportSearch: '',
     newsletterSubscribers: [],
     newsletterSearch: '',
     newsletterStatusFilter: 'all',
@@ -438,14 +440,20 @@ export async function mountAdminDashboard(root, user, options = {}) {
     document.title = baseDocumentTitle;
   }
 
-  function fireBrowserOrderNotification(order) {
+  function fireBrowserOrderNotification(order, kind = 'new') {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !order) return;
     try {
-      const notif = new Notification(`New GoOrganic Order ${order.id}`, {
-        body: `${order.customerName || 'Customer'} · ${formatINR(order.total)} (${formatPaymentLabel(order.paymentStatus)})`,
-        tag: `order-${order.id}`,
-        requireInteraction: true
-      });
+      const isCancelled = kind === 'cancelled';
+      const notif = new Notification(
+        isCancelled ? `Order Cancelled by Customer: ${order.id}` : `New GoOrganic Order ${order.id}`,
+        {
+          body: isCancelled
+            ? `${order.customerName || 'Customer'} cancelled ${order.id} (${formatINR(order.total)}) — do not pack or dispatch.`
+            : `${order.customerName || 'Customer'} · ${formatINR(order.total)} (${formatPaymentLabel(order.paymentStatus)})`,
+          tag: isCancelled ? `order-cancel-${order.id}` : `order-${order.id}`,
+          requireInteraction: true
+        }
+      );
       notif.onclick = () => {
         window.focus();
         notif.close();
@@ -475,7 +483,18 @@ export async function mountAdminDashboard(root, user, options = {}) {
         return false;
       }
       const latest = orders.find((o) => o.id === q.id);
-      if (!latest || !isActionableIncomingOrder(latest)) {
+      if (!latest) {
+        queueChanged = true;
+        return false;
+      }
+      if (q._alertType === 'cancelled_by_customer') {
+        if (acknowledgedOrderIds.has('cancel:' + q.id)) {
+          queueChanged = true;
+          return false;
+        }
+        return true;
+      }
+      if (!isActionableIncomingOrder(latest)) {
         queueChanged = true;
         return false;
       }
@@ -491,6 +510,22 @@ export async function mountAdminDashboard(root, user, options = {}) {
       const prev = knownOrdersMap.get(order.id);
       const pay = String(order.paymentStatus || '').toLowerCase();
       knownOrdersMap.set(order.id, { status: order.status, paymentStatus: pay });
+
+      // Detect customer cancellation transition and alert admin just like a new order
+      const cancelAckKey = 'cancel:' + order.id;
+      const justCancelled = !isInitial && prev && prev.status !== 'Cancelled' && order.status === 'Cancelled';
+      if (justCancelled && !acknowledgedOrderIds.has(cancelAckKey)) {
+        const cancelAlert = { ...order, _alertType: 'cancelled_by_customer' };
+        const existingIdx = state.incomingOrderQueue.findIndex((q) => q.id === order.id);
+        if (existingIdx >= 0) {
+          state.incomingOrderQueue[existingIdx] = cancelAlert;
+        } else {
+          state.incomingOrderQueue.push(cancelAlert);
+        }
+        queueChanged = true;
+        fireBrowserOrderNotification(order, 'cancelled');
+        continue;
+      }
 
       if (acknowledgedOrderIds.has(order.id)) continue;
       if (!isActionableIncomingOrder(order)) continue;
@@ -1183,7 +1218,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
         <article class="admin-kpi-card">
           <div class="admin-kpi-label">Ready to Dispatch</div>
           <div class="admin-kpi-value">${countBy('Processing')}</div>
-          <div class="admin-kpi-sub">Paid or COD confirmed orders to pack</div>
+          <div class="admin-kpi-sub">Paid or Cash on Delivery confirmed orders to pack</div>
         </article>
         <article class="admin-kpi-card">
           <div class="admin-kpi-label">Out for Delivery</div>
@@ -1992,43 +2027,117 @@ export async function mountAdminDashboard(root, user, options = {}) {
   }
 
   function renderSupport() {
-    const tickets = state.supportTickets || [];
+    const allTickets = state.supportTickets || [];
+    const profileById = new Map((state.profiles || []).map((p) => [p.id, p]));
+    const profileByEmail = new Map((state.profiles || []).filter((p) => p.email).map((p) => [p.email.toLowerCase(), p]));
+
+    const counts = { all: allTickets.length, open: 0, in_progress: 0, resolved: 0, closed: 0 };
+    for (const t of allTickets) {
+      if (counts[t.status] !== undefined) counts[t.status] += 1;
+    }
+
+    const q = (state.supportSearch || '').trim().toLowerCase();
+    const tickets = allTickets.filter((t) => {
+      if (state.supportFilter !== 'all' && t.status !== state.supportFilter) return false;
+      if (!q) return true;
+      const prof = (t.userId && profileById.get(t.userId)) || (t.contactEmail && profileByEmail.get(t.contactEmail.toLowerCase()));
+      const hay = [
+        t.id, t.category, t.subject, t.message, t.contactEmail, t.orderId,
+        prof?.full_name, prof?.phone
+      ].filter(Boolean).join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    const statusPillClass = (st) => {
+      if (st === 'resolved') return 'admin-pill-green';
+      if (st === 'in_progress') return 'admin-pill-blue';
+      if (st === 'closed') return 'admin-pill-muted';
+      return 'admin-pill-amber';
+    };
+
+    const filterLabels = [
+      ['all', `All (${counts.all})`],
+      ['open', `Open (${counts.open})`],
+      ['in_progress', `In Progress (${counts.in_progress})`],
+      ['resolved', `Resolved (${counts.resolved})`],
+      ['closed', `Closed (${counts.closed})`]
+    ];
+
     return `
       <section class="admin-panel">
-        <div class="admin-panel-head">
-          <h2>Support Tickets (Supabase <code>support_tickets</code>)</h2>
-          <span class="admin-subtext">${tickets.length} ticket(s)</span>
+        <div class="admin-panel-head" style="flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2>Support Tickets</h2>
+            <p class="admin-subtext" style="margin:4px 0 0;">Customer issues, order references, and direct call/email actions.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input type="search" id="supportSearchInput" class="admin-input" style="min-width:220px;" placeholder="Search name, phone, email, order, subject..." value="${escapeHtml(state.supportSearch || '')}">
+          </div>
         </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px;">
+          ${filterLabels.map(([key, label]) => `
+            <button type="button" class="admin-btn admin-btn-sm ${state.supportFilter === key ? 'admin-btn-primary' : 'admin-btn-secondary'}" data-support-filter="${key}">
+              ${label}
+            </button>
+          `).join('')}
+        </div>
+
         <div class="admin-table-wrap">
           <table class="admin-table">
             <thead>
               <tr>
-                <th>Category &amp; Subject</th>
-                <th>Contact</th>
+                <th>Ticket &amp; Message</th>
+                <th>Customer &amp; Contact</th>
                 <th>Order Ref</th>
                 <th>Created</th>
-                <th>Status</th>
+                <th>Status &amp; Actions</th>
               </tr>
             </thead>
             <tbody>
-              ${tickets.length ? tickets.map((t) => `
-                <tr>
-                  <td>
-                    <span class="admin-pill admin-pill-blue" style="margin-bottom:4px;">${escapeHtml(t.category)}</span>
-                    <strong>${escapeHtml(t.subject)}</strong>
-                    <span class="admin-subtext">${escapeHtml(t.message)}</span>
-                  </td>
-                  <td>${escapeHtml(t.contactEmail || '—')}</td>
-                  <td>${escapeHtml(t.orderId || '—')}</td>
-                  <td>${escapeHtml(formatDateIN(t.createdAt) || t.createdAt)}</td>
-                  <td>
-                    <select class="admin-select" data-ticket-status="${escapeHtml(t.id)}">
-                      ${TICKET_STATUSES.map((st) => `<option value="${st}" ${t.status === st ? 'selected' : ''}>${st}</option>`).join('')}
-                    </select>
-                  </td>
-                </tr>
-              `).join('') : `
-                <tr><td colspan="5" class="admin-subtext" style="text-align:center;padding:24px;">No support tickets submitted yet.</td></tr>
+              ${tickets.length ? tickets.map((t) => {
+                const prof = (t.userId && profileById.get(t.userId)) || (t.contactEmail && profileByEmail.get(t.contactEmail.toLowerCase())) || null;
+                const custName = (prof && (prof.full_name || prof.name)) || '';
+                const custPhone = (prof && prof.phone) || '';
+                const custEmail = t.contactEmail || (prof && prof.email) || '';
+                const mailSubject = `Re: [GoOrganic Support] ${t.subject || 'Your Inquiry'}`;
+                const mailBody = `Hi${custName ? ` ${custName}` : ''},\n\nThank you for contacting GoOrganic Store regarding "${t.subject || ''}".\n\n`;
+                return `
+                  <tr>
+                    <td style="max-width:360px;">
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+                        <span class="admin-pill admin-pill-blue">${escapeHtml(t.category)}</span>
+                        <span class="admin-pill ${statusPillClass(t.status)}">${escapeHtml(String(t.status || 'open').replace(/_/g, ' '))}</span>
+                      </div>
+                      <strong style="display:block;margin-bottom:4px;">${escapeHtml(t.subject)}</strong>
+                      <div class="admin-subtext" style="white-space:pre-wrap;line-height:1.45;">${escapeHtml(t.message)}</div>
+                    </td>
+                    <td>
+                      ${custName ? `<strong style="display:block;">${escapeHtml(custName)}</strong>` : ''}
+                      ${custPhone ? `<div style="margin:2px 0;"><a class="admin-inline-link" href="tel:${escapeHtml(custPhone.replace(/\s+/g, ''))}">${escapeHtml(custPhone)}</a></div>` : ''}
+                      ${custEmail ? `<div><a class="admin-inline-link" href="mailto:${escapeHtml(custEmail)}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}">${escapeHtml(custEmail)}</a></div>` : '<span class="admin-subtext">—</span>'}
+                    </td>
+                    <td>
+                      ${t.orderId
+                        ? `<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-open-ticket-order="${escapeHtml(t.orderId)}">${escapeHtml(t.orderId)} &rarr;</button>`
+                        : '<span class="admin-subtext">—</span>'}
+                    </td>
+                    <td>${escapeHtml(formatDateIN(t.createdAt) || t.createdAt)}</td>
+                    <td>
+                      <div style="display:flex;flex-direction:column;gap:6px;min-width:140px;">
+                        <select class="admin-select" data-ticket-status="${escapeHtml(t.id)}">
+                          ${TICKET_STATUSES.map((st) => `<option value="${st}" ${t.status === st ? 'selected' : ''}>${st.replace(/_/g, ' ')}</option>`).join('')}
+                        </select>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          ${custEmail ? `<a class="admin-btn admin-btn-secondary admin-btn-sm" href="mailto:${escapeHtml(custEmail)}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}">Reply Email</a>` : ''}
+                          ${custPhone ? `<a class="admin-btn admin-btn-secondary admin-btn-sm" href="tel:${escapeHtml(custPhone.replace(/\s+/g, ''))}">Call</a>` : ''}
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `
+                <tr><td colspan="5" class="admin-subtext" style="text-align:center;padding:24px;">No matching support tickets found.</td></tr>
               `}
             </tbody>
           </table>
@@ -2312,7 +2421,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
           <div class="admin-panel" style="padding:14px;">
             <div class="admin-drawer-section-head">
               <strong>Order &amp; Payment Stage</strong>
-              ${showCodCollect ? `<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="markCodPaidBtn">Mark COD Collected</button>` : ''}
+              ${showCodCollect ? `<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="markCodPaidBtn">Mark Cash on Delivery Collected</button>` : ''}
             </div>
             <form id="drawerStageForm" class="admin-form-grid" style="margin-top:10px;">
               <label class="admin-field">
@@ -2665,22 +2774,23 @@ export async function mountAdminDashboard(root, user, options = {}) {
     }
 
     const totalQueued = state.incomingOrderQueue.length;
+    const isCancelAlert = order._alertType === 'cancelled_by_customer';
     const payStatus = String(order.paymentStatus || '').toLowerCase();
     const isPaidOnline = payStatus === 'paid';
     const items = Array.isArray(order.items) ? order.items : [];
-    const refundConfirmOpen = state.incomingRefundConfirmId === order.id;
+    const refundConfirmOpen = !isCancelAlert && state.incomingRefundConfirmId === order.id;
     const addrText = typeof order.deliveryAddress === 'string'
       ? order.deliveryAddress
       : (order.deliveryAddress?.fullAddress || order.deliveryAddress?.line1 || '—');
     const mapsUrl = buildMapsUrl(order.deliveryCoords, addrText);
 
     hostEl.innerHTML = `
-      <div class="admin-backdrop is-center admin-incoming-backdrop" id="incomingOrderPopup" role="dialog" aria-modal="true" aria-label="New incoming order alert">
+      <div class="admin-backdrop is-center admin-incoming-backdrop" id="incomingOrderPopup" role="dialog" aria-modal="true" aria-label="${isCancelAlert ? 'Order cancelled by customer alert' : 'New incoming order alert'}">
         <div class="admin-incoming-modal">
           <div class="admin-incoming-head">
             <div class="admin-incoming-badge-row">
               <span class="admin-incoming-ring-dot" aria-hidden="true"></span>
-              <span class="admin-incoming-kicker">NEW ORDER ARRIVED · ACTION REQUIRED</span>
+              <span class="admin-incoming-kicker" style="${isCancelAlert ? 'color:#b42318;' : ''}">${isCancelAlert ? 'ORDER CANCELLED BY CUSTOMER · DO NOT PACK' : 'NEW ORDER ARRIVED · ACTION REQUIRED'}</span>
               <span class="admin-pill admin-pill-muted" id="incomingTonePill">Tone: ${escapeHtml((ORDER_RINGTONES[activeToneIdx] || ORDER_RINGTONES[0]).name)}</span>
               ${totalQueued > 1 ? `<span class="admin-pill admin-pill-amber">1 of ${totalQueued} waiting</span>` : ''}
             </div>
@@ -2735,7 +2845,18 @@ export async function mountAdminDashboard(root, user, options = {}) {
             </div>
           </div>
 
-          ${refundConfirmOpen ? `
+          ${isCancelAlert ? `
+            <div class="admin-incoming-refund-box" style="background:#FEF3F2;border:1px solid #FECDCA;">
+              <p style="margin:0 0 12px;color:#B42318;font-weight:600;font-size:14px;">
+                The customer cancelled this order within the 5-minute cancellation window${payStatus === 'refunded' ? ' (online payment refunded automatically)' : ''}. Please stop packing/dispatch for <strong>${escapeHtml(order.id)}</strong>.
+              </p>
+              <div class="admin-incoming-actions">
+                <button type="button" class="admin-btn admin-btn-primary" id="incomingAckCancelBtn">
+                  Acknowledge Cancellation &rarr;
+                </button>
+              </div>
+            </div>
+          ` : refundConfirmOpen ? `
             <div class="admin-incoming-refund-box">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;border-radius:10px;background:#FFF8ED;border:1px solid #F3D9B1;">
                 <div>
@@ -2787,6 +2908,22 @@ export async function mountAdminDashboard(root, user, options = {}) {
       syncSoundBadges();
     });
 
+    hostEl.querySelector('#incomingAckCancelBtn')?.addEventListener('click', () => {
+      markOrderAcknowledged('cancel:' + order.id);
+      state.incomingOrderQueue = state.incomingOrderQueue.filter((q) => q.id !== order.id);
+      if (!state.incomingOrderQueue.length) {
+        stopTitleFlash();
+        stopOrderRingtone();
+      } else {
+        pickNextRandomToneIndex();
+        syncSoundBadges();
+      }
+      state.view = 'orders';
+      state.selectedOrderId = order.id;
+      renderIncomingOrderLayer();
+      render();
+    });
+
     hostEl.querySelector('#incomingOfferRefundBtn')?.addEventListener('click', () => {
       state.incomingRefundConfirmId = order.id;
       renderIncomingOrderLayer();
@@ -2830,6 +2967,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
       try {
         const res = await refundAdminOrder(order.id, reason);
         markOrderAcknowledged(order.id);
+        markOrderAcknowledged('cancel:' + order.id);
         state.incomingOrderQueue = state.incomingOrderQueue.filter((q) => q.id !== order.id);
         state.incomingRefundConfirmId = null;
         if (!state.incomingOrderQueue.length) {
@@ -3450,6 +3588,30 @@ export async function mountAdminDashboard(root, user, options = {}) {
     bindInventoryResultsEvents();
 
     // Support tickets & newsletter management
+    root.querySelector('#supportSearchInput')?.addEventListener('input', (e) => {
+      state.supportSearch = e.target.value || '';
+      render();
+      const el = root.querySelector('#supportSearchInput');
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+    root.querySelectorAll('[data-support-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.supportFilter = btn.dataset.supportFilter || 'all';
+        render();
+      });
+    });
+    root.querySelectorAll('[data-open-ticket-order]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const oid = btn.dataset.openTicketOrder;
+        if (!oid) return;
+        state.view = 'orders';
+        state.selectedOrderId = oid;
+        render();
+      });
+    });
     root.querySelectorAll('[data-ticket-status]').forEach((sel) => {
       sel.addEventListener('change', async () => {
         const id = sel.dataset.ticketStatus;

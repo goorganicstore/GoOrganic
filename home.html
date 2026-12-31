@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Lobster+Two:ital,wght@0,400;0,700;1,400;1,700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/shared/styles/styles.css?v=shop19">
-  <link rel="stylesheet" href="/src/storefront/shop-app.css?v=shop23">
+  <link rel="stylesheet" href="/src/storefront/shop-app.css?v=shop24">
 </head>
 <body class="shop-app-page">
 
@@ -638,6 +638,7 @@
                 <label>Message
                   <textarea id="supportMessage" required rows="4" placeholder="Describe your issue in detail..."></textarea>
                 </label>
+                <p id="supportFormStatus" style="font-size:13px;min-height:18px;margin:2px 0 8px;" hidden></p>
                 <button type="submit" class="btn-primary full-width">Send Message ↗</button>
                 <button type="button" class="btn-outline full-width" id="draftEmailBtn">Draft Email Instead</button>
               </form>
@@ -762,6 +763,19 @@
             By placing an order, you agree to our <a href="/terms" style="text-decoration:underline;color:#089048;">Terms</a>, <a href="/privacy" style="text-decoration:underline;color:#089048;">Privacy Policy</a> &amp; <a href="/refunds" style="text-decoration:underline;color:#089048;">Refund Policy</a>.
           </p>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       PAYMENT TRANSACTION LOADING OVERLAY
+  ═══════════════════════════════════════════════════════════════ -->
+  <div class="modal-overlay" id="paymentProcessingOverlay" hidden>
+    <div class="product-modal-wrap checkout-modal" role="status" aria-live="polite" aria-label="Processing payment" style="max-width:400px;text-align:center;">
+      <div class="checkout-modal-body" style="padding:32px 24px;">
+        <div class="payment-loader-spinner" aria-hidden="true"></div>
+        <h2 id="paymentProcessingTitle" style="margin:16px 0 6px;">Processing <em>Transaction…</em></h2>
+        <p id="paymentProcessingSub" style="font-size:14px;color:#5A665E;margin:0;">Please wait, do not refresh or press Back.</p>
       </div>
     </div>
   </div>

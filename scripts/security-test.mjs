@@ -69,7 +69,7 @@ try {
     assert.equal(r.status, 401, `Expected 401 for ${p}, got ${r.status}`);
   }
 
-  const protectedPosts = ['/api/admin/upload', '/api/admin/newsletter', '/api/admin/change-password'];
+  const protectedPosts = ['/api/orders/cancel-order', '/api/admin/upload', '/api/admin/newsletter', '/api/admin/change-password'];
   for (const p of protectedPosts) {
     const r = await fetch(base + p, {
       method: 'POST',

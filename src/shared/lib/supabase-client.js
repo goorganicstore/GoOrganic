@@ -1061,6 +1061,25 @@ export async function fetchMyOrders() {
   return Array.isArray(data.orders) ? data.orders : [];
 }
 
+export async function cancelMyOrder(orderId) {
+  const token = await getValidAccessToken();
+  if (!token) throw new Error('Please sign in to cancel an order.');
+  const res = await fetch('/api/orders/cancel-order', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json'
+    },
+    body: JSON.stringify({ orderId })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Could not cancel order (${res.status})`);
+  }
+  return data;
+}
+
 export async function createServerOrder(payload) {
   const token = await getValidAccessToken();
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
@@ -1307,7 +1326,9 @@ export async function openRazorpayCheckout({
   amountPaise,
   name,
   email,
-  contact
+  contact,
+  onGatewayOpen,
+  onVerifying
 }) {
   const RazorpayConstructor = await loadRazorpaySdk();
   return new Promise((resolve, reject) => {
@@ -1335,6 +1356,7 @@ export async function openRazorpayCheckout({
       handler: async (rpResponse) => {
         if (settled) return;
         settled = true;
+        if (typeof onVerifying === 'function') onVerifying('Verifying your payment…');
         try {
           const verified = await verifyServerPayment({
             orderId,
@@ -1351,6 +1373,7 @@ export async function openRazorpayCheckout({
         ondismiss: async () => {
           if (settled) return;
           settled = true;
+          if (typeof onVerifying === 'function') onVerifying('Cancelling incomplete payment…');
           await cancelServerPayment({
             orderId,
             gatewayOrderId,
@@ -1371,6 +1394,7 @@ export async function openRazorpayCheckout({
       lastFailure = desc || 'Payment could not be completed';
     });
 
+    if (typeof onGatewayOpen === 'function') onGatewayOpen();
     rzp.open();
   });
 }
@@ -1451,6 +1475,7 @@ const backendApi = {
   clearWishlistDb,
   syncGuestStateToDb,
   fetchMyOrders,
+  cancelMyOrder,
   createServerOrder,
   verifyServerPayment,
   cancelServerPayment,

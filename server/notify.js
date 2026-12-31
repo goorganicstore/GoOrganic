@@ -87,7 +87,7 @@ export async function notifyCustomerOrderEvent({ order, eventType, reason = '' }
       <p style="margin:0;">If you already paid online, any eligible refund will be processed to your original payment method within 5–7 business days.</p>
     `
     : `
-      <p style="margin:0 0 6px;"><strong>Payment:</strong> ${escapeHtml(order?.paymentMethod || 'Online / COD')}</p>
+      <p style="margin:0 0 6px;"><strong>Payment:</strong> ${escapeHtml(order?.paymentMethod || 'Online / Cash on Delivery')}</p>
       <p style="margin:0;">You can track live packing and delivery progress anytime at <a href="https://goorganic.co.in/home#track" style="color:#075C35;">goorganic.co.in/home</a>.</p>
     `;
 

@@ -68,15 +68,29 @@ export default async function handler(req, res) {
     }
 
     const auth = await authenticateRequest(req);
+    let resolvedOrderId = null;
+    let finalMessage = message;
+    if (orderId) {
+      const matchedOrders = await supabaseRest('orders', {
+        query: { select: 'id', id: `eq.${orderId}` },
+        useSecret: true
+      }).catch(() => []);
+      if (Array.isArray(matchedOrders) && matchedOrders[0]?.id) {
+        resolvedOrderId = matchedOrders[0].id;
+      } else {
+        finalMessage = `[Order Ref: ${orderId}]\n\n${message}`.slice(0, 3000);
+      }
+    }
+
     const rows = await supabaseRest('support_tickets', {
       method: 'POST',
       prefer: 'return=representation',
       body: {
         user_id: auth ? auth.user.id : null,
-        order_id: orderId || null,
+        order_id: resolvedOrderId,
         category,
         subject,
-        message,
+        message: finalMessage,
         contact_email: (auth && auth.user.email) || String(body.email || '').trim().slice(0, 120)
       },
       useSecret: true

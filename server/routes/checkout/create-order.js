@@ -56,6 +56,17 @@ export default async function handler(req, res) {
       { useSecret: true }
     );
 
+    if (!orderResult.idempotentReplay && orderResult.orderId) {
+      await supabaseRpc(
+        'cleanup_order_history',
+        {
+          p_user_id: auth ? auth.user.id : null,
+          p_new_order_id: orderResult.orderId
+        },
+        { useSecret: true }
+      ).catch(() => null);
+    }
+
     if (paymentMethod === 'cod') {
       return sendJson(res, 201, {
         ok: true,

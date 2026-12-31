@@ -72,6 +72,7 @@
     { "source": "/api/location/reverse", "destination": "/api/router?__route=location/reverse" },
     { "source": "/api/newsletter/subscribe", "destination": "/api/router?__route=newsletter/subscribe" },
     { "source": "/api/orders/my-orders", "destination": "/api/router?__route=orders/my-orders" },
+    { "source": "/api/orders/cancel-order", "destination": "/api/router?__route=orders/cancel-order" },
     { "source": "/api/support/tickets", "destination": "/api/router?__route=support/tickets" },
     { "source": "/api/admin/:action", "destination": "/api/router?__route=admin/:action" },
     { "source": "/api/checkout/create-order", "destination": "/api/router?__route=checkout/create-order" },

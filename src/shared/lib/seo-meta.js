@@ -60,6 +60,26 @@
     // Ignore canonical/OG normalization failures.
   }
 
+  // Keep signed-in customers seamlessly in the store app when browsing legal pages
+  try {
+    const hasSession = Boolean(
+      localStorage.getItem('goorganic-supabase-session') ||
+      localStorage.getItem('goorganic-user') ||
+      localStorage.getItem('goorganic-dev-session')
+    );
+    if (hasSession && document.querySelector('.legal-main')) {
+      document.querySelectorAll('.site-header a.shop-cta[href="/#login"]').forEach((cta) => {
+        cta.setAttribute('href', '/home');
+        cta.innerHTML = 'Back to Shop <span>↗</span>';
+      });
+      document.querySelectorAll('.site-header a.brand[href="/"], .site-header nav a[href="/"], .legal-footer-links a[href="/"]').forEach((link) => {
+        link.setAttribute('href', '/home');
+      });
+    }
+  } catch {
+    // Ignore storage access restrictions
+  }
+
   try {
     const res = await fetch('/api/public-config', { headers: { Accept: 'application/json' } });
     if (!res.ok) return;

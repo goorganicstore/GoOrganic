@@ -39,6 +39,7 @@ const UI = {
   currentProductId: null,
   lastBrowseView: 'home',
   orderStatusFilter: 'All',
+  expandedOrderIds: new Set(),
   checkoutCoords: null,
   lastPaymentOutcome: null,
   filtersBuilt: false,
@@ -518,16 +519,20 @@ function renderCardCartControlHTML(p, layout = 'grid') {
   if (oos) {
     return '<button type="button" class="' + btnCls + '" disabled>Out of Stock</button>';
   }
-  if (qty > 0) {
-    return (
-      '<div class="cart-btn-stepper' + (layout === 'list' ? ' is-list' : '') + '" data-cart-control="' + esc(p.id) + '" data-layout="' + layout + '">' +
+  const cartControl = qty > 0
+    ? '<div class="cart-btn-stepper' + (layout === 'list' ? ' is-list' : '') + '" data-cart-control="' + esc(p.id) + '" data-layout="' + layout + '">' +
         '<button type="button" class="cart-btn-stepper__step" data-card-delta="-1" data-pid="' + esc(p.id) + '" aria-label="Decrease quantity in cart">−</button>' +
         '<span class="cart-btn-stepper__label">' + uiIcon('check', 13) + ' Added · ' + qty + '</span>' +
         '<button type="button" class="cart-btn-stepper__step" data-card-delta="1" data-pid="' + esc(p.id) + '" aria-label="Add one more" title="Add more">+</button>' +
       '</div>'
-    );
-  }
-  return '<button type="button" class="' + btnCls + '" data-cart-control="' + esc(p.id) + '" data-layout="' + layout + '" data-add-id="' + esc(p.id) + '">Add to Cart</button>';
+    : '<button type="button" class="' + btnCls + '" data-cart-control="' + esc(p.id) + '" data-layout="' + layout + '" data-add-id="' + esc(p.id) + '">Add to Cart</button>';
+
+  return (
+    '<div class="product-card-actions' + (layout === 'list' ? ' is-list' : '') + '">' +
+      cartControl +
+      '<button type="button" class="product-card-app__buy-btn' + (layout === 'list' ? ' is-list' : '') + '" data-buy-now-id="' + esc(p.id) + '">Buy Now →</button>' +
+    '</div>'
+  );
 }
 
 function productCardHTML(p) {
@@ -2147,7 +2152,8 @@ function renderProductPage(productId) {
                 ((ShopApp.cart[p.id] || 0) > 0
                   ? uiIcon('check', 15) + ' Added to Cart · ' + money(p.price * Number(ShopApp.cart[p.id]))
                   : 'Add to Cart · ' + money(p.price)) +
-              '</button>') +
+              '</button>' +
+              '<button type="button" class="btn-buy-now" id="productPageBuyNowBtn" data-pid="' + esc(p.id) + '">Buy Now →</button>') +
           '<button type="button" class="btn-outline" id="productPageWishBtn" data-wish-id="' + esc(p.id) + '">' +
             uiIcon('heart', 16) + ' ' + (wished ? 'Wishlisted' : 'Wishlist') +
           '</button>' +
@@ -2267,6 +2273,18 @@ function renderProductPage(productId) {
       }
       pendingQty = 1;
       refreshProductPageAddButton();
+    });
+  }
+
+  const buyNowBtn = document.getElementById('productPageBuyNowBtn');
+  if (buyNowBtn) {
+    buyNowBtn.addEventListener('click', () => {
+      const current = Number(ShopApp.cart[p.id] || 0);
+      if (current <= 0) {
+        const limit = cartStockLimit(p);
+        ShopApp.addToCart(p.id, limit > 0 ? Math.min(pendingQty, limit) : pendingQty);
+      }
+      navigate('cart');
     });
   }
 
@@ -2485,7 +2503,7 @@ function updateCheckoutSubmitLabel(total) {
   const paymentEl = document.querySelector('#checkoutForm input[name="payment"]:checked');
   const method = paymentEl ? paymentEl.value : 'cod';
   submitBtn.innerHTML = (method === 'cod'
-    ? 'Place COD Order · <span id="checkoutTotal">' + money(total) + '</span> ↗'
+    ? 'Place Cash on Delivery Order · <span id="checkoutTotal">' + money(total) + '</span> ↗'
     : 'Pay <span id="checkoutTotal">' + money(total) + '</span> via Razorpay ↗');
 }
 
@@ -2703,6 +2721,21 @@ function renderPaymentOutcome(outcome) {
   openOverlay(document.getElementById('orderConfirmOverlay'));
 }
 
+function showPaymentLoader(title, sub) {
+  const ov = document.getElementById('paymentProcessingOverlay');
+  if (!ov) return;
+  const t = document.getElementById('paymentProcessingTitle');
+  const s = document.getElementById('paymentProcessingSub');
+  if (t && title) t.textContent = title;
+  if (s && sub) s.textContent = sub;
+  openOverlay(ov);
+}
+
+function hidePaymentLoader() {
+  const ov = document.getElementById('paymentProcessingOverlay');
+  if (ov) closeOverlay(ov);
+}
+
 async function placeOrder(formData) {
   const items = Object.entries(ShopApp.cart).map(([productId, qty]) => {
     const p = findProduct(productId);
@@ -2728,6 +2761,10 @@ async function placeOrder(formData) {
 
   const submitBtn = document.querySelector('#checkoutForm button[type="submit"]');
   if (submitBtn) submitBtn.disabled = true;
+  showPaymentLoader(
+    paymentMethod === 'cod' ? 'Placing your Cash on Delivery order…' : 'Creating your order…',
+    'Please wait, do not refresh or press Back.'
+  );
 
   let created = {};
   let gatewayOrderId = '';
@@ -2791,7 +2828,9 @@ async function placeOrder(formData) {
         amountPaise: created.amountPaise,
         name: safeName,
         email: safeEmail,
-        contact: safePhone
+        contact: safePhone,
+        onGatewayOpen: () => hidePaymentLoader(),
+        onVerifying: (msg) => showPaymentLoader(msg || 'Verifying your payment…', 'Please wait while we confirm your transaction…')
       });
       confirmedOrderStatus = verified.orderStatus || 'Processing';
       confirmedPaymentStatus = verified.paymentStatus || 'paid';
@@ -2834,6 +2873,7 @@ async function placeOrder(formData) {
   } catch (err) {
     // Verify authoritative payment status against backend/Razorpay in case payment actually captured
     if (created && created.orderId && paymentMethod !== 'cod') {
+      showPaymentLoader('Checking payment status…', 'Confirming final transaction status with Razorpay…');
       try {
         const backend = await whenBackendReady();
         const checked = await backend.checkOrderPaymentStatus({
@@ -2887,6 +2927,7 @@ async function placeOrder(formData) {
     });
     showToast(err.message || 'Could not place order', 'error');
   } finally {
+    hidePaymentLoader();
     if (submitBtn) submitBtn.disabled = false;
   }
 }
@@ -2922,6 +2963,22 @@ function paymentBadgeClass(order) {
   if (ps === 'failed') return 'is-failed';
   if (ps === 'refunded') return 'is-refunded';
   return 'is-cod';
+}
+
+function getOrderCancelRemainingMs(order) {
+  if (!order) return 0;
+  const st = String(order.status || '').toLowerCase();
+  if (st.includes('cancel') || st === 'out for delivery' || st === 'delivered') return 0;
+  const created = new Date(order.createdAt || order.date || 0).getTime();
+  if (!Number.isFinite(created) || created <= 0) return 0;
+  return Math.max(0, (5 * 60 * 1000) - (Date.now() - created));
+}
+
+function formatCancelCountdown(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return m + 'm ' + String(s).padStart(2, '0') + 's';
 }
 
 function cancelNoticeHTML(order) {
@@ -3011,7 +3068,7 @@ function renderOrderCard(order) {
       '<div class="order-card__products">' + thumbs + '</div>' +
       refundNoticeHTML(order) +
       cancelNoticeHTML(order) +
-      '<div class="order-card__details" hidden>' +
+      '<div class="order-card__details"' + (UI.expandedOrderIds.has(order.id) ? '' : ' hidden') + '>' +
         '<div class="order-receipt-table-wrap">' +
           '<table class="order-receipt-table">' +
             '<thead><tr><th>Item</th><th>Qty &amp; Rate</th><th>Amount</th></tr></thead>' +
@@ -3035,7 +3092,10 @@ function renderOrderCard(order) {
       '</div>' +
       '<div class="order-card__actions">' +
         '<button type="button" class="btn-primary" data-order-action="again">Buy Again</button>' +
-        '<button type="button" class="btn-outline" data-order-action="details" aria-expanded="false">View Details</button>' +
+        '<button type="button" class="btn-outline" data-order-action="details" aria-expanded="' + (UI.expandedOrderIds.has(order.id) ? 'true' : 'false') + '">' + (UI.expandedOrderIds.has(order.id) ? 'Hide Details' : 'View Details') + '</button>' +
+        (getOrderCancelRemainingMs(order) > 0
+          ? '<button type="button" class="btn-outline" style="border-color:#c94444;color:#b42318;" data-order-action="cancel">Cancel Order (' + formatCancelCountdown(getOrderCancelRemainingMs(order)) + ' left)</button>'
+          : '') +
         (String(order.paymentStatus || '').toLowerCase() === 'pending' && String(order.paymentMethod || '').toUpperCase() !== 'COD'
           ? '<button type="button" class="btn-outline" data-order-action="check-payment">Check Payment Status</button>'
           : '') +
@@ -3943,6 +4003,26 @@ function bindGlobalEvents() {
       return;
     }
 
+    // Buy now (add 1 if not in cart and go straight to cart)
+    const buyNowBtn = t.closest('[data-buy-now-id]');
+    if (buyNowBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const pid = buyNowBtn.getAttribute('data-buy-now-id');
+      const p = findProduct(pid);
+      if (!p || p.inStock === false) return;
+      if (Number(ShopApp.cart[pid] || 0) <= 0) {
+        const limit = cartStockLimit(p);
+        if (limit === 0) {
+          showToast('This item is currently out of stock', 'error');
+          return;
+        }
+        ShopApp.addToCart(pid, 1);
+      }
+      navigate('cart');
+      return;
+    }
+
     // Add to cart
     const addBtn = t.closest('[data-add-id]');
     if (addBtn) {
@@ -4117,9 +4197,13 @@ function bindGlobalEvents() {
       if (!order) return;
       const action = orderAction.getAttribute('data-order-action');
       if (action === 'details') {
+        e.preventDefault();
+        e.stopPropagation();
         const details = card.querySelector('.order-card__details');
         if (details) {
           const hide = !details.hidden;
+          if (hide) UI.expandedOrderIds.delete(order.id);
+          else UI.expandedOrderIds.add(order.id);
           details.hidden = hide;
           if (hide) details.setAttribute('hidden', '');
           else details.removeAttribute('hidden');
@@ -4133,6 +4217,33 @@ function bindGlobalEvents() {
         buyAgainOrder(order);
       } else if (action === 'modify') {
         toggleModifyPanel(card, order);
+      } else if (action === 'cancel') {
+        if (getOrderCancelRemainingMs(order) <= 0) {
+          showToast('5-minute cancellation window has expired. Cancellations or refunds after 5 minutes are not permitted.', 'error');
+          renderHistory();
+          return;
+        }
+        if (!window.confirm('Cancel order ' + order.id + '? Any online payment will be refunded to your original payment method.')) return;
+        orderAction.disabled = true;
+        orderAction.textContent = 'Cancelling…';
+        (async () => {
+          try {
+            const backend = await whenBackendReady();
+            const res = await backend.cancelMyOrder(order.id);
+            LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
+            const targetOrder = LIVE_ORDERS.find(o => o.id === order.id);
+            if (targetOrder) {
+              targetOrder.status = res.status || 'Cancelled';
+              if (res.paymentStatus) targetOrder.paymentStatus = res.paymentStatus;
+            }
+            renderHistory();
+            showToast(res.paymentStatus === 'refunded' ? 'Order cancelled & refund initiated!' : 'Order cancelled successfully.', 'success');
+          } catch (err) {
+            showToast(err.message || 'Could not cancel order', 'error');
+            orderAction.disabled = false;
+            renderHistory();
+          }
+        })();
       } else if (action === 'check-payment') {
         orderAction.disabled = true;
         orderAction.textContent = 'Checking…';
@@ -4660,24 +4771,41 @@ function bindGlobalEvents() {
     supportForm.addEventListener('submit', async e => {
       e.preventDefault();
       const submitBtn = supportForm.querySelector('button[type="submit"]');
+      const statusEl = document.getElementById('supportFormStatus');
       const origText = submitBtn ? submitBtn.textContent : '';
+      if (statusEl) {
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+      }
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = 'Sending…';
       }
       try {
         const backend = await whenBackendReady();
-        await backend.submitSupportTicket({
+        const res = await backend.submitSupportTicket({
           category: (document.getElementById('issueCategory') || {}).value || 'Other',
-          orderId: (document.getElementById('supportOrderId') || {}).value || null,
-          subject: (document.getElementById('supportSubject') || {}).value || '',
-          message: (document.getElementById('supportMessage') || {}).value || ''
+          orderId: ((document.getElementById('supportOrderId') || {}).value || '').trim() || null,
+          subject: ((document.getElementById('supportSubject') || {}).value || '').trim(),
+          message: ((document.getElementById('supportMessage') || {}).value || '').trim(),
+          email: (ShopApp.currentUser && ShopApp.currentUser.email) || ''
         });
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.style.color = '#075C35';
+          statusEl.textContent = 'Ticket raised' + (res && res.ticketId ? ' (' + String(res.ticketId).slice(0, 8) + ')' : '') + ' — our team will respond soon.';
+        }
         showToast('Message sent — our team will get back to you', 'success');
         supportForm.reset();
-        await loadMySupportTickets();
+        await loadMySupportTickets().catch(() => null);
       } catch (err) {
-        showToast(err.message || 'Could not send message', 'error');
+        const msg = (err && err.message) || 'Could not send message';
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.style.color = '#b42318';
+          statusEl.textContent = msg;
+        }
+        showToast(msg, 'error');
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;

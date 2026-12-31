@@ -206,7 +206,7 @@ export async function mountCheckoutPage(root) {
       <div class="payment-outcome-head" style="margin-top:18px;padding:18px;border:1px solid #e2dfd1;border-radius:14px;background:#ffffff;">
         ${carrotHtml}
         <span class="payment-outcome-badge ${isSuccess ? 'is-paid' : 'is-failed'}">
-          ${kind === 'paid' ? 'PAYMENT RECEIVED · PAID' : kind === 'cod' ? 'ORDER CONFIRMED · COD' : kind === 'cancelled' ? 'PAYMENT CANCELLED' : 'PAYMENT UNSUCCESSFUL'}
+          ${kind === 'paid' ? 'PAYMENT RECEIVED · PAID' : kind === 'cod' ? 'ORDER CONFIRMED · CASH ON DELIVERY' : kind === 'cancelled' ? 'PAYMENT CANCELLED' : 'PAYMENT UNSUCCESSFUL'}
         </span>
         <p style="margin:4px 0 0;color:#075C35;font-weight:700;">${orderId ? `Order ${orderId}` : 'Checkout'}${total ? ` · ${formatINR(total)}` : ''}</p>
         ${paymentId ? `<p style="margin:4px 0 0;font-size:0.84rem;color:#5d675b;">Payment Ref: ${paymentId}</p>` : ''}
