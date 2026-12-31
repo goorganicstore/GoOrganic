@@ -8157,33 +8157,31 @@ body.shop-app-page {
   }
 
   .profile-nav-links {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 6px;
-    padding-bottom: 4px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .profile-nav-links::-webkit-scrollbar {
-    display: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    overflow: visible;
   }
 
   .profile-nav-item {
-    width: auto;
-    flex: 0 0 auto;
-    white-space: nowrap;
-    padding: 8px 12px;
-    font-size: 0.82rem;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.25;
+    padding: 9px 10px;
+    font-size: 0.8rem;
     gap: 7px;
+    box-sizing: border-box;
   }
 
   .profile-logout-btn {
-    margin-top: 0;
-    border-top: none;
-    padding-top: 8px;
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin-top: 2px;
+    border-top: 1px solid #edf0e6;
+    padding-top: 10px;
     border-radius: 10px;
   }
 
