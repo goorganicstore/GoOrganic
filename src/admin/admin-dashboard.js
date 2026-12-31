@@ -2144,13 +2144,13 @@ export async function mountAdminDashboard(root, user, options = {}) {
                 const mailBody = `Hi${custName ? ` ${custName}` : ''},\n\nThank you for contacting GoOrganic Store regarding "${t.subject || ''}".\n\n`;
                 return `
                   <tr>
-                    <td style="max-width:360px;">
+                    <td style="max-width:360px;min-width:220px;">
                       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
                         <span class="admin-pill admin-pill-blue">${escapeHtml(t.category)}</span>
                         <span class="admin-pill ${statusPillClass(t.status)}">${escapeHtml(String(t.status || 'open').replace(/_/g, ' '))}</span>
                       </div>
-                      <strong style="display:block;margin-bottom:4px;">${escapeHtml(t.subject)}</strong>
-                      <div class="admin-subtext" style="white-space:pre-wrap;line-height:1.45;">${escapeHtml(t.message)}</div>
+                      <strong style="display:block;margin-bottom:4px;overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(t.subject)}</strong>
+                      <div class="admin-subtext" style="white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;line-height:1.45;max-width:340px;">${escapeHtml(t.message)}</div>
                     </td>
                     <td>
                       ${custName ? `<strong style="display:block;">${escapeHtml(custName)}</strong>` : ''}

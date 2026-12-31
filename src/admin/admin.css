@@ -554,6 +554,7 @@
   padding: 12px;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
 .admin-table tr:last-child td {
