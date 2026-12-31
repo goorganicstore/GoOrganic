@@ -1526,6 +1526,17 @@
     width: 100%;
   }
 
+  .admin-toolbar-group > .admin-btn {
+    flex: 1 1 auto;
+    min-height: 38px;
+    justify-content: center;
+  }
+
+  .admin-table .admin-btn-sm {
+    min-height: 34px;
+    white-space: nowrap;
+  }
+
   .admin-toolbar-group > .admin-input,
   .admin-toolbar-group > .admin-select,
   .admin-toolbar-group > .admin-search-input {

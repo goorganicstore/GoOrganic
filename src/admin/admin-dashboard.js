@@ -14,6 +14,8 @@ import {
   updateAdminOrderStatus,
   acceptAdminOrder,
   refundAdminOrder,
+  deleteAdminOrder,
+  clearLastMonthAdminOrders,
   uploadAdminImage,
   fetchAdminSupportTickets,
   updateAdminSupportTicket,
@@ -1220,6 +1222,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
                         ${order.status === 'Processing' ? 'Dispatch' : 'Manage'}
                       </button>
                       ${quickNext ? `<button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" data-quick-order-status="${escapeHtml(quickNext.status)}" data-order-id="${escapeHtml(order.id)}">${escapeHtml(quickNext.label)}</button>` : ''}
+                      ${state.isPrimaryAdmin ? `<button type="button" class="admin-btn admin-btn-danger admin-btn-sm" data-delete-order="${escapeHtml(order.id)}">Delete</button>` : ''}
                     </div>
                   </td>
                 </tr>
@@ -1298,6 +1301,7 @@ export async function mountAdminDashboard(root, user, options = {}) {
           <div class="admin-toolbar-group">
             <span class="admin-subtext" id="ordersCountNote">${filteredCount} order(s) shown</span>
             <button type="button" class="admin-btn admin-btn-secondary admin-btn-sm" id="refreshOrdersBtn">Refresh</button>
+            ${state.isPrimaryAdmin ? `<button type="button" class="admin-btn admin-btn-danger admin-btn-sm" id="clearLastMonthOrdersBtn">Clear Last Month</button>` : ''}
           </div>
         </div>
 
@@ -3147,6 +3151,26 @@ export async function mountAdminDashboard(root, user, options = {}) {
           render();
         });
       });
+      container.querySelectorAll('[data-delete-order]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const orderId = btn.dataset.deleteOrder;
+          if (!orderId) return;
+          const ok = await showAdminConfirmModal(
+            'Delete Order',
+            `Permanently delete order ${orderId}? This removes the order and its payment/delivery records.`,
+            { confirmLabel: 'Delete Order', danger: true }
+          );
+          if (!ok) return;
+          try {
+            await deleteAdminOrder(orderId);
+            if (state.selectedOrderId === orderId) state.selectedOrderId = null;
+            showToast(`Order ${orderId} deleted`);
+            await refreshAllData(true);
+          } catch (err) {
+            showToast(err.message || 'Could not delete order');
+          }
+        });
+      });
     }
 
     function updateOrdersResults() {
@@ -3181,6 +3205,22 @@ export async function mountAdminDashboard(root, user, options = {}) {
     });
     root.querySelector('#refreshOrdersBtn')?.addEventListener('click', () => {
       refreshAllData(false);
+    });
+    root.querySelector('#clearLastMonthOrdersBtn')?.addEventListener('click', async () => {
+      const ok = await showAdminConfirmModal(
+        'Clear Last Month Orders',
+        'Permanently delete all orders from last month and earlier? Current month orders will be kept.',
+        { confirmLabel: 'Clear Last Month', danger: true }
+      );
+      if (!ok) return;
+      try {
+        const res = await clearLastMonthAdminOrders();
+        const count = Number(res?.deletedCount || 0);
+        showToast(count ? `Cleared ${count} past order(s)` : 'No past-month orders to clear');
+        await refreshAllData(true);
+      } catch (err) {
+        showToast(err.message || 'Could not clear past orders');
+      }
     });
     bindOrdersResultsEvents();
 

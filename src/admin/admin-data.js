@@ -145,6 +145,20 @@ export async function refundAdminOrder(orderId, refundReason = '') {
   });
 }
 
+export async function deleteAdminOrder(orderId) {
+  return apiRequest('/api/admin/orders', {
+    method: 'DELETE',
+    body: { orderId }
+  });
+}
+
+export async function clearLastMonthAdminOrders() {
+  return apiRequest('/api/admin/orders', {
+    method: 'DELETE',
+    body: { mode: 'last_month' }
+  });
+}
+
 export async function uploadAdminImage(file, bucket = 'product-images') {
   const base64Data = await new Promise((resolve, reject) => {
     const reader = new FileReader();

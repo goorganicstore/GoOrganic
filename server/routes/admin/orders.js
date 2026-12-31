@@ -8,9 +8,13 @@ const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'refunded', 'cod'];
 const DELIVERY_PROVIDERS = ['porter', 'self', 'store_pickup'];
 const DELIVERY_STATUSES = ['awaiting_quote', 'quoted', 'assigned', 'picked_up', 'in_transit', 'delivered', 'cancelled'];
 
+function getPrimaryAdminEmail() {
+  return String(process.env.PRIMARY_ADMIN_EMAIL || 'organicstorego@gmail.com').trim().toLowerCase();
+}
+
 export default async function handler(req, res) {
   try {
-    await requireAdmin(req);
+    const auth = await requireAdmin(req);
 
     if (req.method === 'GET') {
       const [rows, profileRows] = await Promise.all([
@@ -294,7 +298,60 @@ export default async function handler(req, res) {
       });
     }
 
-    return methodNotAllowed(res, ['GET', 'PATCH']);
+    if (req.method === 'DELETE') {
+      const primaryAdminEmail = getPrimaryAdminEmail();
+      const currentAdminEmail = String(auth.profile?.email || auth.user?.email || '').trim().toLowerCase();
+      if (currentAdminEmail !== primaryAdminEmail) {
+        return sendJson(res, 403, {
+          error: `Only the primary admin (${primaryAdminEmail}) can delete or clear orders.`
+        });
+      }
+
+      const body = await readJson(req);
+      const mode = body.mode ? String(body.mode).trim().toLowerCase() : '';
+      const orderId = body.orderId ? String(body.orderId).trim() : '';
+
+      if (mode === 'last_month') {
+        const now = new Date();
+        const startOfCurrentMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+        const deleted = await supabaseRest('orders', {
+          method: 'DELETE',
+          query: {
+            created_at: `lt.${startOfCurrentMonth.toISOString()}`
+          },
+          prefer: 'return=representation',
+          useSecret: true
+        });
+        const deletedCount = Array.isArray(deleted) ? deleted.length : 0;
+        return sendJson(res, 200, {
+          ok: true,
+          mode: 'last_month',
+          cutoff: startOfCurrentMonth.toISOString(),
+          deletedCount
+        });
+      }
+
+      if (!orderId) {
+        return sendJson(res, 400, { error: 'Provide orderId or mode: "last_month"' });
+      }
+
+      const deleted = await supabaseRest('orders', {
+        method: 'DELETE',
+        query: { id: `eq.${orderId}` },
+        prefer: 'return=representation',
+        useSecret: true
+      });
+      if (!Array.isArray(deleted) || deleted.length === 0) {
+        return sendJson(res, 404, { error: 'Order not found' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        orderId,
+        deletedCount: deleted.length
+      });
+    }
+
+    return methodNotAllowed(res, ['GET', 'PATCH', 'DELETE']);
   } catch (error) {
     return sendJson(res, error.status || 500, { error: error.message || 'Admin orders error' });
   }
