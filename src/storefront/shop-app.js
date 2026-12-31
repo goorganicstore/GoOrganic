@@ -4431,6 +4431,13 @@ function bindGlobalEvents() {
           try {
             const backend = await whenBackendReady();
             const res = await backend.cancelMyOrder(order.id);
+            try {
+              const seen = JSON.parse(localStorage.getItem('goorganic-seen-order-alerts') || '[]');
+              const list = Array.isArray(seen) ? seen : [];
+              if (!list.includes(`${order.id}:cancelled`)) list.push(`${order.id}:cancelled`);
+              if (res.paymentStatus === 'refunded' && !list.includes(`${order.id}:refunded`)) list.push(`${order.id}:refunded`);
+              localStorage.setItem('goorganic-seen-order-alerts', JSON.stringify(list.slice(-200)));
+            } catch { /* ignore */ }
             LIVE_ORDERS = await backend.fetchMyOrders().catch(() => LIVE_ORDERS);
             const targetOrder = LIVE_ORDERS.find(o => o.id === order.id);
             if (targetOrder) {
@@ -5577,6 +5584,7 @@ async function boot() {
         '</div>';
 
       document.body.appendChild(card);
+      markOrderAlertSeen(alertKey, order.id, alertType);
       showToast(toastMsg, toastType);
 
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
