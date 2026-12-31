@@ -4527,7 +4527,52 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   .order-card__total { margin-left: 0; }
 
   /* Help */
-  .help-page { padding: 0 16px 48px; }
+  .help-page {
+    width: 100%;
+    max-width: 100%;
+    padding: 12px 14px 48px;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+
+  .help-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .faq-section-wrap,
+  .help-contact-col,
+  .support-tickets-card,
+  .contact-info-card,
+  .faq-topic-bar,
+  .faq-item {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .faq-topic-bar {
+    gap: 6px;
+  }
+
+  .faq-topic-tab {
+    padding: 7px 10px;
+    font-size: 0.8rem;
+  }
+
+  .faq-item__question {
+    padding: 14px;
+    font-size: 0.9rem;
+    gap: 10px;
+  }
+
+  .faq-item__question > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .faq-categories { grid-template-columns: 1fr 1fr; }
   .help-contact { grid-template-columns: 1fr; }
   .form-row { grid-template-columns: 1fr; }
@@ -6436,7 +6481,7 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
 
 @media (max-width: 1024px) {
   .collections-grid { grid-template-columns: 1fr 1fr; }
-  .help-layout { grid-template-columns: 1fr; }
+  .help-layout { grid-template-columns: minmax(0, 1fr); }
   .product-modal-grid { grid-template-columns: 1fr; }
   .cat-dropdown__grid,
   .cat-dropdown-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
