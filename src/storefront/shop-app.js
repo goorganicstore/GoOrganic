@@ -4537,6 +4537,12 @@ function bindGlobalEvents() {
           try {
             const backend = await whenBackendReady();
             const res = await backend.cancelMyOrder(order.id);
+            if (typeof window.__markOrderAlertSeen === 'function') {
+              window.__markOrderAlertSeen(`${order.id}:cancelled`, order.id, 'cancelled');
+              if (res.paymentStatus === 'refunded') {
+                window.__markOrderAlertSeen(`${order.id}:refunded`, order.id, 'refunded');
+              }
+            }
             try {
               const seen = JSON.parse(localStorage.getItem('goorganic-seen-order-alerts') || '[]');
               const list = Array.isArray(seen) ? seen : [];
@@ -5609,8 +5615,9 @@ async function boot() {
 
     const SEEN_REFUNDS_KEY = 'goorganic-seen-refunds';
     const SEEN_ALERTS_KEY = 'goorganic-seen-order-alerts';
+    const sessionSeenAlertKeys = new Set();
     function getSeenAlertKeys() {
-      const merged = new Set();
+      const merged = new Set(sessionSeenAlertKeys);
       try {
         const oldRefunds = JSON.parse(localStorage.getItem(SEEN_REFUNDS_KEY) || '[]');
         if (Array.isArray(oldRefunds)) {
@@ -5625,6 +5632,7 @@ async function boot() {
     }
     function markOrderAlertSeen(alertKey, orderId, alertType) {
       if (!alertKey) return;
+      sessionSeenAlertKeys.add(alertKey);
       const seen = getSeenAlertKeys();
       seen.add(alertKey);
       try {
@@ -5768,6 +5776,26 @@ async function boot() {
       }
     }
 
+    function seedHistoricalOrderAlerts(orders) {
+      const cutoffMs = 15 * 60 * 1000;
+      const now = Date.now();
+      (Array.isArray(orders) ? orders : []).forEach(o => {
+        const ts = Date.parse(o.updatedAt || o.createdAt || o.date || '');
+        if (!Number.isFinite(ts) || (now - ts) > cutoffMs) {
+          const st = String(o.status || '').toLowerCase();
+          const paySt = String(o.paymentStatus || '').toLowerCase();
+          const delSt = String(o.porter?.status || 'awaiting_quote').toLowerCase();
+          if (paySt === 'refunded') markOrderAlertSeen(`${o.id}:refunded`, o.id, 'refunded');
+          if (st === 'cancelled') markOrderAlertSeen(`${o.id}:cancelled`, o.id, 'cancelled');
+          if (['quoted', 'assigned', 'picked_up', 'in_transit', 'delivered'].includes(delSt) || st === 'out for delivery') {
+            markOrderAlertSeen(`${o.id}:accepted`, o.id, 'accepted');
+          }
+        }
+      });
+    }
+
+    seedHistoricalOrderAlerts(LIVE_ORDERS);
+    window.__markOrderAlertSeen = markOrderAlertSeen;
     window.__checkCustomerOrderAlerts = checkCustomerOrderAlerts;
     checkCustomerOrderAlerts(LIVE_ORDERS);
     if (!devActive) {
