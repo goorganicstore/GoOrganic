@@ -186,8 +186,11 @@ export function createCustomizerController({ showToast }) {
                 'https://.../storage/v1/object/public/site-assets/...'
               )}
               <div class="admin-form-grid" style="margin-top:12px;">
+                ${renderField('Badge Text', `storefront.heroSlides.${i}.badge`)}
+                ${renderField('CTA Button Text', `storefront.heroSlides.${i}.ctaText`)}
                 ${renderField('Banner Title', `storefront.heroSlides.${i}.title`)}
                 ${renderField('Banner Subtitle', `storefront.heroSlides.${i}.subtitle`, 'textarea')}
+                ${renderField('Value Pills (comma-separated)', `storefront.heroSlides.${i}.pillsText`)}
               </div>
             </div>
           `).join('')}

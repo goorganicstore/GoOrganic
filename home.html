@@ -18,9 +18,9 @@
   <meta property="og:title" content="GoOrganic — Organic &amp; Traditional Groceries Online">
   <meta property="og:description" content="Browse 400+ organic grains, heirloom rice, native millets, cold-pressed oils &amp; traditional groceries from GoOrganic Anna Nagar, Chennai.">
   <meta property="og:url" content="https://goorganic.co.in/shop">
-  <meta property="og:image" content="https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-1.jpg">
+  <meta property="og:image" content="https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-1-v1798821484507.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-1.jpg">
+  <meta name="twitter:image" content="https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-1-v1798821484507.jpg">
   <link rel="icon" type="image/png" href="/media/go%20favicon%20icon.png">
   <link rel="apple-touch-icon" href="/media/go%20favicon%20icon.png">
   <script type="application/ld+json">
@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Lobster+Two:ital,wght@0,400;0,700;1,400;1,700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/shared/styles/styles.css?v=shop19">
-  <link rel="stylesheet" href="/src/storefront/shop-app.css?v=shop24">
+  <link rel="stylesheet" href="/src/storefront/shop-app.css?v=shop25">
 </head>
 <body class="shop-app-page">
 
@@ -211,10 +211,46 @@
           <div class="hero-bg-slide" id="heroSlide2"></div>
         </div>
 
-        <div class="hero-slides-wrapper" id="heroSlidesWrapper" style="display: none;">
-          <article class="hero-slide-pane active" data-slide="0"></article>
-          <article class="hero-slide-pane" data-slide="1"></article>
-          <article class="hero-slide-pane" data-slide="2"></article>
+        <div class="hero-slides-wrapper home-hero-overlay" id="heroSlidesWrapper">
+          <article class="hero-slide-pane active" data-slide="0">
+            <div class="home-hero-copy">
+              <span class="home-hero-badge">FARM-DIRECT &middot; 100% CHEMICAL-FREE</span>
+              <h1 class="home-hero-title">Fresh Harvest, Traditional Goodness</h1>
+              <p class="home-hero-sub">Chemical-free grains, cold-pressed oils &amp; raw honey delivered across Chennai.</p>
+              <div class="home-hero-pills">
+                <span>Stone-Milled</span>
+                <span>Zero Additives</span>
+                <span>Same-Day Chennai Delivery</span>
+              </div>
+              <a href="#shop" class="home-hero-cta" data-nav="shop">Shop Organic Pantry ↗</a>
+            </div>
+          </article>
+          <article class="hero-slide-pane" data-slide="1">
+            <div class="home-hero-copy">
+              <span class="home-hero-badge">WOOD-PRESSED &middot; SINGLE-ORIGIN</span>
+              <h2 class="home-hero-title">Pure Wood-Pressed Oils &amp; Spices</h2>
+              <p class="home-hero-sub">Authentic chekku oils and aromatic single-origin masalas.</p>
+              <div class="home-hero-pills">
+                <span>Cold-Pressed</span>
+                <span>Unrefined</span>
+                <span>Lab-Clean Purity</span>
+              </div>
+              <a href="#shop" class="home-hero-cta" data-nav="shop">Explore Oils &amp; Spices ↗</a>
+            </div>
+          </article>
+          <article class="hero-slide-pane" data-slide="2">
+            <div class="home-hero-copy">
+              <span class="home-hero-badge">ARTISAN CRAFT &middot; HERBAL CARE</span>
+              <h2 class="home-hero-title">Handcrafted Clay &amp; Herbal Care</h2>
+              <p class="home-hero-sub">Artisan terracotta vessels and botanical cold-process soaps.</p>
+              <div class="home-hero-pills">
+                <span>Handmade</span>
+                <span>Botanical</span>
+                <span>Plastic-Free Living</span>
+              </div>
+              <a href="#shop" class="home-hero-cta" data-nav="shop">Browse Artisan Picks ↗</a>
+            </div>
+          </article>
         </div>
 
         <!-- Arrow nav bar placed at footer/bottom of hero section -->
@@ -224,15 +260,14 @@
               <button type="button" class="hero-nav-arrow" id="heroPrevBtn" aria-label="Previous slide">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
               </button>
-              <span class="hero-slide-counter" id="heroSlideCounter">01 / 03</span>
+              <div class="hero-dots home-hero-dots" id="heroDots" aria-label="Hero slides">
+                <button type="button" class="hero-dot active" data-index="0" aria-label="Slide 1"></button>
+                <button type="button" class="hero-dot" data-index="1" aria-label="Slide 2"></button>
+                <button type="button" class="hero-dot" data-index="2" aria-label="Slide 3"></button>
+              </div>
               <button type="button" class="hero-nav-arrow" id="heroNextBtn" aria-label="Next slide">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
               </button>
-            </div>
-            <div class="hero-dots home-hero-dots" id="heroDots" aria-label="Hero slides">
-              <button type="button" class="hero-dot active" data-index="0" aria-label="Slide 1"></button>
-              <button type="button" class="hero-dot" data-index="1" aria-label="Slide 2"></button>
-              <button type="button" class="hero-dot" data-index="2" aria-label="Slide 3"></button>
             </div>
           </div>
         </div>
@@ -1059,7 +1094,7 @@
   <script src="/src/shared/lib/icons.js?v=2"></script>
   <script src="/src/shared/lib/search.js?v=1"></script>
   <script src="/src/storefront/shop-data.js?v=shop18"></script>
-  <script src="/src/storefront/shop-app.js?v=shop24"></script>
+  <script src="/src/storefront/shop-app.js?v=shop25"></script>
   <script type="module" src="/src/shared/lib/apply-site-config.js"></script>
   <script type="module" src="/src/shared/lib/seo-meta.js"></script>
 

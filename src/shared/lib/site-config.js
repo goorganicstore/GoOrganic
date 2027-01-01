@@ -198,19 +198,28 @@ export const DEFAULT_SITE_CONFIG = {
     searchPlaceholder: 'Search grains, honey, spices, oils...',
     heroSlides: [
       {
-        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-1.jpg',
+        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-1-v1798821484507.jpg',
+        badge: 'FARM-DIRECT · 100% CHEMICAL-FREE',
         title: 'Fresh Harvest, Traditional Goodness',
-        subtitle: 'Chemical-free grains, cold-pressed oils & raw honey delivered across Chennai.'
+        subtitle: 'Chemical-free grains, cold-pressed oils & raw honey delivered across Chennai.',
+        pillsText: 'Stone-Milled, Zero Additives, Same-Day Chennai Delivery',
+        ctaText: 'Shop Organic Pantry ↗'
       },
       {
-        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-2.jpg',
+        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-2-v1798821484507.jpg',
+        badge: 'WOOD-PRESSED · SINGLE-ORIGIN',
         title: 'Pure Wood-Pressed Oils & Spices',
-        subtitle: 'Authentic chekku oils and aromatic single-origin masalas.'
+        subtitle: 'Authentic chekku oils and aromatic single-origin masalas.',
+        pillsText: 'Cold-Pressed, Unrefined, Lab-Clean Purity',
+        ctaText: 'Explore Oils & Spices ↗'
       },
       {
-        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-3.jpg',
+        bgImage: 'https://uqugjsenvecynswrdxxw.supabase.co/storage/v1/object/public/site-assets/hero/home-hero-slide-3-v1798821484507.jpg',
+        badge: 'ARTISAN CRAFT · HERBAL CARE',
         title: 'Handcrafted Clay & Herbal Care',
-        subtitle: 'Artisan terracotta vessels and botanical cold-process soaps.'
+        subtitle: 'Artisan terracotta vessels and botanical cold-process soaps.',
+        pillsText: 'Handmade, Botanical, Plastic-Free Living',
+        ctaText: 'Browse Artisan Picks ↗'
       }
     ],
     sections: {

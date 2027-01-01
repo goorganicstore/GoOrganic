@@ -221,6 +221,29 @@ export function applySiteConfig(config) {
       if (el && slide.bgImage) {
         el.style.backgroundImage = toSafeCssUrl(slide.bgImage);
       }
+      const pane = document.querySelector(`#heroSlidesWrapper .hero-slide-pane[data-slide="${idx}"]`);
+      if (pane) {
+        const badgeEl = pane.querySelector('.home-hero-badge');
+        const titleEl = pane.querySelector('.home-hero-title');
+        const subEl = pane.querySelector('.home-hero-sub');
+        const pillsEl = pane.querySelector('.home-hero-pills');
+        const ctaEl = pane.querySelector('.home-hero-cta');
+        if (badgeEl && slide.badge) badgeEl.textContent = slide.badge;
+        if (titleEl && slide.title) titleEl.textContent = slide.title;
+        if (subEl && slide.subtitle) subEl.textContent = slide.subtitle;
+        if (ctaEl && slide.ctaText) ctaEl.textContent = slide.ctaText;
+        if (pillsEl && slide.pillsText != null) {
+          const items = String(slide.pillsText).split(',').map((s) => s.trim()).filter(Boolean);
+          if (items.length) {
+            pillsEl.innerHTML = '';
+            items.forEach((txt) => {
+              const span = document.createElement('span');
+              span.textContent = txt;
+              pillsEl.appendChild(span);
+            });
+          }
+        }
+      }
     });
     const sec = config.storefront.sections || {};
     setVisible('.home-categories-section', sec.categoriesVisible !== false);
