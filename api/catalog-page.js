@@ -136,7 +136,11 @@ function renderLayout({ origin, title, description, canonicalPath, ogType = 'web
     .seo-side-close{width:34px;height:34px;border-radius:50%;border:1px solid #DCE8DF;background:#fff;color:var(--forest);font-size:20px;line-height:1;cursor:pointer;}
     @media (min-aspect-ratio:2/1){.seo-wrap,.seo-footer-inner{max-width:1360px;}}
     @media (max-width:640px){
-      .site-header{height:64px;padding:0 14px;gap:8px;}
+      .site-header{height:64px;padding:0 12px;gap:6px;}
+      .site-header .brand-logo-img{height:32px;max-width:128px;}
+      .site-header .shop-cta{padding:8px 11px;gap:5px;font-size:11px;letter-spacing:0.3px;white-space:nowrap;border-radius:10px;line-height:1.1;}
+      .site-header .shop-cta span{font-size:13px;}
+      .seo-menu-btn{margin-right:4px;flex-shrink:0;}
       .seo-wrap{width:calc(100% - 24px);margin:18px auto 44px;}
       .seo-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;}
       .seo-chip{flex-shrink:0;}

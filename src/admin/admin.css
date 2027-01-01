@@ -234,6 +234,8 @@
   display: grid;
   grid-template-columns: 256px 1fr;
   min-height: 100vh;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .admin-sidebar {
@@ -365,6 +367,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .admin-topbar {
@@ -855,6 +859,20 @@
   }
   .admin-content {
     padding: 18px 16px 48px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .admin-customizer-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .admin-subtabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+  }
+  .admin-subtab {
+    flex-shrink: 0;
   }
 }
 

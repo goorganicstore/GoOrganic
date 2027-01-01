@@ -45,3 +45,41 @@
   margin-top: 14px;
   font-size: 14px;
 }
+
+.extension-card form label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink, #303A33);
+}
+
+.extension-card form label:has(input[type="radio"]),
+.extension-card form label:has(input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.extension-card input:not([type="radio"]):not([type="checkbox"]),
+.extension-card textarea,
+.extension-card select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line, #DCE8DF);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink, #303A33);
+  font-size: 14.5px;
+}
+
+.extension-card input:not([type="radio"]):not([type="checkbox"]):focus,
+.extension-card textarea:focus,
+.extension-card select:focus {
+  outline: none;
+  border-color: var(--forest, #089048);
+  box-shadow: 0 0 0 3px rgba(8, 144, 72, 0.12);
+}
