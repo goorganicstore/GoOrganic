@@ -10,8 +10,55 @@ import {
 
 const root = document.getElementById('app');
 
+function showAdminAuthLoader(title, subtitle) {
+  let ov = document.getElementById('adminAuthLoaderOverlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'adminAuthLoaderOverlay';
+    ov.setAttribute('role', 'status');
+    ov.setAttribute('aria-live', 'polite');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,29,20,0.58);backdrop-filter:blur(4px);display:grid;place-items:center;padding:20px;';
+    ov.innerHTML =
+      '<div style="width:min(360px,100%);background:#fff;border:1px solid #dce8df;border-radius:18px;padding:28px 24px;text-align:center;box-shadow:0 20px 48px rgba(7,92,53,0.22);">' +
+        '<div style="width:40px;height:40px;margin:0 auto;border-radius:50%;border:3.5px solid #dce8df;border-top-color:#089048;animation:adminSpin 0.8s linear infinite;"></div>' +
+        '<h3 id="adminAuthLoaderTitle" style="margin:14px 0 6px;font-family:\'Lobster Two\',Georgia,serif;font-size:1.35rem;color:#089048;"></h3>' +
+        '<p id="adminAuthLoaderSub" style="margin:0;font-size:0.9rem;color:#5a665e;line-height:1.5;"></p>' +
+      '</div>';
+    if (!document.getElementById('adminAuthSpinStyle')) {
+      const st = document.createElement('style');
+      st.id = 'adminAuthSpinStyle';
+      st.textContent = '@keyframes adminSpin { to { transform: rotate(360deg); } }';
+      document.head.appendChild(st);
+    }
+    document.body.appendChild(ov);
+  }
+  const t = document.getElementById('adminAuthLoaderTitle');
+  const s = document.getElementById('adminAuthLoaderSub');
+  if (t) t.textContent = title || 'Signing in with Google…';
+  if (s) s.textContent = subtitle || 'Please wait while we verify your admin account.';
+  ov.hidden = false;
+  ov.style.display = 'grid';
+}
+
+function hideAdminAuthLoader() {
+  const ov = document.getElementById('adminAuthLoaderOverlay');
+  if (ov) {
+    ov.hidden = true;
+    ov.style.display = 'none';
+  }
+}
+
 async function boot() {
-  const decision = await guardAdminRoute();
+  const hasOAuthParams = /[?&]code=/.test(window.location.search) || /access_token=/.test(window.location.hash);
+  if (hasOAuthParams) {
+    showAdminAuthLoader('Signing you in with Google…', 'Verifying your admin access, please wait.');
+  }
+  let decision;
+  try {
+    decision = await guardAdminRoute();
+  } finally {
+    if (hasOAuthParams) hideAdminAuthLoader();
+  }
 
   if (!decision.allowed) {
     renderAdminLogin(decision);
@@ -193,9 +240,11 @@ function renderAdminLogin(decision) {
     errEl.style.color = '#b42318';
     errEl.textContent = '';
     gBtn.disabled = true;
+    showAdminAuthLoader('Connecting to Google…', 'Redirecting you securely to Google Sign-In.');
     try {
       await signInAdminWithGoogle();
     } catch (err) {
+      hideAdminAuthLoader();
       errEl.textContent = err.message || 'Could not start Google sign-in';
       gBtn.disabled = false;
     }

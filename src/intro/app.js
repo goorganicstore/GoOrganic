@@ -972,6 +972,38 @@ $('#authForm').onsubmit = async e => {
   }
 };
 
+function showAuthLoader(title, subtitle) {
+  let ov = document.getElementById('authLoaderOverlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'authLoaderOverlay';
+    ov.className = 'auth-loader-overlay';
+    ov.setAttribute('role', 'status');
+    ov.setAttribute('aria-live', 'polite');
+    ov.innerHTML =
+      '<div class="auth-loader-card">' +
+        '<div class="auth-loader-spinner" aria-hidden="true"></div>' +
+        '<h3 id="authLoaderTitle"></h3>' +
+        '<p id="authLoaderSub"></p>' +
+      '</div>';
+    document.body.appendChild(ov);
+  }
+  const t = document.getElementById('authLoaderTitle');
+  const s = document.getElementById('authLoaderSub');
+  if (t) t.textContent = title || 'Signing in with Google…';
+  if (s) s.textContent = subtitle || 'Please wait while we connect your account.';
+  ov.hidden = false;
+  ov.removeAttribute('hidden');
+}
+
+function hideAuthLoader() {
+  const ov = document.getElementById('authLoaderOverlay');
+  if (ov) {
+    ov.hidden = true;
+    ov.setAttribute('hidden', '');
+  }
+}
+
 const googleBtn = $('#googleBtn');
 if (googleBtn) {
   googleBtn.hidden = false;
@@ -979,10 +1011,12 @@ if (googleBtn) {
     const msgEl = $('#authMessage');
     if (msgEl) msgEl.textContent = '';
     googleBtn.disabled = true;
+    showAuthLoader('Connecting to Google…', 'Redirecting you securely to Google Sign-In.');
     try {
       const backend = await whenBackendReady();
       await backend.signInWithGoogle({ redirectTo: `${window.location.origin}/` });
     } catch (err) {
+      hideAuthLoader();
       const message = err.message || 'Could not start Google sign-in';
       if (msgEl) msgEl.textContent = message;
       toast(message);
@@ -1168,6 +1202,10 @@ route();
 
 // Hydrate live categories, products & Supabase session (including Google OAuth callback) on boot
 (async function hydrateIntroFromBackend() {
+  const hasOAuthParams = /[?&]code=/.test(window.location.search) || /access_token=/.test(window.location.hash);
+  if (hasOAuthParams) {
+    showAuthLoader('Signing you in with Google…', 'Verifying your account, please wait.');
+  }
   try {
     const backend = await whenBackendReady();
     let oauthHandled = false;
@@ -1175,6 +1213,7 @@ route();
       const oauthRes = await backend.handleOAuthCallback();
       if (oauthRes.handled) {
         if (oauthRes.type === 'recovery') {
+          hideAuthLoader();
           location.hash = '#login';
           setAuthMode('recovery');
           oauthHandled = true;
@@ -1187,10 +1226,18 @@ route();
             ? 'Email verified! Welcome to GoOrganic.'
             : 'Signed in successfully!';
           toast(okMsg);
-          setTimeout(() => enterShopApp('#home'), 350);
+          setTimeout(() => {
+            hideAuthLoader();
+            enterShopApp('#home');
+          }, 350);
+        } else {
+          hideAuthLoader();
         }
+      } else if (hasOAuthParams) {
+        hideAuthLoader();
       }
     } catch (oauthErr) {
+      hideAuthLoader();
       const errText = oauthErr.message || 'Google sign-in failed';
       location.hash = '#login';
       requestAnimationFrame(() => {

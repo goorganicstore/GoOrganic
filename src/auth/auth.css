@@ -243,6 +243,59 @@
   color: #089048;
 }
 
+.auth-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 29, 20, 0.58);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.auth-loader-overlay[hidden] {
+  display: none;
+}
+
+.auth-loader-card {
+  width: min(360px, 100%);
+  background: #ffffff;
+  border: 1px solid #dce8df;
+  border-radius: 18px;
+  padding: 28px 24px;
+  text-align: center;
+  box-shadow: 0 20px 48px rgba(7, 92, 53, 0.22);
+}
+
+.auth-loader-card h3 {
+  margin: 14px 0 6px;
+  font-family: "Lobster Two", Georgia, serif;
+  font-size: 1.35rem;
+  color: #089048;
+}
+
+.auth-loader-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #5a665e;
+  line-height: 1.5;
+}
+
+.auth-loader-spinner {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3.5px solid #dce8df;
+  border-top-color: #089048;
+  animation: authSpin 0.8s linear infinite;
+}
+
+@keyframes authSpin {
+  to { transform: rotate(360deg); }
+}
+
 .auth-submit {
   width: 100%;
   margin-top: 5px;

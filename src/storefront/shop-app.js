@@ -51,6 +51,7 @@ const UI = {
   lastPaymentOutcome: null,
   filtersBuilt: false,
   expandedShopCategoryParents: new Set(),
+  expandedDropdownCategoryParents: new Set(),
   priceTouched: false,
   helpBuilt: false,
   activeFaqCat: '',
@@ -1000,9 +1001,24 @@ function populateCatDropdown(filterTerm = '') {
   const clean = String(filterTerm || '').trim();
   const ordered = getOrderedCategories();
   const catNameById = new Map(GOORGANIC_CATEGORIES.map(c => [c.id, c.name]));
+  const childMap = new Map();
+  ordered.forEach(c => {
+    if (c.parentId) {
+      const arr = childMap.get(c.parentId) || [];
+      arr.push(c);
+      childMap.set(c.parentId, arr);
+    }
+  });
+  const activeSubParentId = ShopApp.activeView === 'category' && UI.currentCategoryId
+    ? ((GOORGANIC_CATEGORIES.find(x => x.id === UI.currentCategoryId) || {}).parentId || null)
+    : null;
+
   let list;
   if (!clean) {
-    list = ordered;
+    list = ordered.filter(c => {
+      if (!c.parentId) return true;
+      return UI.expandedDropdownCategoryParents.has(c.parentId) || activeSubParentId === c.parentId;
+    });
   } else if (window.GoOrganicSearch) {
     const matched = window.GoOrganicSearch.searchCategories(ordered, clean);
     const matchedIds = new Set(matched.map(c => c.id));
@@ -1036,10 +1052,13 @@ function populateCatDropdown(filterTerm = '') {
     const isActive = ShopApp.activeView === 'category' && UI.currentCategoryId === c.id;
     const dotColor = c.color || '#36A968';
     const parentName = c.parentId ? (catNameById.get(c.parentId) || '') : '';
+    const children = !c.parentId ? (childMap.get(c.id) || []) : [];
+    const isOpen = children.length > 0 && (UI.expandedDropdownCategoryParents.has(c.id) || activeSubParentId === c.id);
     return (
       '<button type="button" class="cat-dir-item' + (c.parentId ? ' is-subcat' : '') + (isActive ? ' is-active' : '') + '" data-cat-id="' + esc(c.id) + '">' +
         '<span class="cat-dir-dot" style="background:' + esc(dotColor) + '"></span>' +
         '<span class="cat-dir-name">' + (c.parentId ? '<span class="cat-dir-subprefix">↳</span> ' : '') + esc(c.name) + (parentName ? '<small class="cat-dir-parent"> in ' + esc(parentName) + '</small>' : '') + '</span>' +
+        (!clean && children.length ? '<span role="button" tabindex="0" class="cat-dir-sub-toggle" data-toggle-drop-cat="' + esc(c.id) + '" aria-expanded="' + isOpen + '" title="Show or hide subcategories">' + (isOpen ? '▾' : '▸') + ' ' + children.length + '</span>' : '') +
         '<span class="cat-dir-count">' + n + '</span>' +
       '</button>'
     );
@@ -1049,9 +1068,19 @@ function populateCatDropdown(filterTerm = '') {
   if (sideCatList && !clean) {
     sideCatList.innerHTML =
       '<button type="button" class="side-nav-cat-link" data-all-products-cat="1">All Products (' + GOORGANIC_PRODUCTS.length + ')</button>' +
-      ordered.map(c => {
+      list.map(c => {
         const n = counts[c.id] || 0;
-        return '<button type="button" class="side-nav-cat-link' + (c.parentId ? ' is-subcat' : '') + '" data-cat-id="' + esc(c.id) + '"><span>' + (c.parentId ? '↳ ' : '') + esc(c.name) + '</span><span>' + n + '</span></button>';
+        const children = !c.parentId ? (childMap.get(c.id) || []) : [];
+        const isOpen = children.length > 0 && (UI.expandedDropdownCategoryParents.has(c.id) || activeSubParentId === c.id);
+        return (
+          '<button type="button" class="side-nav-cat-link' + (c.parentId ? ' is-subcat' : '') + '" data-cat-id="' + esc(c.id) + '">' +
+            '<span>' + (c.parentId ? '↳ ' : '') + esc(c.name) + '</span>' +
+            '<span class="side-nav-cat-meta">' +
+              (children.length ? '<span role="button" tabindex="0" class="cat-dir-sub-toggle" data-toggle-drop-cat="' + esc(c.id) + '" aria-expanded="' + isOpen + '">' + (isOpen ? '▾' : '▸') + ' ' + children.length + '</span>' : '') +
+              '<span>' + n + '</span>' +
+            '</span>' +
+          '</button>'
+        );
       }).join('');
   }
 }
@@ -4807,6 +4836,22 @@ function bindGlobalEvents() {
     catDropSearch.addEventListener('click', e => e.stopPropagation());
     catDropSearch.addEventListener('input', () => populateCatDropdown(catDropSearch.value));
   }
+  const bindDropSubToggle = containerEl => {
+    if (!containerEl) return;
+    containerEl.addEventListener('click', e => {
+      const toggle = e.target && e.target.closest('[data-toggle-drop-cat]');
+      if (!toggle) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const pid = toggle.getAttribute('data-toggle-drop-cat');
+      if (!pid) return;
+      if (UI.expandedDropdownCategoryParents.has(pid)) UI.expandedDropdownCategoryParents.delete(pid);
+      else UI.expandedDropdownCategoryParents.add(pid);
+      populateCatDropdown(catDropSearch ? catDropSearch.value : '');
+    });
+  };
+  bindDropSubToggle(document.getElementById('catDropdownGrid'));
+  bindDropSubToggle(document.getElementById('sideNavCategoriesList'));
   const catDropAllBtn = document.getElementById('catDropAllBtn');
   if (catDropAllBtn) {
     catDropAllBtn.addEventListener('click', e => {
@@ -5626,6 +5671,11 @@ async function boot() {
   bindGlobalEvents();
   routeFromHash();
 
+  const hasOAuthParams = /[?&]code=/.test(window.location.search) || /access_token=/.test(window.location.hash);
+  if (hasOAuthParams) {
+    showPaymentLoader('Signing you in with Google…', 'Verifying your account and loading your store…');
+  }
+
   try {
     const backend = await whenBackendReady();
     let oauthRes = null;
@@ -5641,6 +5691,7 @@ async function boot() {
     const token = await backend.getValidAccessToken();
     const devActive = Boolean(!token && backend.isDevUserActive && backend.isDevUserActive());
     if (!token && !devActive) {
+      if (hasOAuthParams) hidePaymentLoader();
       localStorage.removeItem('goorganic-user');
       window.location.href = '/#login';
       return;
@@ -5660,6 +5711,7 @@ async function boot() {
       ShopApp.currentUser = profile;
       setAvatarInitials();
     }
+    if (hasOAuthParams) hidePaymentLoader();
 
     // If profile phone is missing but a saved address already has one, backfill silently
     if (!devActive && ShopApp.currentUser && !String(ShopApp.currentUser.phone || '').trim()) {
@@ -5995,6 +6047,7 @@ async function boot() {
       navigate(ShopApp.activeView || 'home', { skipHash: true });
     }
   } catch (err) {
+    if (hasOAuthParams) hidePaymentLoader();
     console.warn('[GoOrganic] Backend sync notice:', err);
   }
 }

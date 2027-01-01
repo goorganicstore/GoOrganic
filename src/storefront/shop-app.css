@@ -5627,6 +5627,32 @@ body.shop-app-page .home-store-hero .hero-bottom-bar .hero-nav-dashboard {
   border-color: #089048;
 }
 
+.cat-dir-sub-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #DCE8DF;
+  background: #F4F9F5;
+  color: #089048;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cat-dir-sub-toggle:hover {
+  background: #E8F5EC;
+  border-color: #089048;
+}
+
+.side-nav-cat-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 @media (max-width: 640px) {
   .shop-pagination {
     padding: 12px;
