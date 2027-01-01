@@ -1,6 +1,6 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { enforceRateLimit } from '../../rate-limit.js';
-import { getRazorpayConfig } from '../../razorpay.js';
+import { getRazorpayConfig, executeSafeOrderRefund } from '../../razorpay.js';
 import { requireUser, supabaseRest, supabaseRpc } from '../../supabase.js';
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -56,55 +56,46 @@ export default async function handler(req, res) {
     if (String(order.payment_status || '').toLowerCase() === 'paid') {
       const payRows = await supabaseRest('payments', {
         query: {
-          select: 'id,provider,gateway_payment_id,amount_paise,status',
+          select: 'id,provider,gateway_order_id,gateway_payment_id,amount_paise,status,raw_payload',
           order_id: `eq.${orderId}`,
-          order: 'created_at.desc'
+          order: 'created_at.desc',
+          limit: 1
         },
         useSecret: true
-      }).catch(() => []);
+      });
       const payRow = Array.isArray(payRows) && payRows[0] ? payRows[0] : null;
-      if (payRow && payRow.gateway_payment_id) {
-        const rp = getRazorpayConfig();
-        if (rp.hasCheckout && rp.keyId && rp.keySecret) {
-          const authHeader = `Basic ${Buffer.from(`${rp.keyId}:${rp.keySecret}`).toString('base64')}`;
-          const rpRes = await fetch(
-            `https://api.razorpay.com/v1/payments/${encodeURIComponent(payRow.gateway_payment_id)}/refund`,
-            {
-              method: 'POST',
-              headers: {
-                Authorization: authHeader,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                amount: Number(payRow.amount_paise || Number(order.total_inr || 0) * 100),
-                notes: { order_id: orderId, reason: 'Customer cancelled within 5-minute window' }
-              }),
-              signal: AbortSignal.timeout(12000)
-            }
-          ).catch(() => null);
-          if (rpRes && rpRes.ok) {
-            const rpData = await rpRes.json().catch(() => ({}));
-            gatewayRefundId = rpData.id || null;
-            refundedOnline = true;
-            await supabaseRest('payments', {
-              method: 'PATCH',
-              query: { id: `eq.${payRow.id}` },
-              body: {
-                status: 'refunded',
-                raw_payload: {
-                  ...rpData,
-                  customerCancelMeta: {
-                    reason: 'Customer cancelled within 5-minute window',
-                    gatewayRefundId,
-                    initiatedAt: new Date().toISOString()
-                  }
-                }
-              },
-              useSecret: true
-            }).catch(() => {});
-          }
-        }
+      if (!payRow) {
+        return sendJson(res, 409, { error: 'Payment record not found for this paid order. Please contact support for cancellation.' });
       }
+
+      const refundResult = await executeSafeOrderRefund({
+        order,
+        payRow,
+        reason: 'Customer cancelled within 5-minute window',
+        initiatedBy: 'customer',
+        config: getRazorpayConfig()
+      });
+      gatewayRefundId = refundResult.gatewayRefundId || null;
+      refundedOnline = true;
+
+      await supabaseRest('payments', {
+        method: 'PATCH',
+        query: { id: `eq.${payRow.id}` },
+        body: {
+          status: 'refunded',
+          raw_payload: {
+            ...(refundResult.refundPayload && typeof refundResult.refundPayload === 'object' ? refundResult.refundPayload : {}),
+            customerCancelMeta: {
+              reason: 'Customer cancelled within 5-minute window',
+              gatewayRefundId,
+              amountPaise: refundResult.amountPaise,
+              alreadyRefunded: Boolean(refundResult.alreadyRefunded),
+              initiatedAt: new Date().toISOString()
+            }
+          }
+        },
+        useSecret: true
+      });
     }
 
     await supabaseRpc('cancel_order_and_restore_stock', { p_order_id: orderId }, { useSecret: true });

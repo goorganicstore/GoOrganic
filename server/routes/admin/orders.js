@@ -1,6 +1,6 @@
 import { sendJson, methodNotAllowed, readJson } from '../../http.js';
 import { requireAdmin, supabaseRest, supabaseRpc, mapDbOrder } from '../../supabase.js';
-import { getRazorpayConfig, refundRazorpayPayment } from '../../razorpay.js';
+import { getRazorpayConfig, executeSafeOrderRefund } from '../../razorpay.js';
 import { notifyCustomerRefund, notifyCustomerOrderEvent } from '../../notify.js';
 
 const ORDER_STATUSES = ['Pending', 'Processing', 'Out for Delivery', 'Delivered', 'Cancelled'];
@@ -74,69 +74,67 @@ export default async function handler(req, res) {
       }
 
       const prevRows = await supabaseRest('orders', {
-        query: { select: 'id,status,payment_status', id: `eq.${orderId}`, limit: 1 },
+        query: { select: 'id,status,payment_status,total_inr', id: `eq.${orderId}`, limit: 1 },
         useSecret: true
-      }).catch(() => []);
+      });
       const prevOrder = Array.isArray(prevRows) && prevRows[0] ? prevRows[0] : null;
-      const prevStatus = String(prevOrder?.status || '');
+      if (!prevOrder) {
+        return sendJson(res, 404, { error: 'Order not found' });
+      }
+      const prevStatus = String(prevOrder.status || '');
 
       let gatewayRefundId = null;
       if (action === 'refund') {
         const payRows = await supabaseRest('payments', {
           query: {
-            select: 'id,provider,gateway_payment_id,amount_paise,status',
+            select: 'id,provider,gateway_order_id,gateway_payment_id,amount_paise,status,raw_payload',
             order_id: `eq.${orderId}`,
             order: 'created_at.desc',
             limit: 1
           },
           useSecret: true
-        }).catch(() => []);
+        });
         const payRow = Array.isArray(payRows) && payRows[0] ? payRows[0] : null;
-        if (payRow && payRow.gateway_payment_id && payRow.status === 'captured') {
-          const rpConfig = getRazorpayConfig();
-          if (!rpConfig.hasCheckout) {
-            return sendJson(res, 503, { error: 'Razorpay credentials are not configured on the server to process refund' });
-          }
-          let refundRes = null;
-          try {
-            refundRes = await refundRazorpayPayment(
-              payRow.gateway_payment_id,
-              {
-                amountPaise: payRow.amount_paise,
-                notes: { orderId, reason: refundReason }
-              },
-              rpConfig
-            );
-          } catch (rpErr) {
-            if (!/already\s+(?:been\s+)?refunded|fully\s+refunded/i.test(rpErr.message || '')) {
-              throw rpErr;
-            }
-            refundRes = { status: 'already_refunded', message: rpErr.message };
-          }
-          gatewayRefundId = refundRes && refundRes.id ? refundRes.id : null;
+        const isOnlineCaptured =
+          payRow &&
+          payRow.gateway_payment_id &&
+          (payRow.status === 'captured' || (payRow.status === 'refunded' && prevOrder.payment_status === 'refunded'));
+
+        if (isOnlineCaptured || (String(prevOrder.payment_status || '').toLowerCase() === 'paid' && payRow?.gateway_payment_id)) {
+          const refundResult = await executeSafeOrderRefund({
+            order: prevOrder,
+            payRow,
+            reason: refundReason,
+            initiatedBy: 'admin',
+            config: getRazorpayConfig()
+          });
+          gatewayRefundId = refundResult.gatewayRefundId || null;
           await supabaseRest('payments', {
             method: 'PATCH',
             query: { id: `eq.${payRow.id}` },
             body: {
               status: 'refunded',
               raw_payload: {
-                ...(refundRes && typeof refundRes === 'object' ? refundRes : {}),
+                ...(refundResult.refundPayload && typeof refundResult.refundPayload === 'object' ? refundResult.refundPayload : {}),
                 adminRefundMeta: {
                   reason: refundReason,
                   gatewayRefundId,
+                  amountPaise: refundResult.amountPaise,
+                  alreadyRefunded: Boolean(refundResult.alreadyRefunded),
                   initiatedAt: new Date().toISOString()
                 }
               }
             },
             useSecret: true
           });
-        } else if (payRow) {
+        } else if (payRow && payRow.status !== 'refunded') {
           await supabaseRest('payments', {
             method: 'PATCH',
             query: { id: `eq.${payRow.id}` },
             body: {
               status: 'refunded',
               raw_payload: {
+                ...(payRow.raw_payload && typeof payRow.raw_payload === 'object' ? payRow.raw_payload : {}),
                 adminRefundMeta: {
                   reason: refundReason,
                   gatewayRefundId: null,

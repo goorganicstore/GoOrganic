@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { readJson } from '../server/http.js';
 import { enforceRateLimit } from '../server/rate-limit.js';
+import {
+  verifyWebhookSignature,
+  isValidRazorpayPaymentId,
+  sanitizeRazorpayNotes,
+  refundRazorpayPayment,
+  executeSafeOrderRefund
+} from '../server/razorpay.js';
 
 // 1. Unit test: readJson enforces maxBytes (413)
 {
@@ -115,6 +123,67 @@ try {
   assert.equal(badJson.status, 400);
   const badJsonBody = await badJson.json();
   assert.equal(badJsonBody.error, 'Invalid JSON');
+
+  // Razorpay refund & webhook security unit tests
+  {
+    const secret = 'test_webhook_secret_123456';
+    const rawPayload = JSON.stringify({ event: 'refund.processed', payload: { refund: { entity: { id: 'rfnd_test123' } } } });
+    const validSig = crypto.createHmac('sha256', secret).update(rawPayload).digest('hex');
+    assert.equal(verifyWebhookSignature(rawPayload, validSig, secret), true);
+    assert.equal(verifyWebhookSignature(rawPayload + ' ', validSig, secret), false);
+    assert.equal(verifyWebhookSignature(rawPayload, '0'.repeat(64), secret), false);
+
+    assert.equal(isValidRazorpayPaymentId('pay_ABC123xyz'), true);
+    assert.equal(isValidRazorpayPaymentId('order_ABC123xyz'), false);
+    assert.equal(isValidRazorpayPaymentId('pay_bad/../../id'), false);
+
+    const cleanNotes = sanitizeRazorpayNotes({ ' reason\n': 'Customer\trefund ', empty: '' });
+    assert.equal(cleanNotes.reason, 'Customer refund');
+
+    const fakeConfig = { keyId: 'rzp_test_12345678', keySecret: 'secret123', webhookSecret: '', mode: 'test', hasCheckout: true, hasWebhook: false };
+    await assert.rejects(
+      refundRazorpayPayment('invalid_id', { amountPaise: 1000 }, fakeConfig),
+      (err) => err && err.status === 400
+    );
+    await assert.rejects(
+      refundRazorpayPayment('pay_ABC123xyz', { amountPaise: -50 }, fakeConfig),
+      (err) => err && err.status === 400
+    );
+
+    const idemRes = await executeSafeOrderRefund({
+      order: { id: 'ord_1', payment_status: 'refunded', total_inr: 100 },
+      payRow: { id: 'p_1', status: 'refunded', amount_paise: 10000, raw_payload: { id: 'rfnd_existing1' } },
+      config: fakeConfig
+    });
+    assert.equal(idemRes.alreadyRefunded, true);
+    assert.equal(idemRes.gatewayRefundId, 'rfnd_existing1');
+
+    await assert.rejects(
+      executeSafeOrderRefund({
+        order: { id: 'ord_2', payment_status: 'paid', total_inr: 100 },
+        payRow: { id: 'p_2', status: 'captured', gateway_payment_id: '', amount_paise: 10000 },
+        config: fakeConfig
+      }),
+      (err) => err && err.status === 409
+    );
+  }
+
+  // Webhook endpoint rejects missing / invalid Razorpay signatures
+  {
+    const missingSig = await fetch(base + '/api/checkout/verify-webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    assert.ok([400, 503].includes(missingSig.status), `Expected 400 or 503 for missing webhook signature, got ${missingSig.status}`);
+
+    const badSig = await fetch(base + '/api/checkout/verify-webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-razorpay-signature': 'a'.repeat(64) },
+      body: '{}'
+    });
+    assert.ok([401, 503].includes(badSig.status), `Expected 401 or 503 for invalid webhook signature, got ${badSig.status}`);
+  }
 
   console.log('ALL_SECURITY_REGRESSION_TESTS_PASSED');
 } finally {

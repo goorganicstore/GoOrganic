@@ -53,13 +53,19 @@ export default async function handler(req, res) {
   let paymentRow = null;
   if (gatewayOrderId) {
     const rows = await supabaseRest('payments', {
-      query: { select: 'id,order_id,status,webhook_event_id', gateway_order_id: `eq.${gatewayOrderId}` },
+      query: {
+        select: 'id,order_id,status,amount_paise,gateway_payment_id,webhook_event_id,raw_payload',
+        gateway_order_id: `eq.${gatewayOrderId}`
+      },
       useSecret: true
     }).catch(() => []);
     paymentRow = Array.isArray(rows) && rows[0] ? rows[0] : null;
   } else if (gatewayPaymentId) {
     const rows = await supabaseRest('payments', {
-      query: { select: 'id,order_id,status,webhook_event_id', gateway_payment_id: `eq.${gatewayPaymentId}` },
+      query: {
+        select: 'id,order_id,status,amount_paise,gateway_payment_id,webhook_event_id,raw_payload',
+        gateway_payment_id: `eq.${gatewayPaymentId}`
+      },
       useSecret: true
     }).catch(() => []);
     paymentRow = Array.isArray(rows) && rows[0] ? rows[0] : null;
@@ -131,22 +137,72 @@ export default async function handler(req, res) {
         }).catch(() => {});
       }
     } else if (eventName === 'refund.processed' || eventName === 'refund.created') {
+      if (
+        refundEntity.payment_id &&
+        paymentRow.gateway_payment_id &&
+        refundEntity.payment_id !== paymentRow.gateway_payment_id
+      ) {
+        return sendJson(res, 200, { received: true, ignored: 'payment_mismatch' });
+      }
+      const existingRaw = paymentRow.raw_payload && typeof paymentRow.raw_payload === 'object' ? paymentRow.raw_payload : {};
+      const refundAmount = Number(refundEntity.amount || 0);
+      const paymentAmount = Number(paymentRow.amount_paise || 0);
+      const totalRefunded = Number(paymentEntity.amount_refunded || 0);
+      const isFullRefund =
+        paymentAmount <= 0 ||
+        refundAmount <= 0 ||
+        refundAmount >= paymentAmount ||
+        totalRefunded >= paymentAmount;
+
       await supabaseRest('payments', {
         method: 'PATCH',
         query: { id: `eq.${paymentRow.id}` },
         body: {
-          status: 'refunded',
+          status: isFullRefund ? 'refunded' : paymentRow.status,
           webhook_event_id: eventId,
-          raw_payload: event
+          raw_payload: {
+            ...existingRaw,
+            ...(refundEntity.id && !existingRaw.id ? { id: refundEntity.id } : {}),
+            webhookRefund: refundEntity,
+            webhookEvent: eventName
+          }
+        },
+        useSecret: true
+      });
+      if (isFullRefund) {
+        await supabaseRest('orders', {
+          method: 'PATCH',
+          query: { id: `eq.${paymentRow.order_id}` },
+          body: { payment_status: 'refunded' },
+          useSecret: true
+        });
+      }
+    } else if (eventName === 'refund.failed') {
+      const existingRaw = paymentRow.raw_payload && typeof paymentRow.raw_payload === 'object' ? paymentRow.raw_payload : {};
+      await supabaseRest('payments', {
+        method: 'PATCH',
+        query: { id: `eq.${paymentRow.id}` },
+        body: {
+          status: paymentRow.gateway_payment_id ? 'captured' : paymentRow.status,
+          webhook_event_id: eventId,
+          raw_payload: {
+            ...existingRaw,
+            webhookRefundFailed: {
+              refundId: refundEntity.id || null,
+              status: refundEntity.status || 'failed',
+              failedAt: new Date().toISOString()
+            },
+            webhookEvent: eventName
+          }
         },
         useSecret: true
       });
       await supabaseRest('orders', {
         method: 'PATCH',
-        query: { id: `eq.${paymentRow.order_id}` },
-        body: { payment_status: 'refunded' },
+        query: { id: `eq.${paymentRow.order_id}`, payment_status: 'eq.refunded' },
+        body: { payment_status: 'paid' },
         useSecret: true
-      });
+      }).catch(() => {});
     }
   }
 
